@@ -63,13 +63,14 @@ banco de ideas.
   siempre el círculo de color y encima el símbolo cuando llega.
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
   Compose: lista (`list`), tipos (`types`), filtros (`filters`), columnas
-  (`columns`), ficha (`detail/{id}`). minSdk 26, targetSdk 35. Sin base de datos: los datos van
-  en `app/src/main/assets/pokedex.json` (solo lectura) y el estado (contexto,
-  filtros y columnas de la lista) en SharedPreferences (`StateCodec`, que
-  nunca falla con datos viejos).
+  (`columns`), ficha (`detail/{id}`). minSdk 26, targetSdk 35. Sin base de
+  datos: los datos van en `app/src/main/assets/pokedex.json` (solo lectura) y
+  el estado (contexto, filtros, columnas de la lista y tipos de la cobertura)
+  en SharedPreferences (`StateCodec`, que nunca falla con datos viejos).
 - En castellano de España (nombres oficiales: tipos, habilidades, lugares de
   Teselia, objetos). Paleta propia: rojo Pokédex sobre grises cálidos; sigue el
-  modo oscuro del sistema; sin Material You. Los colores de tipo, los de siempre.
+  modo oscuro del sistema; sin Material You. Los colores de tipo, los de sus
+  iconos (ver "ICONOS Y COLORES DE TIPO").
 - IMÁGENES (suyo, 0.2.0: "Mete en la app imágenes de los pokemon... Si
   encuentras imágenes de varios tamaños, así dependiendo de dónde se tenga que
   enseñar tendremos opciones más ajustadas"): NO van dentro del APK (no se
@@ -109,8 +110,8 @@ banco de ideas.
   muchísima funcionalidad". Cada pieza, para crecer: los datos nuevos
   (movimientos, partida...) entran como columnas (`ListColumn`), métricas
   (`Metric`, para ordenar y filtrar) y secciones de la ficha; las herramientas
-  nuevas (equipos, calculadora, comparar), como pantallas propias. Cuando haya
-  varias, la lista dejará de ser la única puerta: una barra de navegación.
+  nuevas (equipos, calculadora, comparar), como secciones de la barra de
+  abajo o pestañas dentro de una sección (ver "SECCIONES").
 - Juega a Pokémon Blanco (Metro Batalla, cría, EVs): la precisión de los datos
   importa más que la cantidad. Nunca un dato inventado: si no está claro, se
   busca y se contrasta.
