@@ -102,11 +102,12 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
     fun action(g: FilterGroup): (@Composable () -> Unit)? {
         val n = counts[g] ?: 0
         if (n == 0) return null
-        return @Composable {
+        val clear: @Composable () -> Unit = {
             TextButton(onClick = { update { g.clear(it) } }, contentPadding = PaddingValues(horizontal = 8.dp)) {
                 Text("Quitar ($n)")
             }
         }
+        return clear
     }
 
     Scaffold(
