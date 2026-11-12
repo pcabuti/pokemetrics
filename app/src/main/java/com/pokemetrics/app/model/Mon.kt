@@ -81,6 +81,10 @@ class Mon(
     val incoming: List<EvoMethod>,
     /** Cómo evoluciona él (las categorías de sus evoluciones). */
     val outgoing: Set<EvoCat>,
+    /** Cómo evoluciona él: los métodos de todas sus evoluciones (en esta generación). */
+    val evolutions: List<EvoMethod>,
+    /** Cuántas veces puede evolucionar todavía (por la rama más larga): 0 si ya no evoluciona. */
+    val evolutionsLeft: Int,
     val weak4: List<PokeType>,
     val weak2: List<PokeType>,
     val resist2: List<PokeType>,
@@ -113,6 +117,8 @@ class Mon(
     val resistanceCount: Int get() = resist2.size + resist4.size + immune.size
     val fullyEvolved: Boolean get() = next.isEmpty()
     val hasFamily: Boolean get() = pre != null || next.isNotEmpty()
+    /** Las fases de su línea evolutiva (Charmeleon: 3; con ramas, la más larga que pasa por él). */
+    val lineStages: Int get() = stage + evolutionsLeft
 
     val legendary: Boolean get() = speciesEntry.leg
     val mythical: Boolean get() = speciesEntry.myth

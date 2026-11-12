@@ -114,6 +114,24 @@ object StateCodec {
         )
     }
 
+    fun encode(l: ListLayout): String = buildJsonObject {
+        // En orden: es el de las columnas en la lista.
+        put("columns", JsonArray(l.columns.map { JsonPrimitive(it.name) }))
+        put("bars", l.bars)
+    }.toString()
+
+    fun decodeLayout(text: String?): ListLayout {
+        val o = parse(text) ?: return ListLayout()
+        val d = ListLayout()
+        val columns = (o["columns"] as? JsonArray)?.let { list ->
+            list.mapNotNull { el ->
+                val name = (el as? JsonPrimitive)?.contentOrNull
+                ListColumn.entries.firstOrNull { it.name == name }
+            }.distinct()
+        }
+        return ListLayout(columns = columns ?: d.columns, bars = o.bool("bars") ?: d.bars)
+    }
+
     private fun parse(text: String?): JsonObject? =
         text?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
 

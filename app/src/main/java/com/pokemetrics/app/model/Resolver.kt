@@ -30,6 +30,11 @@ object Resolver {
             return s
         }
 
+        val left = HashMap<Int, Int>()
+        fun evolutionsLeft(sp: Int): Int = left.getOrPut(sp) {
+            children[sp].orEmpty().maxOfOrNull { 1 + evolutionsLeft(it) } ?: 0
+        }
+
         val attackers = dex.typesIn(gen)
         return dex.entries.filter { it.g <= gen }.map { e ->
             val species = dex.species.getValue(e.sp)
@@ -52,6 +57,7 @@ object Resolver {
             }
 
             val next = children[e.sp].orEmpty().sorted()
+            val evolutions = next.flatMap { incoming[it].orEmpty() }
             Mon(
                 entry = e,
                 speciesEntry = species,
@@ -64,7 +70,9 @@ object Resolver {
                 next = next,
                 stage = stage(e.sp),
                 incoming = incoming[e.sp].orEmpty(),
-                outgoing = next.flatMap { incoming[it].orEmpty() }.map { it.cat }.toSet(),
+                outgoing = evolutions.map { it.cat }.toSet(),
+                evolutions = evolutions,
+                evolutionsLeft = evolutionsLeft(e.sp),
                 weak4 = weak4,
                 weak2 = weak2,
                 resist2 = resist2,

@@ -36,8 +36,6 @@ import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.ui.theme.onTypeColor
 import com.pokemetrics.app.ui.theme.phaseColor
-import com.pokemetrics.app.ui.theme.statColor
-import com.pokemetrics.app.ui.theme.tabular
 import com.pokemetrics.app.ui.theme.typeColor
 
 /** El tipo, con su color. [compact] para las filas de la lista. */
@@ -85,39 +83,6 @@ fun PhaseBadge(phase: Phase, long: Boolean = false, modifier: Modifier = Modifie
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
-    }
-}
-
-/** Las cifras de los stats en fila, cada una con su barrita de color debajo. */
-@Composable
-fun StatStrip(stats: List<Int>, gen: Int, modifier: Modifier = Modifier) {
-    Row(modifier) {
-        statIndexes(gen).forEach { i ->
-            val v = stats[i]
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    v.toString(),
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(2.dp))
-                Box(
-                    Modifier
-                        .width(28.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth((v.coerceAtMost(180) / 180f).coerceAtLeast(0.04f))
-                            .height(3.dp)
-                            .background(statColor(v)),
-                    )
-                }
-            }
-        }
     }
 }
 

@@ -3,13 +3,18 @@
 package com.pokemetrics.app.ui.list
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,8 +23,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -57,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -72,27 +81,19 @@ import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.MAX_GEN
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
-import com.pokemetrics.app.model.Sprites
+import com.pokemetrics.app.model.ShownColumn
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.ui.DexViewModel
-import com.pokemetrics.app.ui.components.PhaseBadge
-import com.pokemetrics.app.ui.components.PokeImage
-import com.pokemetrics.app.ui.components.StatStrip
-import com.pokemetrics.app.ui.components.TypeBadges
-import com.pokemetrics.app.ui.components.statShortNames
-import com.pokemetrics.app.ui.theme.tabular
-
-private val LeadWidth = 44.dp
-private val MetricWidth = 58.dp
 
 @Composable
-fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
+fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, onColumns: () -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
+    val layout by vm.layout.collectAsStateWithLifecycle()
 
     var searching by rememberSaveable { mutableStateOf(query.search.isNotEmpty()) }
     var showSort by remember { mutableStateOf(false) }
@@ -161,6 +162,13 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                                 DropdownMenuItem(
+                                    text = { Text("Columnas de la lista") },
+                                    onClick = {
+                                        showMenu = false
+                                        onColumns()
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Imágenes sin conexión") },
                                     onClick = {
                                         showMenu = false
@@ -191,18 +199,21 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
                     onRemove = { f -> vm.updateQuery(f.remove) },
                     onClearAll = { vm.updateQuery { it.cleared() } },
                 )
-                ColumnHeader(gen, query.sort)
-                HorizontalDivider()
-                if (results.isEmpty()) {
-                    EmptyState(hasFilters = chips.isNotEmpty()) { vm.updateQuery { it.cleared() } }
-                } else {
-                    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(results, key = { it.id }) { m ->
-                            MonRow(m, d, query.sort, hasGame) { onOpen(m.id) }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        }
-                    }
-                }
+                Table(
+                    dex = d,
+                    results = results,
+                    shown = layout.shown(gen, hasGame, query.sort),
+                    bars = layout.bars,
+                    gen = gen,
+                    sort = query.sort,
+                    descending = query.descending,
+                    listState = listState,
+                    hasFilters = chips.isNotEmpty(),
+                    onSort = vm::sortBy,
+                    onEditColumns = onColumns,
+                    onClearFilters = { vm.updateQuery { it.cleared() } },
+                    onOpen = onOpen,
+                )
             }
         }
     }
@@ -337,92 +348,59 @@ private fun SummaryBar(
     }
 }
 
-/** Los rótulos de las columnas, alineados con las filas. */
+/**
+ * La tabla: las cabeceras (fijas arriba) y las filas. Deslizar a los lados en
+ * cualquier sitio mueve todas las columnas a la vez; lo de la izquierda se queda.
+ */
 @Composable
-private fun ColumnHeader(gen: Int, sort: Metric) {
-    Row(
+private fun Table(
+    dex: Dex,
+    results: List<Mon>,
+    shown: List<ShownColumn>,
+    bars: Boolean,
+    gen: Int,
+    sort: Metric,
+    descending: Boolean,
+    listState: LazyListState,
+    hasFilters: Boolean,
+    onSort: (Metric) -> Unit,
+    onEditColumns: () -> Unit,
+    onClearFilters: () -> Unit,
+    onOpen: (Int) -> Unit,
+) {
+    val scroll = rememberScrollState()
+    BoxWithConstraints(
         Modifier
-            .fillMaxWidth()
-            .padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .fillMaxSize()
+            .scrollable(scroll, Orientation.Horizontal, reverseDirection = true),
     ) {
-        val style = MaterialTheme.typography.labelSmall
-        val color = MaterialTheme.colorScheme.onSurfaceVariant
-        Text(
-            if (sort == Metric.REGIONAL) "Reg." else "Nº",
-            Modifier.width(LeadWidth),
-            style = style,
-            color = color,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.width(4.dp))
-        Row(Modifier.weight(1f)) {
-            statShortNames(gen).forEach {
-                Text(it, Modifier.weight(1f), style = style, color = color, textAlign = TextAlign.Center)
-            }
-        }
-        Text(
-            sort.columnLabel(gen),
-            Modifier.width(MetricWidth),
-            style = style,
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.End,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun MonRow(m: Mon, dex: Dex, sort: Metric, hasGame: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val number = if (sort == Metric.REGIONAL && m.regional != null) m.regional else m.number
-        Column(Modifier.width(LeadWidth), horizontalAlignment = Alignment.CenterHorizontally) {
-            PokeImage(Sprites.icon(m.id, m.gen), Modifier.size(36.dp))
-            Text(
-                number.toString().padStart(3, '0'),
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(4.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(m.name) }
-                        m.form?.let {
-                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" · $it") }
-                        }
-                    },
-                    Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.width(6.dp))
-                TypeBadges(m.types, compact = true)
-                val a = m.availability
-                if (hasGame && a != null) {
-                    Spacer(Modifier.width(4.dp))
-                    PhaseBadge(a.phase)
+        val columns = remember(shown, sort, maxWidth) { tableColumns(shown, sort, maxWidth) }
+        Column(Modifier.fillMaxSize()) {
+            TableHeader(columns, gen, sort, descending, scroll, onSort, onEditColumns)
+            HorizontalDivider()
+            if (results.isEmpty()) {
+                EmptyState(hasFilters, onClearFilters)
+            } else {
+                LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+                    itemsIndexed(results, key = { _, m -> m.id }) { i, m ->
+                        val number = if (sort == Metric.REGIONAL && m.regional != null) m.regional else m.number
+                        TableRow(m, dex, columns, number, bars, striped = i % 2 == 1, scroll = scroll) { onOpen(m.id) }
+                    }
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            StatStrip(m.stats, m.gen)
         }
-        Column(Modifier.width(MetricWidth), horizontalAlignment = Alignment.End) {
-            Text(
-                sort.display(m, dex),
-                style = MaterialTheme.typography.titleMedium.tabular(),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
+        // Si hay más columnas a la derecha, el borde se difumina.
+        if (scroll.canScrollForward) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(20.dp)
+                    .fillMaxHeight()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                        ),
+                    ),
             )
         }
     }

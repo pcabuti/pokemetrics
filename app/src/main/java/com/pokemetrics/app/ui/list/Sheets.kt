@@ -62,6 +62,12 @@ fun SortSheet(
                     Modifier.padding(horizontal = 24.dp),
                     style = MaterialTheme.typography.titleLarge,
                 )
+                Text(
+                    "También tocando la cabecera de una columna de la lista. Si no se ve, se pone al final.",
+                    Modifier.padding(horizontal = 24.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(
                     Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

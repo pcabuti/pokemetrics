@@ -7,11 +7,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
 
-/** Las pantallas: la lista (inicio), los filtros y la ficha de cada Pokémon. */
+/** Las pantallas: la lista (inicio), los filtros, las columnas de la lista y la ficha de cada Pokémon. */
 @Composable
 fun AppNavHost() {
     val nav = rememberNavController()
@@ -23,7 +24,11 @@ fun AppNavHost() {
                 vm = vm,
                 onOpen = { id -> nav.navigate("detail/$id") },
                 onFilters = { nav.navigate("filters") },
+                onColumns = { nav.navigate("columns") },
             )
+        }
+        composable("columns") {
+            ColumnsScreen(vm = vm, onBack = { nav.popBackStack() })
         }
         composable("filters") {
             FiltersScreen(vm = vm, onBack = { nav.popBackStack() })

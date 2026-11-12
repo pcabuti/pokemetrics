@@ -20,11 +20,22 @@ banco de ideas.
   hasta la 4, Escama Bella en la 5). Con juego: disponibilidad y Pokédex
   regional. En Blanco, la partida: inicial y fósil elegidos (los otros pasan
   a "solo intercambiando").
+- LA LISTA ES UNA TABLA (suyo, 0.3.0: "quiero las columnas de stats limpias
+  una encima de la otra... permite editar las columnas visibles"): una línea
+  por Pokémon; a la izquierda, fijo, icono, nombre y número (y la forma); a la
+  derecha, las columnas que él elige, cada una de su ancho, cifras a la
+  derecha con cifras de ancho fijo. Nada más en la fila que estorbe al bajar la
+  vista por una columna. Si no caben, se deslizan a los lados todas a la vez
+  (lo fijo se queda); si sobra sitio, se reparte. Tocar una cabecera ordena
+  por ella (otra vez, al revés); si se ordena por algo que no está, su columna
+  sale al final, de paso (cabecera en cursiva). Cosas pequeñas sin miedo:
+  "tengo buena vista".
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
-  Compose: lista (`list`), filtros (`filters`), ficha (`detail/{id}`). minSdk
-  26, targetSdk 35. Sin base de datos: los datos van en
-  `app/src/main/assets/pokedex.json` (solo lectura) y el estado (contexto y
-  filtros) en SharedPreferences (`StateCodec`, que nunca falla con datos viejos).
+  Compose: lista (`list`), filtros (`filters`), columnas (`columns`), ficha
+  (`detail/{id}`). minSdk 26, targetSdk 35. Sin base de datos: los datos van
+  en `app/src/main/assets/pokedex.json` (solo lectura) y el estado (contexto,
+  filtros y columnas de la lista) en SharedPreferences (`StateCodec`, que
+  nunca falla con datos viejos).
 - En castellano de España (nombres oficiales: tipos, habilidades, lugares de
   Teselia, objetos). Paleta propia: rojo Pokédex sobre grises cálidos; sigue el
   modo oscuro del sistema; sin Material You. Los colores de tipo, los de siempre.
@@ -63,6 +74,12 @@ banco de ideas.
     completa, versátil y útil, ten eso en mente cuando la vayamos construyendo."
   - Nada prefabricado que limite: Material 3 es el punto de partida; si una
   pieza de serie no hace lo que hace falta, se hace una propia.
+- PENSAR EN GRANDE (suyo, 0.3.0): "plantéalo todo pensando en que habrá
+  muchísima funcionalidad". Cada pieza, para crecer: los datos nuevos
+  (movimientos, partida...) entran como columnas (`ListColumn`), métricas
+  (`Metric`, para ordenar y filtrar) y secciones de la ficha; las herramientas
+  nuevas (equipos, calculadora, comparar), como pantallas propias. Cuando haya
+  varias, la lista dejará de ser la única puerta: una barra de navegación.
 - Juega a Pokémon Blanco (Metro Batalla, cría, EVs): la precisión de los datos
   importa más que la cantidad. Nunca un dato inventado: si no está claro, se
   busca y se contrasta.
@@ -106,7 +123,8 @@ banco de ideas.
   (649 especies, tramos de generaciones completos), resolución por
   generación (Pichu, Especial, tipos de Magnemite, tablas de tipos,
   Magnezone/Milotic), disponibilidad en Blanco (Zekrom/Reshiram, Gothita,
-  Venomoth, inicial/fósil elegidos), filtros, orden, búsqueda y guardado.
+  Venomoth, inicial/fósil elegidos), filtros, orden, búsqueda, guardado y
+  columnas (cada columna rellena en cada contexto; Eevee, Gloom, Onix...).
 
 ## Los datos (`tools/build_data.py`)
 
@@ -140,14 +158,22 @@ banco de ideas.
 
 - `data/DexJson.kt`: el fichero de datos y su lectura.
 - `model/`: `Dex` (los datos, la tabla de tipos), `GameContext`, `Mon` (un
-  Pokémon en un contexto) y `Resolver` (de los datos a los `Mon`), `Metric`
-  (todo lo medible: ordenar y rangos), `Query` (búsqueda, orden y filtros;
-  `Progress`, `TextSearch`), `QueryChips` (los filtros puestos, como fichas que
-  se quitan), `StateCodec` (guardar y recuperar).
+  Pokémon en un contexto) y `Resolver` (de los datos a los `Mon`; también sus
+  evoluciones y las que le quedan), `Metric` (todo lo medible: ordenar y
+  rangos), `Query` (búsqueda, orden y filtros; `Progress` con las medallas,
+  `TextSearch`), `QueryChips` (los filtros puestos, como fichas que se quitan),
+  `Columns` (`ListColumn`: cada columna posible, su cabecera, ancho, cómo se
+  dibuja y qué enseña; `ListLayout`: las elegidas y en qué orden;
+  `ColumnPreset`: juegos de un toque; `EvoText`: evoluciones en corto),
+  `StateCodec` (guardar y recuperar).
 - `ui/DexViewModel`: el estado de toda la app (un solo ViewModel).
-- `ui/list/`: la lista (cabecera de columnas, filas con los 6 stats y el valor
-  por el que se ordena a la derecha), `Sheets` (ordenar; elegir juego o
-  generación, inicial y fósil).
+- `ui/list/`: la lista (`ListScreen`: barra, resumen y fichas de filtros),
+  `Table` (la tabla: cabeceras que ordenan, filas, una celda por tipo de dato;
+  el deslizamiento lateral es UN `ScrollState` para todas las filas, movido por
+  un `scrollable` sobre toda la tabla), `Sheets` (ordenar; elegir juego o
+  generación, inicial y fósil), `ImagesDialog`.
+- `ui/columns/`: el editor de columnas: juegos de un toque, el orden (se
+  arrastra por ≡; hecho a mano, filas de alto fijo) y el catálogo por grupos.
 - `ui/filters/`: todos los filtros, por secciones, aplicados al momento.
 - `ui/detail/`: la ficha: stats, cambios entre generaciones, debilidades,
   habilidades, familia evolutiva, en el juego, formas y datos.
@@ -158,6 +184,20 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.3.0** (`versionCode` 3; MENOR: las columnas, un sistema nuevo).
+  Su petición: "las columnas de stats limpias una encima de la otra" (antes el
+  nombre, los tipos y la fase iban encima de los stats en cada fila) y "permite
+  editar las columnas visibles" (p. ej. solo Ataque; o evoluciones, EVs,
+  subida de nivel). Hecho: la tabla (ver "LA LISTA ES UNA TABLA") y el editor
+  (icono de columnas en la cabecera, o ⋮ → Columnas de la lista). 38 columnas
+  en 8 grupos. De Claude: ordenar tocando la cabecera; juegos de un toque
+  (Stats, Combate, Entrenar, Evolución, Cría, En la partida); filas a rayas;
+  columna de lo que se ordena teñida; "Débil a" (los tipos en tres letras, ×4
+  con borde); "Med." (medallas que hacen falta en Blanco); "Etapa" 2/3;
+  "Evos" (evoluciones que le quedan; así entendí su "cantidad de
+  evoluciones"); barritas de color de los stats, que se pueden apagar. Nuevas
+  métricas: nivel al que evoluciona, evoluciones que le quedan, % de machos.
+  Espera que la pruebe.
 - Versión **0.2.0** (`versionCode` 2; MENOR: las imágenes, un sistema nuevo).
   Su petición: imágenes de los Pokémon, de varios tamaños según dónde (ver
   "IMÁGENES" arriba). En la lista, el icono de menú sobre el número; en la
@@ -188,6 +228,10 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Favoritos / marcar los que ya tiene en su partida.
 - Imágenes: el sprite de espaldas y las diferencias de hembra; elegir qué se
   ve en la lista (icono o sprite) y su tamaño.
+- Vistas guardadas con nombre (sus propios juegos de columnas, además de los
+  de un toque), y que cada vista recuerde su orden y filtros.
+- Columnas de movimientos cuando lleguen (aprende la MT/MO X, nº de MO).
+- Elegir el ancho de las columnas de texto (Dónde, Habilidades...).
 - Dónde entrenar EVs en Blanco (qué Pokémon salen y qué dan, por zona).
 - Mapa de Teselia por zonas: qué sale en cada sitio.
 
@@ -197,3 +241,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   (Pokémon Blanco) o generación, filtros, ordenaciones y ficha.
 - 0.2.0 — imágenes: iconos en la lista, sprite/animado/arte oficial/variocolor
   en la ficha; imágenes sin conexión.
+- 0.3.0 — la lista como tabla de columnas limpias; elegir y ordenar columnas
+  (38, por grupos, juegos de un toque); ordenar tocando la cabecera.

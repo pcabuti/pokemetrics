@@ -12,6 +12,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.ListLayout
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Query
@@ -62,6 +63,10 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
     private val _query = MutableStateFlow(StateCodec.decodeQuery(prefs.getString(KEY_QUERY, null)))
     val query: StateFlow<Query> = _query.asStateFlow()
 
+    /** Qué columnas tiene la lista, en qué orden, y si los stats llevan barrita. */
+    private val _layout = MutableStateFlow(StateCodec.decodeLayout(prefs.getString(KEY_LAYOUT, null)))
+    val layout: StateFlow<ListLayout> = _layout.asStateFlow()
+
     /** Los Pokémon tal como son en el contexto elegido. */
     val mons: StateFlow<List<Mon>> = combine(_dex.filterNotNull(), _context) { d, c -> Resolver.resolve(d, c) }
         .flowOn(Dispatchers.Default)
@@ -95,6 +100,23 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         val q = change(_query.value)
         _query.value = q
         prefs.edit().putString(KEY_QUERY, StateCodec.encode(q)).apply()
+    }
+
+    /**
+     * Ordenar por [metric] (al tocar una cabecera): si ya se ordenaba por ella,
+     * se da la vuelta; si no, en su sentido natural (los stats, de mayor a menor).
+     */
+    fun sortBy(metric: Metric) {
+        updateQuery {
+            if (it.sort == metric) it.copy(descending = !it.descending)
+            else it.copy(sort = metric, descending = metric.descByDefault)
+        }
+    }
+
+    fun updateLayout(change: (ListLayout) -> ListLayout) {
+        val l = change(_layout.value)
+        _layout.value = l
+        prefs.edit().putString(KEY_LAYOUT, StateCodec.encode(l)).apply()
     }
 
     private val _download = MutableStateFlow<DownloadState?>(null)
@@ -161,5 +183,6 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val KEY_CONTEXT = "context"
         const val KEY_QUERY = "query"
+        const val KEY_LAYOUT = "layout"
     }
 }

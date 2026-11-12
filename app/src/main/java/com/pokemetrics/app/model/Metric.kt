@@ -54,12 +54,15 @@ enum class Metric(
 
     STAGE("Etapa evolutiva", "Etapa", MetricGroup.EVOLUTION, false),
     EVOLUTION_LEVEL("Nivel al que se evoluciona hasta él", "Nv.", MetricGroup.EVOLUTION, false),
+    EVOLVES_AT("Nivel al que evoluciona", "Evol.", MetricGroup.EVOLUTION, false),
+    EVOLUTIONS_LEFT("Evoluciones que le quedan", "Evos", MetricGroup.EVOLUTION, true),
 
     CAPTURE_RATE("Ratio de captura (más alto, más fácil)", "Captura", MetricGroup.TRAINING, true, rangeable = true),
     EV_YIELD("EVs que da al derrotarlo", "EVs", MetricGroup.TRAINING, true, minGen = 3),
     EGG_CYCLES("Ciclos para eclosionar el huevo", "Ciclos", MetricGroup.TRAINING, false, minGen = 2),
     BASE_FRIENDSHIP("Amistad base", "Amistad", MetricGroup.TRAINING, true, minGen = 2),
     GROWTH("Experiencia para llegar al nivel 100", "Exp.", MetricGroup.TRAINING, false),
+    MALE_RATE("Proporción de machos", "%♂", MetricGroup.TRAINING, true, minGen = 2),
 
     AVAILABILITY("Cuándo se consigue en la aventura", "", MetricGroup.GAME, false, needsGame = true),
     OBTAIN_LEVEL("Nivel más bajo al que se consigue", "Nv.", MetricGroup.GAME, false, needsGame = true);
@@ -67,8 +70,19 @@ enum class Metric(
     fun availableIn(gen: Int, hasGame: Boolean): Boolean = gen >= minGen && (!needsGame || hasGame)
 
     /** El nombre en la generación [gen]: en la 1, el Ataque Especial es el Especial. */
-    fun labelIn(gen: Int): String = if (this == SP_ATTACK && gen == 1) "Especial" else label
-    fun shortIn(gen: Int): String = if (this == SP_ATTACK && gen == 1) "Esp" else short
+    fun labelIn(gen: Int): String = when {
+        gen != 1 -> label
+        this == SP_ATTACK -> "Especial"
+        this == SPECIAL_BULK -> "Aguante especial (PS × Especial)"
+        else -> label
+    }
+
+    fun shortIn(gen: Int): String = when {
+        gen != 1 -> short
+        this == SP_ATTACK -> "Esp"
+        this == SPECIAL_BULK -> "PS×Esp"
+        else -> short
+    }
 
     /** El valor para ordenar y filtrar (null: no tiene, va al final). */
     fun value(m: Mon): Double? = when (this) {
@@ -95,30 +109,16 @@ enum class Metric(
         HEIGHT -> m.entry.h.toDouble()
         STAGE -> m.stage.toDouble()
         EVOLUTION_LEVEL -> m.incoming.mapNotNull { it.level }.minOrNull()?.toDouble()
+        EVOLVES_AT -> m.evolutions.mapNotNull { it.level }.minOrNull()?.toDouble()
+        EVOLUTIONS_LEFT -> m.evolutionsLeft.toDouble()
         CAPTURE_RATE -> m.speciesEntry.cr.toDouble()
         EV_YIELD -> m.evs?.sum()?.toDouble()
         EGG_CYCLES -> if (m.gen >= 2) m.speciesEntry.hc.toDouble() else null
         BASE_FRIENDSHIP -> if (m.gen >= 2) m.speciesEntry.bh.toDouble() else null
         GROWTH -> growthExperience(m.speciesEntry.grw)?.toDouble()
+        MALE_RATE -> maleRate(m.genderRate)
         AVAILABILITY -> m.availability?.let { it.phase.ordinal * 10_000.0 + (it.order ?: 9_999) }
         OBTAIN_LEVEL -> m.availability?.takeIf { it.obtainable }?.level?.toDouble()
-    }
-
-    /** Lo que se enseña en la columna de la derecha de la lista. */
-    fun display(m: Mon, dex: Dex): String = when (this) {
-        NATIONAL, REGIONAL, NAME, TYPE -> m.total.toString()
-        GENERATION -> m.originGen.toString()
-        WEIGHT -> decimal(m.entry.w)
-        HEIGHT -> decimal(m.entry.h)
-        GROWTH -> dex.growthName(m.speciesEntry.grw)
-        AVAILABILITY -> m.availability?.phase?.short ?: "—"
-        else -> value(m)?.let { formatInt(it.toLong()) } ?: "—"
-    }
-
-    /** El rótulo de la columna de la derecha (con el número, NAME y TYPE, el total). */
-    fun columnLabel(gen: Int): String = when (this) {
-        NATIONAL, REGIONAL, NAME, TYPE -> TOTAL.short
-        else -> shortIn(gen)
     }
 
     companion object {
@@ -137,6 +137,13 @@ fun growthExperience(key: String): Int? = when (key) {
     "fast-then-very-slow" -> 1_640_000
     else -> null
 }
+
+/** Porcentaje de machos (null: sin sexo) a partir de los octavos de hembra. */
+fun maleRate(genderRate: Int): Double? = if (genderRate < 0) null else (8 - genderRate) * 12.5
+
+/** 87.5 → "87,5"; 50.0 → "50". */
+fun percent(v: Double): String =
+    if (v % 1.0 == 0.0) v.toLong().toString() else v.toString().replace('.', ',')
 
 /** 69 → "6,9" (los pesos y alturas vienen en décimas). */
 fun decimal(tenths: Int): String = "${tenths / 10},${tenths % 10}"
