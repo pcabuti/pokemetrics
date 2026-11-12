@@ -58,6 +58,22 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        unitTests {
+            // Las capturas de pantalla (src/testDebug) leen los datos de la app.
+            isIncludeAndroidResources = true
+            all {
+                // Robolectric baja su Android de Maven Central: por el espejo de
+                // Google, que a los servidores de GitHub no les dice 429.
+                it.systemProperty(
+                    "robolectric.dependency.repo.url",
+                    "https://maven-central.storage-download.googleapis.com/maven2/",
+                )
+                it.maxHeapSize = "3g"
+            }
+        }
+    }
 }
 
 kotlin {
@@ -88,4 +104,11 @@ dependencies {
     // Pruebas (las pasa el robot de GitHub antes de publicar): leen el mismo
     // fichero de datos de la app (src/main/assets/pokedex.json).
     testImplementation(libs.junit)
+
+    // Capturas de pantalla (solo src/testDebug, las hace el robot): cada
+    // pantalla dibujada de verdad con Robolectric, para revisar el diseño.
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

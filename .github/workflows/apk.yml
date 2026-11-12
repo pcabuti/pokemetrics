@@ -7,7 +7,9 @@
 #   3. lo publica en Releases como v<versión>, UN solo APK: Pokemetrics-<versión>.apk
 #      (si la release ya existía, la rehace). La última, siempre en
 #      https://github.com/pcabuti/pokemetrics/releases/latest
-#   4. lleva master hasta este commit (la próxima sesión parte de aquí).
+#   4. lleva master hasta este commit (la próxima sesión parte de aquí);
+#   5. dibuja las pantallas (Robolectric) y deja las capturas en la rama
+#      "capturas", para revisar el diseño (no bloquea nada).
 name: APK
 
 on:
@@ -135,3 +137,29 @@ jobs:
         run: |
           echo "::error::El APK compila, pero no lleva la clave de siempre (falta el secreto POKEMETRICS_KEYSTORE_BASE64, o no es la clave buena): no se ha publicado."
           exit 1
+
+      # Las pantallas dibujadas de verdad (src/testDebug/.../CapturasTest): se
+      # dejan en la rama "capturas" (solo las imágenes, sin historia) para
+      # revisar el diseño. Si fallan, se avisa y ya está: no bloquean nada.
+      - name: Capturas de pantalla
+        if: always()
+        continue-on-error: true
+        run: |
+          if ! ./gradlew --no-daemon :app:testDebugUnitTest --tests 'com.pokemetrics.app.capturas.*'; then
+            echo "::warning::Alguna captura ha fallado."
+            for f in app/build/test-results/testDebugUnitTest/*.xml; do
+              [ -f "$f" ] && grep -A25 "<failure" "$f" | head -n 60 || true
+            done
+          fi
+          dir="$PWD/app/build/capturas"
+          ls -la "$dir" || exit 0
+          tmp="$(mktemp -d)"
+          cp "$dir"/*.png "$tmp"/ || exit 0
+          cd "$tmp"
+          git init -q -b capturas
+          git add .
+          git -c user.name="robot" -c user.email="robot@users.noreply.github.com" \
+            commit -q -m "Capturas de ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/capturas
+          echo "::notice::Capturas en la rama capturas"
+
