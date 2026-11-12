@@ -1,0 +1,243 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
+package com.pokemetrics.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.pokemetrics.app.model.PokeType
+import com.pokemetrics.app.ui.theme.onTypeColor
+import com.pokemetrics.app.ui.theme.typeColor
+
+// Controles propios, compactos: los de serie ocupan 48 dp de alto aunque se
+// vean de 32 (para el dedo), y en un formulario largo eso son huecos enormes.
+// Estos miden lo que se ve y siguen siendo fáciles de tocar.
+
+private val PillHeight = 32.dp
+
+/** Una opción que se marca o no (marcada: en el color de la app). [dot]: un punto de color delante. */
+@Composable
+fun Pill(
+    text: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    dot: Color? = null,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(PillHeight / 2)
+    Row(
+        modifier
+            .height(PillHeight)
+            .defaultMinSize(minWidth = PillHeight)
+            .clip(shape)
+            .then(
+                if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (dot != null) {
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(dot)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape),
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Varias opciones en fichas compactas, en tantas filas como hagan falta. */
+@Composable
+fun <T> Pills(
+    options: List<T>,
+    selected: (T) -> Boolean,
+    label: (T) -> String,
+    modifier: Modifier = Modifier,
+    dot: ((T) -> Color)? = null,
+    onToggle: (T) -> Unit,
+) {
+    FlowRow(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        options.forEach { o ->
+            Pill(label(o), selected(o), dot = dot?.invoke(o)) { onToggle(o) }
+        }
+    }
+}
+
+/** Elegir una entre pocas, como un interruptor de varias posiciones. */
+@Composable
+fun <T> Segmented(
+    options: List<Pair<T, String>>,
+    selected: T,
+    modifier: Modifier = Modifier,
+    onSelect: (T) -> Unit,
+) {
+    Row(
+        modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(3.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val on = value == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clickable { onSelect(value) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    Modifier.padding(horizontal = 6.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Cómo se ve un tipo en la rejilla de tipos. */
+enum class TypeMark {
+    /** Sin marcar: su color, muy suave. */
+    OFF,
+
+    /** Marcado: su color, entero. */
+    ON,
+
+    /** Marcado para quitarlo ("sin este tipo"): tachado. */
+    OUT,
+}
+
+/**
+ * Los tipos en una rejilla de casillas iguales (columnas según el ancho), con
+ * su color: se ven todos de un vistazo y ocupan poco.
+ */
+@Composable
+fun TypeGrid(
+    types: List<PokeType>,
+    mark: (PokeType) -> TypeMark,
+    modifier: Modifier = Modifier,
+    onTap: (PokeType) -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val gap = 6.dp
+        val columns = ((maxWidth + gap) / (72.dp + gap)).toInt().coerceIn(3, 6)
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            types.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { t -> TypeCell(t, mark(t), Modifier.weight(1f)) { onTap(t) } }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypeCell(type: PokeType, mark: TypeMark, modifier: Modifier, onClick: () -> Unit) {
+    val color = typeColor(type.key)
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier
+            .height(32.dp)
+            .clip(shape)
+            .then(
+                when (mark) {
+                    TypeMark.ON -> Modifier.background(color)
+                    TypeMark.OFF -> Modifier
+                        .background(color.copy(alpha = 0.16f))
+                        .border(1.dp, color.copy(alpha = 0.45f), shape)
+                    TypeMark.OUT -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.error, shape)
+                },
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            (if (mark == TypeMark.OUT) "✕ " else "") + type.name,
+            Modifier.padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (mark == TypeMark.OFF) FontWeight.Medium else FontWeight.Bold,
+            color = when (mark) {
+                TypeMark.ON -> onTypeColor(type.key)
+                TypeMark.OFF -> MaterialTheme.colorScheme.onSurface
+                TypeMark.OUT -> MaterialTheme.colorScheme.error
+            },
+            textDecoration = if (mark == TypeMark.OUT) TextDecoration.LineThrough else null,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Un rótulo pequeño encima de un grupo de opciones, dentro de una sección. */
+@Composable
+fun FieldLabel(text: String, modifier: Modifier = Modifier, hint: String? = null) {
+    Column(modifier.padding(top = 14.dp, bottom = 8.dp)) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (hint != null) {
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            )
+        }
+    }
+}

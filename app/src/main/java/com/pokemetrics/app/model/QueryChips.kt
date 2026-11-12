@@ -73,7 +73,7 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
     if (growth.isNotEmpty()) add(FilterGroup.TRAINING, "Crecimiento " + growth.map { dex.growthName(it) }.joinToString(" o ")) {
         it.copy(growth = emptySet())
     }
-    if (colors.isNotEmpty()) add(FilterGroup.TRAINING, "Color " + colors.map { dex.colorName(it).lowercase() }.joinToString(" o ")) {
+    if (colors.isNotEmpty()) add(FilterGroup.ORIGIN, "Color " + colors.map { dex.colorName(it).lowercase() }.joinToString(" o ")) {
         it.copy(colors = emptySet())
     }
     return out
@@ -116,9 +116,9 @@ enum class FilterGroup(val label: String) {
             EVOLUTION -> q.copy(stages = emptySet(), evoState = null, evolvesBy = emptySet(), reachedBy = emptySet())
             ABILITIES -> q.copy(abilities = emptySet())
             BODY -> q.copy(ranges = ranges)
-            ORIGIN -> q.copy(showForms = false, gens = emptySet(), categories = emptySet())
+            ORIGIN -> q.copy(showForms = false, gens = emptySet(), categories = emptySet(), colors = emptySet())
             BREEDING -> q.copy(eggGroups = emptySet(), genders = emptySet())
-            TRAINING -> q.copy(ranges = ranges, evStats = emptySet(), growth = emptySet(), colors = emptySet())
+            TRAINING -> q.copy(ranges = ranges, evStats = emptySet(), growth = emptySet())
         }
     }
 }

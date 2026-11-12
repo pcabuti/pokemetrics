@@ -9,6 +9,10 @@ import android.view.PixelCopy
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.pokemetrics.app.model.Bounds
+import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
@@ -112,12 +116,39 @@ class CapturasTest {
         shot("10-filtros")
     }
 
+    /** Unos filtros puestos, para ver los resúmenes y los controles marcados. */
+    private fun withFilters(vm: DexViewModel) {
+        vm.updateQuery {
+            it.copy(
+                types = setOf("fire"), typesNot = setOf("flying"), typeCount = 2,
+                ranges = mapOf(Metric.TOTAL to Bounds(400, 720)), weakTo = setOf("rock", "water"),
+                stages = setOf(3), growth = setOf("medium-slow"), colors = setOf("red"),
+            )
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     @Test
     @Config(qualifiers = DARK_TALL)
-    fun filtrosLargo() {
+    fun filtrosAbiertos() {
         val vm = vm()
+        withFilters(vm)
         screen { FiltersScreen(vm) {} }
-        shot("11-filtros-largo")
+        listOf("Tipos", "Stats base", "Debilidades y resistencias").forEach { compose.onNodeWithText(it).performClick() }
+        compose.onNodeWithText("Total de stats").performClick()
+        shot("11-filtros-abiertos")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun filtrosClaro() {
+        val vm = vm()
+        withFilters(vm)
+        screen { FiltersScreen(vm) {} }
+        listOf("Evolución", "Entrenamiento", "Cría", "Categoría y origen", "En Pokémon Blanco").forEach {
+            compose.onNodeWithText(it).performClick()
+        }
+        shot("12-filtros-claro")
     }
 
     @Test
@@ -145,8 +176,9 @@ class CapturasTest {
     }
 
     private companion object {
-        const val DARK = "w411dp-h891dp-xxhdpi-night"
+        // El orden de Android: tamaño, modo noche, densidad.
+        const val DARK = "w411dp-h891dp-night-xxhdpi"
         const val TALL = "w411dp-h2400dp-xxhdpi"
-        const val DARK_TALL = "w411dp-h2400dp-xxhdpi-night"
+        const val DARK_TALL = "w411dp-h2400dp-night-xxhdpi"
     }
 }
