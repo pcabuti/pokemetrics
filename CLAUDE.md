@@ -1,0 +1,170 @@
+# CLAUDE.md — Pokemetrics
+
+Notas para Claude. En la nube no hay memoria entre sesiones: esto ES la
+memoria. Al final de cada ronda, pon al día "Ahora mismo", el historial y el
+banco de ideas.
+
+## La app
+
+- **Pokemetrics**: "mi herramienta para jugar cualquier Pokémon" (suya). Una
+  app donde consultar todo lo que necesite, en el formato que necesite.
+  Paquete `com.pokemetrics.app` (no puede cambiar nunca: sería otra app).
+- Acotada a la **generación 5** (los juegos que tiene: Verde Hoja, Zafiro,
+  Perla, SoulSilver y Blanco). 649 especies + 24 formas con stats propios.
+- **Contexto** (arriba en la lista): un JUEGO (de momento solo Pokémon Blanco)
+  o NINGUNO, y entonces una GENERACIÓN (1-5). Todo se resuelve en ese
+  contexto: tipos, stats (Gen 1: un solo Especial), habilidades (desde la 3;
+  ocultas desde la 5), tabla de tipos (la 1 es distinta; hasta la 5, Acero
+  resiste Fantasma y Siniestro), evoluciones (p. ej. Pichu no existe en la 1;
+  Magnezone: Monte Corona en la 4, Cueva Electrorroca en la 5; Feebas: belleza
+  hasta la 4, Escama Bella en la 5). Con juego: disponibilidad y Pokédex
+  regional. En Blanco, la partida: inicial y fósil elegidos (los otros pasan
+  a "solo intercambiando").
+- Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
+  Compose: lista (`list`), filtros (`filters`), ficha (`detail/{id}`). minSdk
+  26, targetSdk 35. Sin base de datos: los datos van en
+  `app/src/main/assets/pokedex.json` (solo lectura) y el estado (contexto y
+  filtros) en SharedPreferences (`StateCodec`, que nunca falla con datos viejos).
+- En castellano de España (nombres oficiales: tipos, habilidades, lugares de
+  Teselia, objetos). Paleta propia: rojo Pokédex sobre grises cálidos; sigue el
+  modo oscuro del sistema; sin Material You. Los colores de tipo, los de siempre.
+- Sin imágenes oficiales de los Pokémon (son arte de Nintendo): cada uno se
+  reconoce por número, nombre y colores de tipo.
+
+## El usuario y cómo trabajar con él
+
+- Esta vez escribe en castellano (con algún catalanismo): responde en
+  castellano. Código y nombres en inglés; comentarios y textos de la app en
+  castellano.
+- Es el mismo de `pcabuti/notic` y `pcabuti/moduler`; el flujo es el mismo:
+  - Dirección creativa para Claude: "Te dejo el diseño up to you
+    completamente... Yo solo te diré lo que necesito, tú interpretas,
+    diseñas e implementas". Decide el diseño y la UX y explícalo después; no
+    le hagas elegir estilos. Avisa si una petición no cuadra.
+  - Él solo prueba: instala cada APK en el móvil y devuelve una lista de
+    cambios; cada lista es una versión nueva.
+  - La entrega es el APK publicado (lo hace el robot de GitHub) y un informe
+    corto: punto por punto de su lista, marcando lo que has decidido tú.
+  - Sin jerga: nada de "CI"; "el robot de GitHub", "el APK ya está publicado".
+  - Cada ronda trae también algo nuevo (del banco de ideas, marcado como tuyo).
+  - Calidad y atención al detalle antes que cantidad. "Será una app súper
+    completa, versátil y útil, ten eso en mente cuando la vayamos construyendo."
+  - Nada prefabricado que limite: Material 3 es el punto de partida; si una
+  pieza de serie no hace lo que hace falta, se hace una propia.
+- Juega a Pokémon Blanco (Metro Batalla, cría, EVs): la precisión de los datos
+  importa más que la cantidad. Nunca un dato inventado: si no está claro, se
+  busca y se contrasta.
+
+## Flujo: nube, GitHub y móvil
+
+- Repo `github.com/pcabuti/pokemetrics` (privado), rama principal `master`.
+- Trabajas en tu rama de sesión (`claude/...`): al cerrar una ronda, commit y
+  `git push -u origin <rama>` (antes, `git fetch origin master && git rebase
+  origin/master` si master ya existe).
+- El workflow **APK** (`.github/workflows/apk.yml`), en cada push a master o a
+  una rama de sesión: pasa las pruebas, compila el APK de release, comprueba
+  la clave (huella `CERT_SHA256`), publica la release `v<versión>` con UN APK,
+  `Pokemetrics-<versión>.apk` (si existía, la rehace), y lleva master hasta tu
+  commit. La última: <https://github.com/pcabuti/pokemetrics/releases/latest>.
+- Comprueba que el robot ha acabado bien. Si falla, arréglalo antes de dar la
+  ronda por entregada.
+- **Clave de firma**: NUNCA en el repo (`*.keystore` en .gitignore). Es el
+  secreto de Actions `POKEMETRICS_KEYSTORE_BASE64`: una clave solo para
+  Pokemetrics (EC P-256; alias `androiddebugkey`, contraseña `android`), hecha
+  el 2026-11-12; él guarda la copia. El robot la deja en
+  `$RUNNER_TEMP/pokemetrics.keystore`, comprueba su huella y pasa la ruta a
+  Gradle (`POKEMETRICS_KEYSTORE`, configuración `pokemetrics`).
+- **Versión** MAYOR.MENOR.ARREGLO (`app/build.gradle.kts`): MENOR sube con una
+  función grande nueva; ARREGLO, cada entrega de las de siempre. Cada entrega:
+  `versionName` nueva y `versionCode` +1 SIEMPRE.
+
+## Verificar
+
+- Aquí no se puede bajar nada de Maven (ni Google ni Maven Central): Android y
+  Compose solo los compila el robot. Revisa el código Compose con cuidado
+  (imports, opt-ins, que la lambda final sea el último parámetro...).
+- El núcleo (`data/` y `model/`, Kotlin puro) SÍ se compila y se prueba aquí:
+  `tools/verify_core.sh` usa el Kotlin, kotlinx.serialization y JUnit que trae
+  la instalación de Gradle (`/opt/gradle-8.14.3/lib`). Por eso los datos se
+  leen del árbol JSON a mano (`DexJson.parse`), sin el plugin del compilador.
+- Las pruebas (`app/src/test`) leen el mismo `pokedex.json` del APK: datos
+  (649 especies, tramos de generaciones completos), resolución por
+  generación (Pichu, Especial, tipos de Magnemite, tablas de tipos,
+  Magnezone/Milotic), disponibilidad en Blanco (Zekrom/Reshiram, Gothita,
+  Venomoth, inicial/fósil elegidos), filtros, orden, búsqueda y guardado.
+
+## Los datos (`tools/build_data.py`)
+
+- `python3 tools/build_data.py <carpeta CSV de PokeAPI> app/src/main/assets/pokedex.json`
+  (los CSV: `raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/*.csv`).
+- Por generación con los `*_past` de PokeAPI (su `generation_id` es la ÚLTIMA
+  generación con ese valor). Contrastado con Pokémon Showdown
+  (`tools/check_showdown.js`, una generación por proceso): 1.969 de 1.973
+  comprobaciones iguales; lo distinto, corregido a mano (`fix_stats`,
+  `fix_abilities`): Cryogonal (Gen 5: At 50 / Df 30), Koffing y Weezing (sin
+  Hedor oculta hasta la 7), Darmanitan Daruma (solo Modo Daruma).
+- **Disponibilidad en Blanco** (`availability`), por especie: `pre` (durante la
+  aventura), `post` (solo tras la historia), `trade` (solo intercambiando: de
+  Negro, evolución por intercambio, el inicial/fósil no elegido, Landorus) o
+  `none` (no está: Poké Transfer o evento). Encuentros de PokeAPI (versión 18)
+  + lo curado: Bosque Blanco, apariciones masivas, eventos (Victini, Zorua,
+  Zoroark, Keldeo, Meloetta, Genesect), Thundurus errante tras la 8.ª medalla.
+  Reglas: sin Pokédex Nacional (tras la historia) no sale nada de fuera de
+  Teselia; la Supercaña (única caña) es de después; el Surf llega en el Monte
+  Tuerca (orden 240); la hierba oscura del Solar de los Sueños y el fondo del
+  Castillo Ancestral, después. Luego evolución (por intercambio → `trade`) y
+  cría (bebés de incienso y los sin sexo, con Ditto → después).
+  Contrastado con la lista de Thonky (Venomoth: Thonky se equivoca; está en la
+  hierba oscura del Solar, como dicen Bulbapedia y Serebii), Bulbapedia,
+  WikiDex (nombres en castellano) y Serebii.
+- **Orden de la aventura** (`ord`): cada lugar tiene su número (`LOC`); el
+  progreso por medallas (`Progress` en `Query.kt`) corta en 50, 80, 100, 150,
+  190, 230, 250, 284 y 310 (de 0 a 8 medallas).
+
+## Mapa del código (`app/src/main/java/com/pokemetrics/app/`)
+
+- `data/DexJson.kt`: el fichero de datos y su lectura.
+- `model/`: `Dex` (los datos, la tabla de tipos), `GameContext`, `Mon` (un
+  Pokémon en un contexto) y `Resolver` (de los datos a los `Mon`), `Metric`
+  (todo lo medible: ordenar y rangos), `Query` (búsqueda, orden y filtros;
+  `Progress`, `TextSearch`), `QueryChips` (los filtros puestos, como fichas que
+  se quitan), `StateCodec` (guardar y recuperar).
+- `ui/DexViewModel`: el estado de toda la app (un solo ViewModel).
+- `ui/list/`: la lista (cabecera de columnas, filas con los 6 stats y el valor
+  por el que se ordena a la derecha), `Sheets` (ordenar; elegir juego o
+  generación, inicial y fósil).
+- `ui/filters/`: todos los filtros, por secciones, aplicados al momento.
+- `ui/detail/`: la ficha: stats, cambios entre generaciones, debilidades,
+  habilidades, familia evolutiva, en el juego, formas y datos.
+- `ui/components/`: piezas comunes (tipos, fases, tiras de stats, secciones,
+  fichas). `ui/theme/`: colores y tema.
+
+## Ahora mismo
+
+- Versión **0.1.0** (`versionCode` 1), la primera. Su petición: el listado de
+  todos los Pokémon hasta la Gen 5 con stats base y muchos filtros y
+  ordenaciones; contexto de Pokémon Blanco o sin juego (con generación);
+  "de momento" sin movimientos. Espera que la pruebe y diga.
+
+## Banco de ideas
+
+Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
+
+- MOVIMIENTOS (suyo, aparcado): aprendizaje por nivel/MT/MO/tutor/huevo por
+  generación; filtros "aprende la MT/MO X", "nº de MO que aprende", ordenar por
+  ello. Fuente: PokeAPI `pokemon_moves` + Showdown para contrastar.
+- Más juegos de contexto: Verde Hoja, Zafiro, Perla, SoulSilver (los suyos).
+- Poké Transfer: qué se puede traer de sus juegos de la Gen 4 a Blanco.
+- Descripción de cada habilidad (en castellano) y filtro por efecto.
+- Comparar dos o tres Pokémon lado a lado.
+- Calculadora de stats a un nivel (con IVs, EVs y naturaleza), y de IVs a
+  partir de los stats (él cría y anota EVs).
+- Equipos: guardar equipos y ver sus debilidades en conjunto.
+- Favoritos / marcar los que ya tiene en su partida.
+- Dónde entrenar EVs en Blanco (qué Pokémon salen y qué dan, por zona).
+- Mapa de Teselia por zonas: qué sale en cada sitio.
+
+## Historial
+
+- 0.1.0 — la primera: lista de los 649 (+ formas) con stats, contexto de juego
+  (Pokémon Blanco) o generación, filtros, ordenaciones y ficha.

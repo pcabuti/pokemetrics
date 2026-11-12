@@ -1,0 +1,902 @@
+#!/usr/bin/env python3
+"""Genera app/src/main/assets/pokedex.json: todos los Pokémon de las
+generaciones 1 a 5 con sus datos por generación y la disponibilidad en
+Pokémon Blanco.
+
+Uso:  python3 tools/build_data.py <carpeta con los CSV de PokeAPI> <salida.json>
+
+Fuentes:
+- PokeAPI (github.com/PokeAPI/pokeapi, data/v2/csv): especies, stats, tipos,
+  habilidades (actuales y "past_*" por generación), evoluciones, Pokédex
+  regionales, encuentros de Blanco y Negro, nombres en español.
+- Curado a mano (ver CURADO más abajo), contrastado con guías de Blanco/Negro
+  (Thonky, Bulbapedia, WikiDex, Serebii): fase de cada lugar (antes o después
+  de la Liga), el Bosque Blanco, las apariciones masivas, los eventos, etc.
+"""
+import csv
+import json
+import os
+import sys
+from collections import defaultdict
+
+SRC = sys.argv[1]
+OUT = sys.argv[2]
+ES = '7'
+MAX_GEN = 5
+MAX_SPECIES = 649
+
+
+def rd(name):
+    with open(os.path.join(SRC, name + '.csv'), encoding='utf-8') as f:
+        return list(csv.DictReader(f))
+
+
+def toint(v):
+    return int(v) if v not in (None, '') else None
+
+
+# ---------------------------------------------------------------- tablas base
+species = {int(r['id']): r for r in rd('pokemon_species') if int(r['id']) <= MAX_SPECIES}
+pokemon = {int(r['id']): r for r in rd('pokemon')}
+forms = rd('pokemon_forms')
+vgroups = {int(r['id']): r for r in rd('version_groups')}
+vg_gen = {k: int(v['generation_id']) for k, v in vgroups.items()}
+type_ids = {int(r['id']): r['identifier'] for r in rd('types')}
+type_es = {int(r['type_id']): r['name'] for r in rd('type_names') if r['local_language_id'] == ES}
+abilities = {int(r['id']): r for r in rd('abilities')}
+ability_es = {int(r['ability_id']): r['name'] for r in rd('ability_names') if r['local_language_id'] == ES}
+items = {int(r['id']): r['identifier'] for r in rd('items')}
+item_es = {int(r['item_id']): r['name'] for r in rd('item_names') if r['local_language_id'] == ES}
+moves = {int(r['id']): r['identifier'] for r in rd('moves')}
+move_es = {int(r['move_id']): r['name'] for r in rd('move_names') if r['local_language_id'] == ES}
+locations = {int(r['id']): r for r in rd('locations')}
+species_es = {int(r['pokemon_species_id']): r for r in rd('pokemon_species_names') if r['local_language_id'] == ES}
+form_es = {int(r['pokemon_form_id']): r for r in rd('pokemon_form_names') if r['local_language_id'] == ES}
+egg_groups = {int(r['id']): r['identifier'] for r in rd('egg_groups')}
+egg_es = {int(r['egg_group_id']): r['name'] for r in rd('egg_group_prose') if r['local_language_id'] == ES}
+colors = {int(r['id']): r['identifier'] for r in rd('pokemon_colors')}
+color_es = {int(r['pokemon_color_id']): r['name'] for r in rd('pokemon_color_names') if r['local_language_id'] == ES}
+growth = {int(r['id']): r['identifier'] for r in rd('growth_rates')}
+GROWTH_ES = {
+    'slow': 'Lento', 'medium': 'Medio', 'fast': 'Rápido', 'medium-slow': 'Parabólico',
+    'slow-then-very-fast': 'Errático', 'fast-then-very-slow': 'Fluctuante',
+}
+
+# Los 17 tipos de las generaciones 1-5 (sin Hada).
+TYPES = [type_ids[i] for i in range(1, 18)]
+
+# ---------------------------------------------------------------- tabla de tipos
+efficacy = defaultdict(lambda: 100)
+for r in rd('type_efficacy'):
+    efficacy[(int(r['damage_type_id']), int(r['target_type_id']))] = int(r['damage_factor'])
+past_eff = defaultdict(list)
+for r in rd('type_efficacy_past'):
+    past_eff[(int(r['damage_type_id']), int(r['target_type_id']))].append(
+        (int(r['generation_id']), int(r['damage_factor'])))
+
+
+def eff(a, d, gen):
+    """Multiplicador (x100) del tipo a contra d en la generación gen."""
+    cands = [(g, f) for g, f in past_eff.get((a, d), []) if g >= gen]
+    if cands:
+        return min(cands)[1]
+    return efficacy[(a, d)]
+
+
+chart = {}
+for g in (1, 2):
+    chart[str(g)] = [[eff(a, d, g) for d in range(1, 18)] for a in range(1, 18)]
+# Comprobación: de la 2 a la 5 la tabla es la misma.
+for g in (3, 4, 5):
+    assert chart['2'] == [[eff(a, d, g) for d in range(1, 18)] for a in range(1, 18)]
+
+# ---------------------------------------------------------------- por generación
+cur_types = defaultdict(list)
+for r in rd('pokemon_types'):
+    cur_types[int(r['pokemon_id'])].append((int(r['slot']), int(r['type_id'])))
+past_types = defaultdict(lambda: defaultdict(list))
+for r in rd('pokemon_types_past'):
+    past_types[int(r['pokemon_id'])][int(r['generation_id'])].append((int(r['slot']), int(r['type_id'])))
+
+
+def types_in(pid, gen):
+    pt = past_types.get(pid, {})
+    gens = sorted(g for g in pt if g >= gen)
+    src = pt[gens[0]] if gens else cur_types[pid]
+    return [type_ids[t] for _, t in sorted(src)]
+
+
+cur_stats = defaultdict(dict)
+for r in rd('pokemon_stats'):
+    cur_stats[int(r['pokemon_id'])][int(r['stat_id'])] = (int(r['base_stat']), int(r['effort']))
+past_stats = defaultdict(lambda: defaultdict(list))
+for r in rd('pokemon_stats_past'):
+    past_stats[int(r['pokemon_id'])][int(r['stat_id'])].append(
+        (int(r['generation_id']), int(r['base_stat']), int(r['effort'])))
+
+
+def stat_in(pid, stat, gen):
+    cands = sorted(c for c in past_stats.get(pid, {}).get(stat, []) if c[0] >= gen)
+    if cands:
+        return cands[0][1], cands[0][2]
+    return cur_stats[pid].get(stat, (None, None))
+
+
+def stats_in(pid, gen):
+    """[PS, At, Def, AtEsp, DefEsp, Vel]; en la generación 1, AtEsp = DefEsp = Especial."""
+    hp, atk, de, spa, spd, spe = (stat_in(pid, s, gen)[0] for s in (1, 2, 3, 4, 5, 6))
+    if gen == 1:
+        sp = stat_in(pid, 9, 1)[0]
+        if sp is None:
+            raise SystemExit(f'Falta el Especial de la gen 1 para {pid}')
+        spa = spd = sp
+    return [hp, atk, de, spa, spd, spe]
+
+
+def evs_in(pid, gen):
+    if gen < 3:
+        return None
+    return [stat_in(pid, s, gen)[1] for s in (1, 2, 3, 4, 5, 6)]
+
+
+cur_abil = defaultdict(dict)
+for r in rd('pokemon_abilities'):
+    cur_abil[int(r['pokemon_id'])][int(r['slot'])] = int(r['ability_id'])
+past_abil = defaultdict(lambda: defaultdict(list))
+for r in rd('pokemon_abilities_past'):
+    past_abil[int(r['pokemon_id'])][int(r['slot'])].append((int(r['generation_id']), toint(r['ability_id'])))
+
+
+def abilities_in(pid, gen):
+    """[(id, oculta)] en la generación gen (las habilidades llegan en la 3; las ocultas en la 5)."""
+    if gen < 3:
+        return []
+    out = []
+    for slot in (1, 2, 3):
+        cands = sorted(c for c in past_abil.get(pid, {}).get(slot, []) if c[0] >= gen)
+        aid = cands[0][1] if cands else cur_abil[pid].get(slot)
+        if aid is None:
+            continue
+        if slot == 3 and gen < 5:
+            continue
+        if int(abilities[aid]['generation_id']) > gen:
+            continue
+        if any(a == aid for a, _ in out):
+            continue
+        out.append((aid, slot == 3))
+    return out
+
+
+# ---------------------------------------------------------------- qué entra
+# Formas con stats/tipos/habilidades propias (las cosméticas, como Unown o
+# Deerling, no son "pokemon" aparte en PokeAPI).
+FORM_GEN = {}
+for f in forms:
+    pid = int(f['pokemon_id'])
+    p = pokemon[pid]
+    if int(p['species_id']) > MAX_SPECIES:
+        continue
+    vg = int(f['introduced_in_version_group_id'])
+    if pid > 10000 and f['is_default'] == '1' and vg_gen[vg] <= MAX_GEN:
+        FORM_GEN[pid] = (vg_gen[vg], f['is_battle_only'] == '1', int(f['id']), f['form_identifier'])
+
+DEFAULT_FORM = {}
+for f in forms:
+    if f['is_default'] == '1':
+        DEFAULT_FORM[int(f['pokemon_id'])] = int(f['id'])
+
+entries = []
+for sid in sorted(species):
+    pids = [pid for pid, p in pokemon.items() if int(p['species_id']) == sid and
+            (p['is_default'] == '1' or pid in FORM_GEN)]
+    entries.extend(sorted(pids, key=lambda x: (pokemon[x]['is_default'] != '1', x)))
+
+
+# ---------------------------------------------------------------- Pokédex regionales
+DEXES = {2: 'kanto', 3: 'johto', 4: 'hoenn', 5: 'sinnoh', 6: 'sinnohPt', 7: 'johtoHGSS', 8: 'unova', 9: 'unova2'}
+dex_numbers = defaultdict(dict)
+for r in rd('pokemon_dex_numbers'):
+    d = int(r['pokedex_id'])
+    if d in DEXES:
+        dex_numbers[int(r['species_id'])][DEXES[d]] = int(r['pokedex_number'])
+
+# ---------------------------------------------------------------- evoluciones
+SINNOH, UNOVA = 4, 5
+REGION_GEN = {SINNOH: 4, UNOVA: 5}
+LOCATION_ES = {
+    'mt-coronet': 'Monte Corona', 'eterna-forest': 'Bosque Vetusto', 'sinnoh-route-217': 'Ruta 217',
+    'chargestone-cave': 'Cueva Electrorroca', 'pinwheel-forest': 'Bosque Azulejo', 'twist-mountain': 'Monte Tuerca',
+}
+evo_rows = defaultdict(list)
+for r in rd('pokemon_evolution'):
+    sid = int(r['evolved_species_id'])
+    if sid > MAX_SPECIES:
+        continue
+    if r['region_id']:
+        continue  # formas regionales (Alola, Galar, Hisui...)
+    if r['evolved_pokemon_form_id'] and int(r['evolved_pokemon_form_id']) > 10000 and \
+            int(r['evolved_pokemon_form_id']) not in {v[2] for v in FORM_GEN.values()}:
+        continue
+    if r['required_pokemon_form_id']:
+        rf = int(r['required_pokemon_form_id'])
+        owner = next((int(f['pokemon_id']) for f in forms if int(f['id']) == rf), None)
+        if owner is None or DEFAULT_FORM.get(owner) != rf or owner > 10000:
+            continue
+    evo_rows[sid].append(r)
+
+
+def evo_valid(r, gen):
+    vg = int(r['version_group_id'])
+    if vg_gen[vg] > gen:
+        return False
+    if r['location_id']:
+        reg = toint(locations[int(r['location_id'])]['region_id'])
+        if REGION_GEN.get(reg) != gen:
+            return False
+    if r['minimum_beauty'] and gen >= 5:
+        return False  # sin concursos: Feebas pasa a evolucionar con Escama Bella
+    return True
+
+
+TIME_ES = {'day': 'de día', 'night': 'de noche', 'dusk': 'al atardecer'}
+
+
+def evo_text(r):
+    """(categoría, nivel, texto) de un método de evolución."""
+    trig = int(r['evolution_trigger_id'])
+    lv = toint(r['minimum_level'])
+    item = toint(r['trigger_item_id'])
+    held = toint(r['held_item_id'])
+    tod = r['time_of_day']
+    parts = []
+    cat = 'other'
+    if trig == 1:  # subir de nivel
+        if lv:
+            parts.append(f'Nivel {lv}')
+            cat = 'level'
+        else:
+            parts.append('Subir de nivel')
+        if r['minimum_happiness']:
+            parts.append('con mucha amistad')
+            cat = 'friendship'
+        if r['minimum_beauty']:
+            parts.append(f'con belleza {r["minimum_beauty"]} o más')
+        if held:
+            parts.append(f'equipado con {item_es[held]}')
+            cat = 'item'
+        if r['known_move_id']:
+            parts.append(f'sabiendo {move_es[int(r["known_move_id"])]}')
+        if r['known_move_type_id']:
+            parts.append(f'sabiendo un movimiento de tipo {type_es[int(r["known_move_type_id"])]}')
+        if r['location_id']:
+            loc = LOCATION_ES[locations[int(r['location_id'])]['identifier']]
+            target = species[int(r['evolved_species_id'])]['identifier']
+            if target == 'leafeon':
+                parts.append(f'cerca de la Roca Musgo ({loc})')
+            elif target == 'glaceon':
+                parts.append(f'cerca de la Roca Hielo ({loc})')
+            elif target in ('magnezone', 'probopass'):
+                parts.append(f'en el campo magnético de {loc}')
+            else:
+                parts.append(f'en {loc}')
+        if r['party_species_id']:
+            parts.append(f'con {species_es[int(r["party_species_id"])]["name"]} en el equipo')
+        if r['relative_physical_stats']:
+            parts.append({'1': 'si Ataque > Defensa', '0': 'si Ataque = Defensa',
+                          '-1': 'si Ataque < Defensa'}[r['relative_physical_stats']])
+    elif trig == 2:
+        cat = 'trade'
+        parts.append('Intercambio')
+        if held:
+            parts.append(f'equipado con {item_es[held]}')
+        if r['trade_species_id']:
+            parts.append(f'por un {species_es[int(r["trade_species_id"])]["name"]}')
+    elif trig == 3:
+        cat = 'item'
+        parts.append(item_es[item])
+    elif trig == 4:
+        cat = 'other'
+        parts.append('Nivel 20 de Nincada, con un hueco libre en el equipo y una Poké Ball en la mochila')
+    else:
+        raise SystemExit(f'Disparador de evolución inesperado: {trig}')
+    if r['gender_id']:
+        parts.append({'1': '(hembra)', '2': '(macho)'}[r['gender_id']])
+    if tod:
+        parts.append(TIME_ES[tod])
+    if r['condition_expression']:
+        parts.append('(al azar, 50 %)')
+    return cat, lv, ' '.join(parts)
+
+
+def evolutions_of(sid):
+    """Métodos con los que se llega a sid, por tramos de generación."""
+    first = int(species[sid]['generation_id'])
+    out = []
+    for g in range(first, MAX_GEN + 1):
+        meths = []
+        for r in evo_rows.get(sid, []):
+            if evo_valid(r, g):
+                c, lv, t = evo_text(r)
+                m = {'c': c, 't': t}
+                if lv:
+                    m['lv'] = lv
+                if m not in meths:
+                    meths.append(m)
+        if out and out[-1]['m'] == meths:
+            out[-1]['g'][1] = g
+        else:
+            out.append({'g': [g, g], 'm': meths})
+    return [o for o in out if o['m']]
+
+
+# ================================================================= Pokémon Blanco
+# CURADO: lugares de Teselia en Blanco/Negro: nombre en español (España),
+# orden en la aventura y si solo se llega tras pasarse la historia (Liga y
+# Ghetsis). Fuentes: WikiDex (nombres), Bulbapedia/Thonky (acceso).
+PRE, POST, TRADE, NONE = 'pre', 'post', 'trade', 'none'
+LOC = {
+    # lugar: (nombre, orden, post)
+    'nuvema-town': ('Pueblo Arcilla', 10, False),
+    'unova-route-1': ('Ruta 1', 20, False),
+    'unova-route-2': ('Ruta 2', 30, False),
+    'striaton-city': ('Ciudad Gres', 40, False),
+    'dreamyard': ('Solar de los Sueños', 50, False),
+    'unova-route-3': ('Ruta 3', 60, False),
+    'wellspring-cave': ('Cueva Manantial', 70, False),
+    'nacrene-city': ('Ciudad Esmalte', 80, False),
+    'pinwheel-forest': ('Bosque Azulejo', 90, False),
+    'castelia-city': ('Ciudad Porcelana', 100, False),
+    'unova-route-4': ('Ruta 4', 110, False),
+    'desert-resort': ('Zona Desierto', 120, False),
+    'relic-castle': ('Castillo Ancestral', 130, False),
+    'unova-route-16': ('Ruta 16', 140, False),
+    'lostlorn-forest': ('Bosque Perdidos', 150, False),
+    'unova-route-5': ('Ruta 5', 160, False),
+    'driftveil-drawbridge': ('Puente de Fayenza', 170, False),
+    'driftveil-city': ('Ciudad Fayenza', 180, False),
+    'cold-storage': ('Almacenes Frigoríficos', 190, False),
+    'unova-route-6': ('Ruta 6', 200, False),
+    'chargestone-cave': ('Cueva Electrorroca', 210, False),
+    'unova-route-7': ('Ruta 7', 220, False),
+    'celestial-tower': ('Torre de los Cielos', 230, False),
+    # Surf: lo da Mirto a la entrada del Monte Tuerca (orden 240).
+    'twist-mountain': ('Monte Tuerca', 240, False),
+    'unova-route-17': ('Ruta 17', 242, False),
+    'unova-route-18': ('Ruta 18', 243, False),
+    'p2-laboratory': ('Laboratorio P+P', 244, False),
+    'mistralton-cave': ('Cueva Loza', 245, False),
+    'guidance-chamber': ('Estancia Orientación', 246, False),
+    'icirrus-city': ('Ciudad Teja', 250, False),
+    'dragonspiral-tower': ('Torre Duodraco', 260, False),
+    'unova-route-8': ('Ruta 8', 270, False),
+    'moor-of-icirrus': ('Pantano Teja', 275, False),
+    'unova-route-9': ('Ruta 9', 280, False),
+    'unova-route-10': ('Ruta 10', 290, False),
+    'unova-victory-road': ('Calle Victoria', 300, False),
+    'trial-chamber': ('Cámara de Pruebas', 305, False),
+    'ns-castle': ('Palacio de N', 310, False),
+    # Tras la historia (al este y algunos rincones):
+    'unova-route-11': ('Ruta 11', 400, True),
+    'village-bridge': ('Puente Villa', 405, True),
+    'unova-route-12': ('Ruta 12', 410, True),
+    'unova-route-13': ('Ruta 13', 420, True),
+    'giant-chasm': ('Boquete Gigante', 425, True),
+    'undella-town': ('Pueblo Arenisca', 430, True),
+    'undella-bay': ('Bahía Arenisca', 435, True),
+    'unova-route-14': ('Ruta 14', 440, True),
+    'abundant-shrine': ('Santuario Abundancia', 445, True),
+    'white-forest': ('Bosque Blanco', 450, True),
+    'unova-route-15': ('Ruta 15', 455, True),
+    'marvelous-bridge': ('Puente Progreso', 460, True),
+    'challengers-cave': ("Gruta Superación", 470, True),
+    'liberty-garden': ('Isla Libertad', 480, True),
+}
+SURF_ORDER = 240  # el Surf llega a la entrada del Monte Tuerca
+# Zonas concretas de un lugar que solo se abren tras la historia.
+AREA_POST = {
+    ('relic-castle', 'c'), ('relic-castle', 'd'),     # el Castillo entero, tras la Liga
+    ('dreamyard', ''), ('dreamyard', 'b1f'),          # solo su hierba oscura (niveles 47-50), ver abajo
+}
+METHOD_ES = {
+    'walk': 'Caminando', 'dark-grass': 'Hierba oscura', 'grass-spots': 'Hierba que se mueve',
+    'cave-spots': 'Nube de polvo', 'bridge-spots': 'Sombra en el puente', 'surf': 'Surf',
+    'surf-spots': 'Surf (agua agitada)', 'super-rod': 'Supercaña', 'super-rod-spots': 'Supercaña (agua agitada)',
+    'static': 'Encuentro único', 'gift': 'Regalo', 'gift-egg': 'Huevo de regalo', 'npc-trade': 'Intercambio en el juego',
+    'swarm': 'Aparición masiva', 'roaming': 'Errante', 'fossil': 'Revivir fósil', 'event': 'Evento',
+}
+SEASON_ES = {'season-spring': 'primavera', 'season-summer': 'verano', 'season-autumn': 'otoño', 'season-winter': 'invierno'}
+SEASONS = ['season-spring', 'season-summer', 'season-autumn', 'season-winter']
+
+unova_dex = {sid for sid, d in dex_numbers.items() if 'unova' in d}
+
+slots = {int(r['id']): r for r in rd('encounter_slots')}
+methods = {int(r['id']): r['identifier'] for r in rd('encounter_methods')}
+areas = {int(r['id']): r for r in rd('location_areas')}
+cond_vals = {int(r['id']): r['identifier'] for r in rd('encounter_condition_values')}
+cond_map = defaultdict(list)
+for r in rd('encounter_condition_value_map'):
+    cond_map[int(r['encounter_id'])].append(cond_vals[int(r['encounter_condition_value_id'])])
+pid_by_ident = {p['identifier']: pid for pid, p in pokemon.items()}
+sid_by_ident = {s['identifier']: sid for sid, s in species.items()}
+
+# CURADO: encuentros de PokeAPI que no valen tal cual en Blanco/Negro.
+EVENT_ONLY = {'victini', 'zorua', 'zoroark', 'keldeo', 'meloetta', 'genesect'}  # Pase Libertad / Celebi o bestias de evento
+STARTERS = {'snivy', 'tepig', 'oshawott'}
+FOSSILS_BW = {'tirtouga', 'archen'}  # el Mochilero del Castillo Ancestral: uno de los dos
+
+
+def encounter_records(version_id):
+    """Encuentros de un juego: [(pokemon_id, registro)]."""
+    out = []
+    for e in rd('encounters'):
+        if int(e['version_id']) != version_id:
+            continue
+        pid = int(e['pokemon_id'])
+        ident = pokemon[pid]['identifier']
+        sid = int(pokemon[pid]['species_id'])
+        area = areas[int(e['location_area_id'])]
+        loc = locations[int(area['location_id'])]['identifier']
+        aid = area['identifier']
+        m = methods[int(slots[int(e['encounter_slot_id'])]['encounter_method_id'])]
+        conds = cond_map.get(int(e['id']), [])
+        if species[sid]['identifier'] in EVENT_ONLY:
+            continue
+        if loc == 'dragonspiral-tower' and aid == '7f':
+            continue  # Zekrom/Reshiram si el equipo y la caja están llenos: el mismo de la historia
+        if 'special-encounter-couldnt-capture-before' in conds:
+            continue
+        rec = {'loc': loc, 'area': aid, 'm': m, 'lv': [int(e['min_level']), int(e['max_level'])],
+               'seasons': [c for c in conds if c in SEASON_ES]}
+        post = False
+        note = None
+        order = LOC[loc][1] if loc in LOC else None
+        if loc not in LOC:
+            if ident.startswith(('tornadus', 'thundurus')):
+                # PokeAPI lo pone en un lugar equivocado: es errante, tras la 8.ª medalla.
+                rec.update(loc='roaming', m='roaming')
+                note = 'Errante por Teselia (tras la 8.ª medalla, en la casa de la Ruta 7)'
+                order = 285
+            else:
+                raise SystemExit(f'Lugar sin curar: {loc} ({ident})')
+        else:
+            post = LOC[loc][2]
+        if (loc, aid) in AREA_POST:
+            # En el Solar de los Sueños solo es de después la hierba oscura (niv. 47-50).
+            if loc != 'dreamyard' or m == 'dark-grass':
+                post = True
+        if m in ('super-rod', 'super-rod-spots'):
+            post = True  # la Supercaña (la única caña) la da Handsome tras la historia
+        if 'defeated-ghetsis' in conds:
+            post = True
+        if loc == 'dreamyard' and m == 'static':
+            post = True  # el Musharna de los viernes, tras la historia
+            note = 'Los viernes, tras la historia'
+        if m in ('surf', 'surf-spots') and order is not None:
+            order = max(order, SURF_ORDER)
+        if m == 'npc-trade':
+            give = [c[len('trade-'):] for c in conds if c.startswith('trade-')]
+            if give:
+                note = f'Das un {species_es[sid_by_ident[give[0]]]["name"]}'
+        if m == 'gift' and loc == 'nacrene-city' and aid == 'nacrene-museum':
+            fossil = [c[len('item-'):] for c in conds if c.startswith('item-')][0]
+            rec['m'] = 'fossil'
+            note = f'Revivir el {item_es[next(i for i, v in items.items() if v == fossil)]} en el Museo'
+            if species[sid]['identifier'] not in FOSSILS_BW:
+                post = True  # los fósiles antiguos: un Operario del Monte Tuerca, tras la historia
+                note += ' (el fósil lo da un Operario del Monte Tuerca, uno al día)'
+            else:
+                note += ' (el Mochilero del Castillo Ancestral te deja elegir Tapa o Pluma)'
+                order = 130
+        if loc == 'nuvema-town' and m == 'gift':
+            note = 'Inicial: la Profesora Encina te deja elegir uno de los tres'
+        if loc == 'dreamyard' and m == 'gift':
+            note = 'Te lo regalan si tu inicial es débil a él (el resto, en la hierba que se mueve)'
+        rec['post'] = post
+        rec['ord'] = order + (500 if post and order < 400 else 0)
+        rec['note'] = note
+        out.append((pid, rec))
+    return out
+
+
+# CURADO: lo que PokeAPI no tiene.
+WHITE_FOREST = ['abra', 'aron', 'azurill', 'bagon', 'bellsprout', 'budew', 'elekid', 'gastly', 'happiny',
+                'hoppip', 'lotad', 'machop', 'magby', 'magnemite', 'mareep', 'nidoran-f', 'nidoran-m', 'oddish',
+                'pidgey', 'porygon', 'ralts', 'rhyhorn', 'seedot', 'shinx', 'slakoth', 'starly', 'togepi',
+                'trapinch', 'whismur', 'wurmple']
+WHITE_FOREST_SURF = ['corphish', 'lotad', 'surskit', 'wooper']
+SWARMS_BOTH = {'farfetchd': 1, 'wynaut': 2, 'hippopotas': 4, 'smeargle': 5, 'sentret': 7, 'croagunk': 8,
+               'tyrogue': 10, 'doduo': 12, 'shuppet': 13, 'yanma': 14, 'mankey': 15, 'pineco': 16,
+               'exeggcute': 18}
+SWARMS_WHITE = {'illumise': 3, 'minun': 6, 'poochyena': 9, 'paras': 11}
+SWARMS_BLACK = {'volbeat': 3, 'plusle': 6, 'houndour': 9, 'shroomish': 11}
+
+
+def extra_records(version):
+    out = []
+    if version == 'white':
+        for ident in WHITE_FOREST:
+            out.append((pid_by_ident[ident], {'loc': 'white-forest', 'area': '', 'm': 'walk', 'lv': [5, 5],
+                                              'seasons': [], 'post': True, 'ord': 450,
+                                              'note': 'Según quién viva en el Bosque Blanco'}))
+        for ident in WHITE_FOREST_SURF:
+            out.append((pid_by_ident[ident], {'loc': 'white-forest', 'area': '', 'm': 'surf', 'lv': [5, 5],
+                                              'seasons': [], 'post': True, 'ord': 450,
+                                              'note': 'Según quién viva en el Bosque Blanco'}))
+    swarms = dict(SWARMS_BOTH)
+    swarms.update(SWARMS_WHITE if version == 'white' else SWARMS_BLACK)
+    for ident, route in swarms.items():
+        loc = f'unova-route-{route}'
+        out.append((pid_by_ident[ident], {'loc': loc, 'area': '', 'm': 'swarm', 'lv': [15, 55], 'seasons': [],
+                                          'post': True, 'ord': LOC[loc][1] + (500 if LOC[loc][1] < 400 else 0),
+                                          'note': 'Aparición masiva (la anuncian en las casetas de las rutas)'}))
+    return out
+
+
+def best_phase(phases):
+    order = [PRE, POST, TRADE, NONE]
+    return min(phases, key=order.index) if phases else NONE
+
+
+# Familias evolutivas (gen 5) y quién es la base de cría.
+pre_of = {sid: toint(s['evolves_from_species_id']) for sid, s in species.items()}
+children = defaultdict(list)
+for sid, p in pre_of.items():
+    if p:
+        children[p].append(sid)
+INCENSE = {'munchlax': 'full-incense', 'wynaut': 'lax-incense', 'azurill': 'sea-incense', 'mantyke': 'wave-incense',
+           'happiny': 'luck-incense', 'chingling': 'pure-incense', 'bonsly': 'rock-incense',
+           'mime-jr': 'odd-incense', 'budew': 'rose-incense'}
+egg_of = defaultdict(list)
+for r in rd('pokemon_egg_groups'):
+    egg_of[int(r['species_id'])].append(egg_groups[int(r['egg_group_id'])])
+
+
+def descendants(sid):
+    out = []
+    for c in children.get(sid, []):
+        out.append(c)
+        out.extend(descendants(c))
+    return out
+
+
+def egg_base(sid):
+    """Lo que sale del huevo al criar sid: la base de su familia (sin el bebé que pide incienso)."""
+    b = sid
+    while pre_of.get(b):
+        p = pre_of[b]
+        if species[p]['is_baby'] == '1' and species[p]['identifier'] in INCENSE:
+            break
+        b = p
+    return b
+
+
+def availability(version, version_id, choices):
+    """Disponibilidad de cada pokemon (id) en un juego de Blanco/Negro."""
+    recs = defaultdict(list)
+    for pid, rec in encounter_records(version_id) + extra_records(version):
+        sid = int(pokemon[pid]['species_id'])
+        if sid not in unova_dex:
+            rec['post'] = True  # sin la Pokédex Nacional (tras la historia) no sale nada de fuera de Teselia
+            if rec['ord'] < 400:
+                rec['ord'] += 500
+        recs[pid].append(rec)
+
+    def direct_phase(pid):
+        if not recs.get(pid):
+            return None
+        return PRE if any(not r['post'] for r in recs[pid]) else POST
+
+    # El valor de cada especie (forma por defecto) y cómo se llega.
+    res = {}  # sid -> dict(ph, how(list), lv, ord, choice)
+    for sid in species:
+        pid = int(next(p for p, v in pokemon.items() if int(v['species_id']) == sid and v['is_default'] == '1'))
+        how = []
+        ph = []
+        lv = None
+        order = None
+        for p2 in [p for p, v in pokemon.items() if int(v['species_id']) == sid]:
+            for r in recs.get(p2, []):
+                how.append(r)
+                ph.append(POST if r['post'] else PRE)
+                lv = r['lv'][0] if lv is None else min(lv, r['lv'][0])
+                order = r['ord'] if order is None else min(order, r['ord'])
+        res[sid] = {'ph': best_phase(ph) if ph else None, 'how': how, 'lv': lv, 'ord': order, 'via': []}
+
+    # Evolución (BW: generación 5) y cría, hasta que nada cambie.
+    changed = True
+    while changed:
+        changed = False
+        for sid in species:
+            cur = res[sid]
+            # Por evolución desde la previa.
+            p = pre_of.get(sid)
+            if p and res[p]['ph'] in (PRE, POST, TRADE):
+                for r in evo_rows.get(sid, []):
+                    if not evo_valid(r, 5):
+                        continue
+                    cat, evlv, txt = evo_text(r)
+                    if cat == 'trade':
+                        ph = TRADE
+                    else:
+                        ph = res[p]['ph']
+                    lvl = max(x for x in (res[p]['lv'] or 1, evlv or 0)) if res[p]['lv'] is not None else evlv
+                    od = res[p]['ord']
+                    via = ('evo', p, txt)
+                    if _better(cur, ph, lvl, od, via):
+                        changed = True
+            # Por cría: lo que sale del huevo de alguien de la familia.
+            for adult in [x for x in species if egg_base(x) == sid and x != sid]:
+                a = res[adult]
+                if a['ph'] not in (PRE, POST):
+                    continue
+                if 'no-eggs' in egg_of[adult]:
+                    continue
+                ph = a['ph']
+                note = None
+                if species[sid]['is_baby'] == '1' and species[sid]['identifier'] in INCENSE:
+                    ph = POST
+                    note = INCENSE[species[sid]['identifier']]
+                if species[adult]['gender_rate'] == '-1' and 'ditto' not in egg_of[adult]:
+                    ph = POST  # sin sexo: solo con Ditto (Boquete Gigante)
+                via = ('egg', adult, note)
+                if _better(cur, ph, 1, a['ord'], via):
+                    changed = True
+            # Bebés con incienso: la madre es la forma adulta.
+            if species[sid]['is_baby'] == '1' and species[sid]['identifier'] in INCENSE:
+                for adult in descendants(sid):
+                    a = res[adult]
+                    if a['ph'] in (PRE, POST) and 'no-eggs' not in egg_of[adult]:
+                        if _better(cur, POST, 1, a['ord'], ('egg', adult, INCENSE[species[sid]['identifier']])):
+                            changed = True
+    # Elecciones de la partida: inicial y fósil.
+    for sid in species:
+        ident = species[sid]['identifier']
+        root = sid
+        while pre_of.get(root):
+            root = pre_of[root]
+        rident = species[root]['identifier']
+        if rident in STARTERS:
+            res[sid]['choice'] = 'starter:' + rident
+        if rident in FOSSILS_BW:
+            res[sid]['choice'] = 'fossil:' + rident
+    return res
+
+
+def _better(cur, ph, lv, od, via):
+    """Cambia cur si la nueva vía es mejor (fase antes, luego orden). Devuelve si cambió."""
+    order = [PRE, POST, TRADE, NONE]
+    if cur['ph'] is None or order.index(ph) < order.index(cur['ph']):
+        cur['ph'] = ph
+        cur['lv'] = lv
+        cur['ord'] = od
+        cur['via'] = [via]
+        return True
+    if ph == cur['ph']:
+        changed = False
+        if via not in cur['via'] and not any(v[:2] == via[:2] for v in cur['via']):
+            cur['via'].append(via)
+            changed = True
+        if via[0] == 'egg':
+            return changed  # criar no cambia el nivel ni el momento si ya se conseguía igual
+        if od is not None and (cur['ord'] is None or od < cur['ord']):
+            cur['ord'] = od
+            changed = True
+        if lv is not None and (cur['lv'] is None or lv < cur['lv']):
+            cur['lv'] = lv
+            changed = True
+        return changed
+    return False
+
+
+white = availability('white', 18, None)
+black = availability('black', 17, None)
+
+# Landorus: hacen falta Tornadus (Negro) y Thundurus (Blanco) en el equipo.
+for res, other in ((white, 'Tornadus'), (black, 'Thundurus')):
+    lid = sid_by_ident['landorus']
+    res[lid]['ph'] = TRADE
+    for r in res[lid]['how']:
+        r['note'] = f'Con Tornadus y Thundurus en el equipo (el {other} viene del otro juego)'
+
+# Lo que no se consigue en Blanco pero sí en Negro: por intercambio.
+for sid in species:
+    w = white[sid]
+    if w['ph'] in (None, NONE):
+        if black[sid]['ph'] in (PRE, POST, TRADE):
+            w['ph'] = TRADE
+            w['black'] = True
+        else:
+            w['ph'] = NONE
+
+
+def how_text(rec):
+    loc = rec['loc']
+    name = 'Errante por Teselia' if loc == 'roaming' else LOC[loc][0]
+    return {'where': name, 'how': METHOD_ES[rec['m']], 'post': rec['post'], 'note': rec['note'], 'ord': rec['ord']}
+
+
+def season_text(seasons):
+    if not seasons or set(seasons) >= set(SEASONS):
+        return ''
+    return ' (' + ', '.join(SEASON_ES[x] for x in SEASONS if x in seasons) + ')'
+
+
+def game_entry(res, sid):
+    w = res[sid]
+    out = {'ph': w['ph']}
+    if w.get('lv') is not None and w['ph'] in (PRE, POST):
+        out['lv'] = w['lv']
+    if w.get('ord') is not None and w['ph'] in (PRE, POST):
+        out['ord'] = w['ord']
+    # Encuentros directos, agrupados por lugar y método (juntando estaciones y niveles).
+    groups = {}
+    for rec in w['how']:
+        t = how_text(rec)
+        key = (t['where'], t['how'], t['note'], t['post'])
+        g = groups.setdefault(key, {'t': t, 'lo': rec['lv'][0], 'hi': rec['lv'][1], 'seasons': set(), 'all': False})
+        g['lo'] = min(g['lo'], rec['lv'][0])
+        g['hi'] = max(g['hi'], rec['lv'][1])
+        g['t']['ord'] = min(g['t']['ord'], rec['ord'])
+        if rec['seasons']:
+            g['seasons'].update(rec['seasons'])
+        else:
+            g['all'] = True
+    out['how'] = []
+    for g in sorted(groups.values(), key=lambda g: (g['t']['ord'], g['t']['where'])):
+        t = g['t']
+        t['lv'] = f"Nv. {g['lo']}" if g['lo'] == g['hi'] else f"Nv. {g['lo']}-{g['hi']}"
+        if not g['all']:
+            t['how'] += season_text(g['seasons'])
+        del t['ord']
+        if not t['note']:
+            del t['note']
+        out['how'].append(t)
+    vias = []
+    for v in w['via']:
+        if v[0] == 'evo':
+            vias.append({'k': 'evo', 'from': v[1], 't': v[2]})
+        else:
+            e = {'k': 'egg', 'from': v[1]}
+            if v[2]:
+                e['t'] = f'equipado con {item_es[next(i for i, x in items.items() if x == v[2])]}'
+            vias.append(e)
+    if vias:
+        out['via'] = vias
+    if w.get('choice'):
+        out['choice'] = w['choice']
+    if w.get('black'):
+        out['black'] = True
+    return out
+
+
+# ================================================================= correcciones
+# CURADO: donde PokeAPI no coincide con los datos de Pokémon Showdown
+# (tools/check_showdown.js compara tipos, stats y habilidades de cada
+# generación), manda Showdown.
+ABILITY_ID = {r['identifier']: int(r['id']) for r in rd('abilities')}
+
+
+def fix_stats(ident, gen, s):
+    if ident == 'cryogonal' and gen <= 6:
+        return [70, 50, 30, 95, 135, 105]  # PokeAPI cambia el Ataque en vez de la Defensa
+    return s
+
+
+def fix_abilities(ident, gen, ab):
+    if ident in ('koffing', 'weezing') and gen < 7:
+        return [(a, h) for a, h in ab if not h]  # Hedor (oculta) llega en la 7
+    if ident == 'darmanitan-zen':
+        return [(ABILITY_ID['zen-mode'], False)]  # forma de combate: solo Modo Daruma
+    return ab
+
+
+# ================================================================= salida
+used_abilities = set()
+out_pokemon = []
+for pid in entries:
+    p = pokemon[pid]
+    sid = int(p['species_id'])
+    s = species[sid]
+    sgen = int(s['generation_id'])
+    if pid in FORM_GEN:
+        fgen, battle_only, fid, fkey = FORM_GEN[pid]
+    else:
+        fgen, battle_only, fid, fkey = sgen, False, DEFAULT_FORM[pid], None
+    first = max(sgen, fgen)
+    e = {
+        'id': pid, 'sp': sid,
+        'n': species_es[sid]['name'],
+        'g': first,
+        'ge': species_es[sid]['genus'],
+        'h': int(p['height']), 'w': int(p['weight']),
+    }
+    if fkey:
+        e['fk'] = fkey
+        e['f'] = form_es.get(fid, {}).get('form_name') or fkey
+    if battle_only:
+        e['bo'] = True
+    var = []
+    for g in range(first, MAX_GEN + 1):
+        v = {'t': types_in(pid, g), 's': stats_in(pid, g)}
+        ab = abilities_in(pid, g)
+        ab = fix_abilities(p['identifier'], g, ab)
+        v['s'] = fix_stats(p['identifier'], g, v['s'])
+        if ab:
+            v['a'] = [[a, 1 if hidden else 0] for a, hidden in ab]
+            used_abilities.update(a for a, _ in ab)
+        ev = evs_in(pid, g)
+        if ev:
+            v['ev'] = ev
+        if var and var[-1]['v'] == v:
+            var[-1]['g'][1] = g
+        else:
+            var.append({'g': [g, g], 'v': v})
+    e['var'] = [dict(g=x['g'], **x['v']) for x in var]
+    if pid == sid or p['is_default'] == '1':
+        e['dx'] = dex_numbers.get(sid, {})
+        e['eg'] = egg_of[sid]
+        e['gr'] = int(s['gender_rate'])
+        e['cr'] = int(s['capture_rate'])
+        e['bh'] = int(s['base_happiness'])
+        e['hc'] = int(s['hatch_counter'])
+        e['grw'] = growth[int(s['growth_rate_id'])]
+        e['col'] = colors[int(s['color_id'])]
+        e['ch'] = int(s['evolution_chain_id'])
+        if pre_of.get(sid):
+            e['pre'] = pre_of[sid]
+            e['evo'] = evolutions_of(sid)
+        if s['is_baby'] == '1':
+            e['baby'] = True
+        if s['is_legendary'] == '1':
+            e['leg'] = True
+        if s['is_mythical'] == '1':
+            e['myth'] = True
+        e['av'] = {'white': game_entry(white, sid)}
+    else:
+        e['base'] = sid
+    out_pokemon.append(e)
+
+# Formas: la disponibilidad de la especie, salvo las que en Blanco no se pueden conseguir.
+FORMS_NOT_IN_WHITE = {'tornadus-therian', 'thundurus-therian', 'landorus-therian', 'kyurem-black',
+                      'kyurem-white', 'keldeo-resolute', 'castform-sunny', 'castform-rainy', 'castform-snowy',
+                      'deoxys-attack', 'deoxys-defense', 'deoxys-speed', 'wormadam-sandy', 'wormadam-trash',
+                      'giratina-origin', 'shaymin-sky', 'meloetta-pirouette'}
+by_id = {e['id']: e for e in out_pokemon}
+for e in out_pokemon:
+    if 'base' in e:
+        ident = pokemon[e['id']]['identifier']
+        base = by_id[e['sp']]['av']['white']
+        if ident in FORMS_NOT_IN_WHITE:
+            e['av'] = {'white': {'ph': NONE if base['ph'] == NONE or 'therian' in ident or 'kyurem-' in ident
+                                 or 'keldeo' in ident else base['ph']}}
+        elif ident == 'basculin-blue-striped':
+            recs = [r for pid2, r in encounter_records(18) if pid2 == e['id']]
+            fake = {'ph': PRE if any(not r['post'] for r in recs) else POST, 'how': recs,
+                    'lv': min(r['lv'][0] for r in recs), 'ord': min(r['ord'] for r in recs), 'via': []}
+            e['av'] = {'white': game_entry({e['sp']: fake}, e['sp'])}
+        else:
+            e['av'] = {'white': {'ph': base['ph']}}
+        if ident.startswith('rotom-') and e['av']['white']['ph'] != NONE:
+            e['av']['white']['note'] = 'Cambia de forma con las cajas del almacén del Centro Comercial (Ruta 9)'
+        if ident == 'darmanitan-zen':
+            e['av']['white']['note'] = ('En combate, si tiene la habilidad Modo Daruma: la tienen los Darmanitan de las '
+                                        'estatuas de la Zona Desierto, que despiertan con un Caramelo Furia (uno, en '
+                                        'Ciudad Teja en invierno; otro te lo da la Profesora Encina tras la historia)')
+
+data = {
+    'v': 1,
+    'types': [{'k': t, 'n': type_es[i + 1]} for i, t in enumerate(TYPES)],
+    'chart': chart,
+    'abilities': {str(a): {'n': ability_es[a], 'g': int(abilities[a]['generation_id'])} for a in sorted(used_abilities)},
+    'eggGroups': {egg_groups[k]: egg_es[k] for k in egg_groups if k in egg_es},
+    'growth': {k: GROWTH_ES[k] for k in GROWTH_ES},
+    'colors': {colors[k]: color_es[k] for k in colors},
+    'games': {
+        'white': {'n': 'Pokémon Blanco', 'gen': 5, 'dex': 'unova',
+                  'starters': ['snivy', 'tepig', 'oshawott'], 'fossils': ['tirtouga', 'archen']},
+    },
+    'pokemon': out_pokemon,
+}
+with open(OUT, 'w', encoding='utf-8') as f:
+    json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
+print('Pokémon (con formas):', len(out_pokemon), '· bytes:', os.path.getsize(OUT))

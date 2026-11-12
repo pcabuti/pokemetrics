@@ -1,0 +1,137 @@
+# El APK de Pokemetrics, en cada push a master o a una rama de sesión de
+# Claude (claude/... o ccr-...):
+#   1. pasa las pruebas y compila el APK de release, firmado con la clave de
+#      Pokemetrics (secreto POKEMETRICS_KEYSTORE_BASE64; no está en el repo);
+#   2. comprueba que lleva esa clave (si no, no se instalaría encima); sin el
+#      secreto, compila con una de prueba (así se ve si compila) y no publica;
+#   3. lo publica en Releases como v<versión>, UN solo APK: Pokemetrics-<versión>.apk
+#      (si la release ya existía, la rehace). La última, siempre en
+#      https://github.com/pcabuti/pokemetrics/releases/latest
+#   4. lleva master hasta este commit (la próxima sesión parte de aquí).
+name: APK
+
+on:
+  push:
+    branches: [master, "claude/**", "ccr-**"]
+  workflow_dispatch:
+
+concurrency:
+  group: apk
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  # Huella SHA-256 del certificado de la clave de Pokemetrics (es pública: va
+  # dentro de cada APK). Si no coincide, el APK no se instalaría encima.
+  CERT_SHA256: 9e9a90162e3f6d95583d0faeedc3b82ddfc3986b590b6328ff55a4fc4794d57c
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Que guarde las librerías también desde las ramas de sesión (por
+      # defecto solo lo hace desde la principal): si no, cada vez las vuelve a
+      # bajar y Maven Central acaba diciendo basta (429).
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: La clave de siempre
+        env:
+          POKEMETRICS_KEYSTORE_BASE64: ${{ secrets.POKEMETRICS_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$POKEMETRICS_KEYSTORE_BASE64" ]; then
+            # Sin el secreto, Gradle firma con una clave de prueba: sirve para
+            # ver si compila, pero ese APK no se publica.
+            echo "::warning::Falta el secreto POKEMETRICS_KEYSTORE_BASE64."
+            exit 0
+          fi
+          keystore="$RUNNER_TEMP/pokemetrics.keystore"
+          # -i: ignora saltos de línea o espacios que se cuelen al pegarla.
+          base64 -di <<<"$POKEMETRICS_KEYSTORE_BASE64" >"$keystore" || true
+          sha="$(keytool -list -v -keystore "$keystore" -storepass android -alias androiddebugkey 2>/dev/null \
+            | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f' || true)"
+          if [ -n "$sha" ]; then
+            echo "Huella de la clave del secreto: $sha"
+          else
+            echo "La clave del secreto no se ha podido leer."
+          fi
+          if [ "$sha" != "$CERT_SHA256" ]; then
+            echo "::error::El secreto POKEMETRICS_KEYSTORE_BASE64 no es la clave de Pokemetrics (quizá no se copió entera)."
+            exit 1
+          fi
+          echo "POKEMETRICS_KEYSTORE=$keystore" >>"$GITHUB_ENV"
+
+      # Las pruebas primero (los datos y los filtros): si falla alguna, no se
+      # publica nada.
+      - name: Probar y compilar
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+
+      - name: Informe de las pruebas
+        if: failure()
+        run: |
+          for f in app/build/test-results/testReleaseUnitTest/*.xml; do
+            [ -f "$f" ] || continue
+            grep -A30 "<failure" "$f" | head -n 80 || true
+          done
+
+      - name: Comprobar el APK
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$tools/aapt2" dump badging "$apk" >"$RUNNER_TEMP/badging.txt"
+          head -n 1 "$RUNNER_TEMP/badging.txt"
+          version="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt" | head -n 1)"
+          test -n "$version"
+          echo "VERSION=$version" >>"$GITHUB_ENV"
+          echo "APK=$apk" >>"$GITHUB_ENV"
+          "$tools/apksigner" verify --print-certs "$apk" >"$RUNNER_TEMP/certs.txt"
+          grep -i "SHA-256" "$RUNNER_TEMP/certs.txt"
+          if grep -qi "$CERT_SHA256" "$RUNNER_TEMP/certs.txt"; then
+            echo "SIGNED=yes" >>"$GITHUB_ENV"
+          fi
+          rm -f "$RUNNER_TEMP/pokemetrics.keystore"
+
+      - name: Publicar en Releases
+        if: env.SIGNED == 'yes'
+        run: |
+          tag="v$VERSION"
+          file="Pokemetrics-$VERSION.apk"
+          cp "$APK" "$file"
+          notes="$(git log -1 --format=%B)"$'\n\n'"Compilado de ${GITHUB_SHA::7} ($GITHUB_REF_NAME)."
+          gh release delete "$tag" --cleanup-tag --yes >/dev/null 2>&1 || true
+          gh release create "$tag" "$file" --target "$GITHUB_SHA" \
+            --title "Pokemetrics $VERSION" --notes "$notes" --latest
+          echo "::notice::Publicado: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$file"
+
+      - name: Llevar master hasta aquí
+        if: env.SIGNED == 'yes' && github.ref != 'refs/heads/master'
+        run: |
+          if ! git push origin HEAD:refs/heads/master; then
+            echo "::warning::master no se ha podido llevar hasta este commit (ha avanzado por otro lado, o falta permiso). El APK sí está publicado."
+          fi
+
+      - name: Sin la clave no se publica
+        if: env.SIGNED != 'yes'
+        run: |
+          echo "::error::El APK compila, pero no lleva la clave de siempre (falta el secreto POKEMETRICS_KEYSTORE_BASE64, o no es la clave buena): no se ha publicado."
+          exit 1

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tres barras que crecen: los stats. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35,72 V59 A3,3 0 0 1 38,56 H42 A3,3 0 0 1 45,59 V72 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M49,72 V49 A3,3 0 0 1 52,46 H56 A3,3 0 0 1 59,49 V72 Z" />
+    <path
+        android:fillColor="#FFE3A3"
+        android:pathData="M63,72 V39 A3,3 0 0 1 66,36 H70 A3,3 0 0 1 73,39 V72 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,75 H75 A1.5,1.5 0 0 1 75,78 H33 A1.5,1.5 0 0 1 33,75 Z" />
+</vector>

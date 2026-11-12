@@ -1,0 +1,473 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
+package com.pokemetrics.app.ui.detail
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pokemetrics.app.data.VariantJson
+import com.pokemetrics.app.model.Availability
+import com.pokemetrics.app.model.Dex
+import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.Mon
+import com.pokemetrics.app.model.Phase
+import com.pokemetrics.app.model.PokeType
+import com.pokemetrics.app.model.STAT_NAMES
+import com.pokemetrics.app.model.decimal
+import com.pokemetrics.app.model.formatInt
+import com.pokemetrics.app.ui.DexViewModel
+import com.pokemetrics.app.ui.components.Caption
+import com.pokemetrics.app.ui.components.InfoRow
+import com.pokemetrics.app.ui.components.PhaseBadge
+import com.pokemetrics.app.ui.components.Section
+import com.pokemetrics.app.ui.components.TypeBadge
+import com.pokemetrics.app.ui.components.TypeBadges
+import com.pokemetrics.app.ui.components.statIndexes
+import com.pokemetrics.app.ui.components.statLongNames
+import com.pokemetrics.app.ui.components.statShortNames
+import com.pokemetrics.app.ui.theme.phaseColor
+import com.pokemetrics.app.ui.theme.statColor
+import com.pokemetrics.app.ui.theme.tabular
+
+/** La ficha de un Pokémon, tal como es en el contexto elegido. */
+@Composable
+fun DetailScreen(vm: DexViewModel, id: Int, onBack: () -> Unit, onOpen: (Int) -> Unit) {
+    val dex by vm.dex.collectAsStateWithLifecycle()
+    val ctx by vm.context.collectAsStateWithLifecycle()
+    val mons by vm.mons.collectAsStateWithLifecycle()
+    val d = dex
+    val m = mons.firstOrNull { it.id == id }
+    val bySpecies = remember(mons) { mons.filter { !it.isForm }.associateBy { it.number } }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(m?.let { "${it.number.toString().padStart(3, '0')}  ${it.name}" } ?: "") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (d == null || m == null) {
+            Box(
+                Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (d != null && mons.isNotEmpty()) {
+                    Text(
+                        "Este Pokémon no existe en ${ctx.label(d)}.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier
+                    .padding(padding)
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item { Header(m, d, ctx) }
+                item { StatsCard(m) }
+                if (changesAcrossGenerations(m)) item { ChangesCard(m, d) }
+                item { MatchupCard(m) }
+                if (m.gen >= 3 && m.abilities.isNotEmpty()) item { AbilitiesCard(m) }
+                item { EvolutionCard(m, bySpecies, onOpen) }
+                val a = m.availability
+                val game = ctx.game?.let { d.games[it] }
+                if (a != null && game != null) item { GameCard(m, a, game.n, bySpecies) }
+                val forms = mons.filter { it.number == m.number }
+                if (forms.size > 1) item { FormsCard(m, forms, onOpen) }
+                item { DataCard(m, d) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(m: Mon, d: Dex, ctx: GameContext) {
+    Column(Modifier.padding(horizontal = 4.dp)) {
+        Text(m.genus, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(m.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        m.form?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Spacer(Modifier.height(8.dp))
+        TypeBadges(m.types)
+        Spacer(Modifier.height(8.dp))
+        val facts = buildList {
+            add("Nacional ${m.number.toString().padStart(3, '0')}")
+            m.regional?.let { add("Regional ${it.toString().padStart(3, '0')}") }
+            add("Gen ${m.originGen}")
+            add(ctx.label(d))
+        }
+        Text(
+            facts.joinToString("  ·  "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        m.availability?.let {
+            Spacer(Modifier.height(8.dp))
+            PhaseBadge(it.phase, long = true)
+        }
+        if (m.battleOnly) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Forma que solo aparece durante el combate.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatsCard(m: Mon) {
+    Section("Stats base", subtitle = if (m.gen == 1) "En la Gen 1 hay un solo Especial (ataque y defensa)" else null) {
+        val names = statLongNames(m.gen)
+        statIndexes(m.gen).forEachIndexed { i, s -> StatBar(names[i], m.stats[s]) }
+        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Total", Modifier.width(84.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            Text(
+                m.total.toString(),
+                style = MaterialTheme.typography.bodyLarge.tabular(),
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatBar(label: String, value: Int) {
+    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(84.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            value.toString(),
+            Modifier.width(36.dp),
+            style = MaterialTheme.typography.bodyMedium.tabular(),
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .weight(1f)
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth((value.coerceAtMost(200) / 200f).coerceAtLeast(0.02f))
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(statColor(value)),
+            )
+        }
+    }
+}
+
+/** Si sus tipos o sus stats cambian de una generación a otra (dentro de las que cubre la app). */
+private fun changesAcrossGenerations(m: Mon): Boolean {
+    val v = m.entry.variants
+    if (v.size < 2) return false
+    val first = v.first()
+    return v.any { it.t != first.t || normalizedStats(it) != normalizedStats(first) }
+}
+
+/** Los stats sin el doble Especial de la Gen 1, para comparar tramos. */
+private fun normalizedStats(v: VariantJson): List<Int> = if (v.g[0] == 1) v.s.take(4) + v.s[5] else v.s
+
+@Composable
+private fun ChangesCard(m: Mon, d: Dex) {
+    Section("Cambios entre generaciones", subtitle = "Tipos y stats en cada una (el resto de la ficha es de la Gen ${m.gen})") {
+        m.entry.variants.forEachIndexed { i, v ->
+            if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            val range = if (v.g[0] == v.g[1]) "Gen ${v.g[0]}" else "Gen ${v.g[0]}–${v.g[1]}"
+            val current = m.gen in v
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    range,
+                    Modifier.width(84.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                    color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    v.t.forEach { TypeBadge(d.type(it), compact = true) }
+                }
+            }
+            val gen = v.g[0]
+            val names = statShortNames(gen)
+            Text(
+                statIndexes(gen).mapIndexed { i2, s -> "${names[i2]} ${v.s[s]}" }.joinToString("  ·  "),
+                Modifier.padding(start = 84.dp, top = 2.dp),
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MatchupCard(m: Mon) {
+    Section("Debilidades y resistencias", subtitle = "Con la tabla de tipos de la Gen ${m.gen}") {
+        MatchupRow("Muy débil (×4)", m.weak4)
+        MatchupRow("Débil (×2)", m.weak2)
+        MatchupRow("Resiste (×½)", m.resist2)
+        MatchupRow("Resiste mucho (×¼)", m.resist4)
+        MatchupRow("Inmune (×0)", m.immune)
+    }
+}
+
+@Composable
+private fun MatchupRow(label: String, types: List<PokeType>) {
+    if (types.isEmpty()) return
+    Caption(label)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        types.forEach { TypeBadge(it) }
+    }
+}
+
+@Composable
+private fun AbilitiesCard(m: Mon) {
+    Section("Habilidades") {
+        m.abilities.forEach { a ->
+            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(a.name, style = MaterialTheme.typography.bodyLarge)
+                if (a.hidden) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "oculta",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EvolutionCard(m: Mon, bySpecies: Map<Int, Mon>, onOpen: (Int) -> Unit) {
+    var root = m.number
+    while (true) root = bySpecies[root]?.pre ?: break
+    val rootMon = bySpecies[root]
+    Section("Evolución", subtitle = "En la Gen ${m.gen}") {
+        if (rootMon == null || (rootMon.next.isEmpty() && rootMon.pre == null)) {
+            Text("No evoluciona.", style = MaterialTheme.typography.bodyMedium)
+        } else {
+            EvolutionNode(rootMon, 0, m, bySpecies, onOpen)
+        }
+    }
+}
+
+@Composable
+private fun EvolutionNode(n: Mon, depth: Int, current: Mon, bySpecies: Map<Int, Mon>, onOpen: (Int) -> Unit) {
+    val indent = (depth * 18).dp
+    if (depth > 0) {
+        Text(
+            "↳ " + n.incoming.joinToString("  o  ") { it.text },
+            Modifier.padding(start = indent, top = 6.dp, bottom = 2.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    val isCurrent = n.number == current.number
+    Surface(
+        onClick = { if (!isCurrent) onOpen(n.id) },
+        modifier = Modifier.padding(start = indent),
+        shape = RoundedCornerShape(10.dp),
+        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(n.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+            TypeBadges(n.types, compact = true)
+            n.availability?.let {
+                Spacer(Modifier.width(6.dp))
+                PhaseBadge(it.phase)
+            }
+        }
+    }
+    n.next.forEach { sp -> bySpecies[sp]?.let { EvolutionNode(it, depth + 1, current, bySpecies, onOpen) } }
+}
+
+@Composable
+private fun GameCard(m: Mon, a: Availability, gameName: String, bySpecies: Map<Int, Mon>) {
+    Section("En $gameName") {
+        Text(a.phase.label, style = MaterialTheme.typography.titleSmall, color = phaseColor(a.phase), fontWeight = FontWeight.Bold)
+        val notes = buildList {
+            when {
+                a.choiceLost && a.choiceKind == "starter" -> add("Elegiste otro inicial: este solo te llega intercambiando.")
+                a.choiceLost && a.choiceKind == "fossil" -> add("Elegiste el otro fósil: este solo te llega intercambiando.")
+                a.choiceKind == "starter" -> add("Inicial: de los tres, te quedas con uno (dime cuál en el selector de juego).")
+                a.choiceKind == "fossil" -> add("Fósil: en el Castillo Ancestral eliges uno de los dos (Tapa o Pluma).")
+            }
+            if (a.fromOtherVersion) add("Sale en Pokémon Negro: hay que traerlo intercambiando.")
+            if (a.phase == Phase.TRADE && a.via.any { it.k == "evo" && it.t?.startsWith("Intercambio") == true }) {
+                add("Evoluciona intercambiándolo.")
+            }
+            if (a.phase == Phase.NONE) {
+                add(
+                    if (m.originGen == 5) "Solo por evento (repartos oficiales)."
+                    else "Solo trayéndolo con el Poké Transfer desde un juego de la 4.ª generación (o por evento).",
+                )
+            }
+            a.note?.let { add(it) }
+            if (a.obtainable && a.level != null) add("Lo más pronto que lo tienes: nivel ${a.level}.")
+        }
+        notes.forEach {
+            Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (a.how.isNotEmpty()) {
+            Caption("Dónde")
+            a.how.forEach { h ->
+                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(h.where, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            if (h.post) {
+                                Spacer(Modifier.width(6.dp))
+                                PhaseBadge(Phase.POST)
+                            }
+                        }
+                        Text(
+                            listOfNotNull(h.how, h.note).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(h.lv, style = MaterialTheme.typography.bodySmall.tabular())
+                }
+            }
+        }
+        if (a.via.isNotEmpty()) {
+            Caption("También")
+            a.via.forEach { v ->
+                val from = bySpecies[v.from]?.name ?: "?"
+                val text = when (v.k) {
+                    "evo" -> "Evolucionando a $from: ${v.t?.replaceFirstChar { it.lowercase() } ?: ""}"
+                    else -> "Criando a $from" + (v.t?.let { " $it" } ?: "") + " (en la Guardería)"
+                }
+                Text(text, Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormsCard(m: Mon, forms: List<Mon>, onOpen: (Int) -> Unit) {
+    Section("Formas") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            forms.forEach { f ->
+                val isCurrent = f.id == m.id
+                Surface(
+                    onClick = { if (!isCurrent) onOpen(f.id) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        f.form ?: "Normal",
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DataCard(m: Mon, d: Dex) {
+    val s = m.speciesEntry
+    Section("Datos") {
+        InfoRow("Altura", "${decimal(m.entry.h)} m")
+        InfoRow("Peso", "${decimal(m.entry.w)} kg")
+        InfoRow("Ratio de captura", "${s.cr} (de 3, el más difícil, a 255)")
+        InfoRow("Crecimiento", d.growthName(s.grw) + (com.pokemetrics.app.model.growthExperience(s.grw)?.let { " · ${formatInt(it.toLong())} exp. al nivel 100" } ?: ""))
+        if (m.gen >= 2) {
+            InfoRow("Amistad base", s.bh.toString())
+            InfoRow("Sexo", genderText(s.gr))
+            InfoRow("Grupo huevo", s.eg.joinToString(", ") { d.eggGroupName(it) })
+            val steps = s.hc * (if (m.gen >= 5) 257 else 256)
+            InfoRow("Huevo", "${s.hc} ciclos (unos ${formatInt(steps.toLong())} pasos)")
+        }
+        m.evs?.let { evs ->
+            InfoRow("EVs que da", evs.withIndex().filter { it.value > 0 }.joinToString(", ") { "${it.value} ${STAT_NAMES[it.index]}" })
+        }
+        InfoRow("Color", d.colorName(s.col))
+        val dexes = s.dx.entries.sortedBy { DEX_ORDER.indexOf(it.key) }
+        if (dexes.isNotEmpty()) {
+            Caption("Pokédex regionales")
+            dexes.forEach { (k, n) -> InfoRow(DEX_NAMES[k] ?: k, n.toString().padStart(3, '0')) }
+        }
+    }
+}
+
+private fun genderText(rate: Int): String {
+    if (rate < 0) return "Sin sexo"
+    val female = rate * 125 // décimas de %
+    fun pct(tenths: Int) = if (tenths % 10 == 0) "${tenths / 10} %" else "${tenths / 10},${tenths % 10} %"
+    return when (rate) {
+        0 -> "Solo macho"
+        8 -> "Solo hembra"
+        else -> "${pct(1000 - female)} macho · ${pct(female)} hembra"
+    }
+}
+
+private val DEX_ORDER = listOf("kanto", "johto", "johtoHGSS", "hoenn", "sinnoh", "sinnohPt", "unova", "unova2")
+private val DEX_NAMES = mapOf(
+    "kanto" to "Kanto",
+    "johto" to "Johto (Oro, Plata, Cristal)",
+    "johtoHGSS" to "Johto (HeartGold, SoulSilver)",
+    "hoenn" to "Hoenn",
+    "sinnoh" to "Sinnoh (Diamante, Perla)",
+    "sinnohPt" to "Sinnoh (Platino)",
+    "unova" to "Teselia (Negro, Blanco)",
+    "unova2" to "Teselia (Negro 2, Blanco 2)",
+)

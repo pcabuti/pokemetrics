@@ -1,0 +1,219 @@
+package com.pokemetrics.app.data
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+// El fichero de datos (assets/pokedex.json), tal cual lo escribe
+// tools/build_data.py. Claves cortas para que pese poco. Se lee "a mano" con
+// el árbol JSON (sin el plugin del compilador): así se prueba igual fuera de
+// Android y R8 no tiene nada que romper.
+
+data class DexJson(
+    val v: Int,
+    val types: List<TypeJson>,
+    val chart: Map<String, List<List<Int>>>,
+    val abilities: Map<String, AbilityJson>,
+    val eggGroups: Map<String, String>,
+    val growth: Map<String, String>,
+    val colors: Map<String, String>,
+    val games: Map<String, GameJson>,
+    val pokemon: List<PokemonJson>,
+) {
+    companion object {
+        fun parse(text: String): DexJson {
+            val o = Json.parseToJsonElement(text).jsonObject
+            return DexJson(
+                v = o.int("v"),
+                types = o.array("types").map { val t = it.jsonObject; TypeJson(t.str("k"), t.str("n")) },
+                chart = o.obj("chart").mapValues { (_, rows) -> rows.jsonArray.map { it.intList() } },
+                abilities = o.obj("abilities").mapValues { (_, a) ->
+                    val x = a.jsonObject
+                    AbilityJson(x.str("n"), x.int("g"))
+                },
+                eggGroups = o.obj("eggGroups").strings(),
+                growth = o.obj("growth").strings(),
+                colors = o.obj("colors").strings(),
+                games = o.obj("games").mapValues { (_, g) ->
+                    val x = g.jsonObject
+                    GameJson(
+                        n = x.str("n"),
+                        gen = x.int("gen"),
+                        dex = x.str("dex"),
+                        starters = x["starters"]?.stringList().orEmpty(),
+                        fossils = x["fossils"]?.stringList().orEmpty(),
+                    )
+                },
+                pokemon = o.array("pokemon").map { pokemon(it.jsonObject) },
+            )
+        }
+
+        private fun pokemon(o: JsonObject) = PokemonJson(
+            id = o.int("id"),
+            sp = o.int("sp"),
+            n = o.str("n"),
+            g = o.int("g"),
+            ge = o.str("ge"),
+            h = o.int("h"),
+            w = o.int("w"),
+            fk = o.strOrNull("fk"),
+            f = o.strOrNull("f"),
+            bo = o.bool("bo"),
+            variants = o.array("var").map { el ->
+                val v = el.jsonObject
+                VariantJson(
+                    g = v.array("g").intList(),
+                    t = v.array("t").stringList(),
+                    s = v.array("s").intList(),
+                    a = v["a"]?.jsonArray?.map { it.intList() }.orEmpty(),
+                    ev = v["ev"]?.intList(),
+                )
+            },
+            dx = o["dx"]?.jsonObject?.mapValues { it.value.jsonPrimitive.int }.orEmpty(),
+            eg = o["eg"]?.stringList().orEmpty(),
+            gr = o.intOr("gr", 0),
+            cr = o.intOr("cr", 0),
+            bh = o.intOr("bh", 0),
+            hc = o.intOr("hc", 0),
+            grw = o.strOrNull("grw") ?: "",
+            col = o.strOrNull("col") ?: "",
+            ch = o.intOr("ch", 0),
+            pre = o["pre"]?.jsonPrimitive?.intOrNull,
+            evo = o["evo"]?.jsonArray?.map { el ->
+                val r = el.jsonObject
+                EvoRangeJson(
+                    g = r.array("g").intList(),
+                    m = r.array("m").map { mm ->
+                        val m = mm.jsonObject
+                        EvoMethodJson(m.str("c"), m.str("t"), m["lv"]?.jsonPrimitive?.intOrNull)
+                    },
+                )
+            }.orEmpty(),
+            baby = o.bool("baby"),
+            leg = o.bool("leg"),
+            myth = o.bool("myth"),
+            base = o["base"]?.jsonPrimitive?.intOrNull,
+            av = o["av"]?.jsonObject?.mapValues { availability(it.value.jsonObject) }.orEmpty(),
+        )
+
+        private fun availability(o: JsonObject) = AvailabilityJson(
+            ph = o.str("ph"),
+            lv = o["lv"]?.jsonPrimitive?.intOrNull,
+            ord = o["ord"]?.jsonPrimitive?.intOrNull,
+            how = o["how"]?.jsonArray?.map { el ->
+                val h = el.jsonObject
+                HowJson(h.str("where"), h.str("how"), h.str("lv"), h.bool("post"), h.strOrNull("note"))
+            }.orEmpty(),
+            via = o["via"]?.jsonArray?.map { el ->
+                val v = el.jsonObject
+                ViaJson(v.str("k"), v.int("from"), v.strOrNull("t"))
+            }.orEmpty(),
+            choice = o.strOrNull("choice"),
+            black = o.bool("black"),
+            note = o.strOrNull("note"),
+        )
+    }
+}
+
+data class TypeJson(val k: String, val n: String)
+
+data class AbilityJson(val n: String, val g: Int)
+
+data class GameJson(
+    val n: String,
+    val gen: Int,
+    val dex: String,
+    val starters: List<String> = emptyList(),
+    val fossils: List<String> = emptyList(),
+)
+
+/** Un Pokémon o una de sus formas (las formas llevan [base]: la especie). */
+data class PokemonJson(
+    val id: Int,
+    val sp: Int,
+    val n: String,
+    val g: Int,
+    val ge: String,
+    val h: Int,
+    val w: Int,
+    val fk: String? = null,
+    val f: String? = null,
+    val bo: Boolean = false,
+    val variants: List<VariantJson>,
+    val dx: Map<String, Int> = emptyMap(),
+    val eg: List<String> = emptyList(),
+    val gr: Int = 0,
+    val cr: Int = 0,
+    val bh: Int = 0,
+    val hc: Int = 0,
+    val grw: String = "",
+    val col: String = "",
+    val ch: Int = 0,
+    val pre: Int? = null,
+    val evo: List<EvoRangeJson> = emptyList(),
+    val baby: Boolean = false,
+    val leg: Boolean = false,
+    val myth: Boolean = false,
+    val base: Int? = null,
+    val av: Map<String, AvailabilityJson> = emptyMap(),
+)
+
+/** Tipos, stats, habilidades y EVs de un tramo de generaciones [g]. */
+data class VariantJson(
+    val g: List<Int>,
+    val t: List<String>,
+    val s: List<Int>,
+    val a: List<List<Int>> = emptyList(),
+    val ev: List<Int>? = null,
+) {
+    operator fun contains(gen: Int) = gen >= g[0] && gen <= g[1]
+}
+
+data class EvoRangeJson(val g: List<Int>, val m: List<EvoMethodJson>) {
+    operator fun contains(gen: Int) = gen >= g[0] && gen <= g[1]
+}
+
+data class EvoMethodJson(val c: String, val t: String, val lv: Int? = null)
+
+data class AvailabilityJson(
+    val ph: String,
+    val lv: Int? = null,
+    val ord: Int? = null,
+    val how: List<HowJson> = emptyList(),
+    val via: List<ViaJson> = emptyList(),
+    val choice: String? = null,
+    val black: Boolean = false,
+    val note: String? = null,
+)
+
+data class HowJson(
+    val where: String,
+    val how: String,
+    val lv: String,
+    val post: Boolean,
+    val note: String? = null,
+)
+
+data class ViaJson(val k: String, val from: Int, val t: String? = null)
+
+// ---- Ayudas para leer el árbol JSON
+
+internal fun JsonObject.obj(key: String): JsonObject = getValue(key).jsonObject
+internal fun JsonObject.array(key: String): JsonArray = getValue(key).jsonArray
+internal fun JsonObject.int(key: String): Int = getValue(key).jsonPrimitive.int
+internal fun JsonObject.intOr(key: String, default: Int): Int = this[key]?.jsonPrimitive?.intOrNull ?: default
+internal fun JsonObject.str(key: String): String = getValue(key).jsonPrimitive.content
+internal fun JsonObject.strOrNull(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+internal fun JsonObject.bool(key: String): Boolean = this[key]?.jsonPrimitive?.booleanOrNull ?: false
+internal fun JsonObject.strings(): Map<String, String> = mapValues { it.value.jsonPrimitive.content }
+internal fun JsonElement.intList(): List<Int> = jsonArray.map { it.jsonPrimitive.int }
+internal fun JsonElement.stringList(): List<String> = jsonArray.map { it.jsonPrimitive.content }
