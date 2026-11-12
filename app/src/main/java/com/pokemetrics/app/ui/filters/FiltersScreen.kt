@@ -65,6 +65,7 @@ import com.pokemetrics.app.model.Progress
 import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.model.STAT_NAMES
 import com.pokemetrics.app.model.TextSearch
+import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.model.decimal
 import com.pokemetrics.app.ui.DexViewModel
@@ -93,7 +94,8 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
 
     val hasGame = game != null
     val groups = FilterGroup.entries.filter { it.availableIn(gen, hasGame) }
-    val counts = groups.associateWith { it.count(query, gen, hasGame) }
+    val chips = query.activeFilters(d, gen, hasGame)
+    val counts = groups.associateWith { g -> chips.count { it.group == g } }
     val anyActive = counts.values.any { it > 0 }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
