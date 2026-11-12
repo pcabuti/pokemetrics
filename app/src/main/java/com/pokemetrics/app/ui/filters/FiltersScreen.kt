@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.pokemetrics.app.ui.filters
 
@@ -6,7 +6,10 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,9 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -88,6 +89,8 @@ import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.FieldLabel
 import com.pokemetrics.app.ui.components.MedalTrack
 import com.pokemetrics.app.ui.components.Pills
+import com.pokemetrics.app.ui.components.RangeBar
+import com.pokemetrics.app.ui.components.RemovableChip
 import com.pokemetrics.app.ui.components.Segmented
 import com.pokemetrics.app.ui.components.ToggleRow
 import com.pokemetrics.app.ui.components.TypeGrid
@@ -475,12 +478,15 @@ private fun AbilityFilters(d: Dex, mons: List<Mon>, q: Query, update: Update) {
     }
     FieldLabel("Con alguna de estas", hint = "También cuenta la oculta.")
     if (q.abilities.isNotEmpty()) {
-        Pills(
-            options = q.abilities.map { it to d.abilityName(it) }.sortedBy { it.second },
-            selected = { true },
-            label = { "${it.second}  ✕" },
-            onToggle = { (id, _) -> update { it.copy(abilities = it.abilities - id) } },
-        )
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            q.abilities.map { it to d.abilityName(it) }.sortedBy { it.second }.forEach { (id, name) ->
+                RemovableChip(name) { update { it.copy(abilities = it.abilities - id) } }
+            }
+        }
         Spacer(Modifier.height(10.dp))
     }
     OutlinedTextField(
@@ -699,18 +705,10 @@ private fun RangeRow(
             }
         }
         if (open) {
-            RangeSlider(
+            RangeBar(
                 value = range,
-                onValueChange = { range = it },
-                valueRange = 0f..1f,
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    activeTickColor = Color.Transparent,
-                    inactiveTickColor = Color.Transparent,
-                ),
-                onValueChangeFinished = {
+                onChange = { range = it },
+                onDone = {
                     val a = toValue(range.start)
                     val b = toValue(range.endInclusive)
                     update {

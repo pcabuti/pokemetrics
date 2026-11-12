@@ -499,7 +499,7 @@ private fun MatchupCard(m: Mon) {
         rows.forEachIndexed { i, (times, types) ->
             if (i > 0) Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.width(64.dp)) {
+                Column(Modifier.width(92.dp)) {
                     Text(
                         multiplierText(times),
                         style = MaterialTheme.typography.titleMedium.tabular(),

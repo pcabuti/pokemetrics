@@ -49,7 +49,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -79,6 +78,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.model.ActiveFilter
@@ -93,6 +93,7 @@ import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.FastScroller
+import com.pokemetrics.app.ui.components.RemovableChip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -299,7 +300,13 @@ private fun ContextTitle(label: String, count: String?, filtered: Boolean, onCli
             .padding(horizontal = 4.dp, vertical = 2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Text(
+                label,
+                Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = "Cambiar de juego o generación")
         }
         if (count != null) {
@@ -356,20 +363,7 @@ private fun FilterChipsBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(chips, key = { it.label }) { f ->
-            InputChip(
-                selected = true,
-                onClick = { onRemove(f) },
-                label = { Text(f.label, maxLines = 1) },
-                trailingIcon = {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = "Quitar",
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-            )
-        }
+        items(chips, key = { it.label }) { f -> RemovableChip(f.label) { onRemove(f) } }
         if (chips.size >= 2) {
             item { TextButton(onClick = onClearAll) { Text("Quitar todos") } }
         }

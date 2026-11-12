@@ -119,6 +119,28 @@ banco de ideas.
 
 ## Verificar
 
+- **MIRAR LAS PANTALLAS ANTES DE ENTREGAR** (lección de la 0.3.1: diseñada a
+  ciegas, la pantalla de filtros salió "vomitada" y él lo vio a la primera).
+  El robot dibuja las pantallas con Robolectric (`src/testDebug/.../capturas/
+  CapturasTest.kt`: claro, oscuro, letra grande 1,3, pantallas altas de 2400
+  dp para verlas enteras, filtros puestos, secciones abiertas a toques) y deja
+  los PNG en la rama `capturas` (sin historia). Para verlos:
+  `git fetch origin +refs/heads/capturas:refs/remotes/origin/capturas && git archive origin/capturas | tar -x -C <carpeta>`
+  y abrirlos con Read (las altas, partidas en dos con PIL). Cada pantalla nueva
+  o cambiada, con su captura; no se entrega nada sin haberlo visto.
+  Detalles: la captura de Compose (`captureToImage`) se queda esperando un
+  fotograma: se usa `PixelCopy` con el bucle principal en marcha; el modo
+  noche y la letra van en `@Config` (calificadores en orden: tamaño, `night`,
+  densidad); las imágenes de internet a veces llegan y a veces no (los GIF,
+  no).
+- Lo de serie de Material que se ve "de serie" (azul pizarra de
+  `secondaryContainer` en fichas elegidas, marcas en las barras, 48 dp de
+  alto en las fichas) no va: piezas propias en `ui/components/Controls.kt`
+  (`Pill`, `Pills`, `ToggleRow`, `Segmented`, `TypeGrid`, `MedalTrack`,
+  `RemovableChip`, `RangeBar`, `FieldLabel`).
+- Letra grande del sistema: todo lo que lleva texto en la tabla crece con ella
+  (`TableSizes`); comprobarlo en la captura de letra grande.
+
 - Aquí no se puede bajar nada de Maven (ni Google ni Maven Central): Android y
   Compose solo los compila el robot. Revisa el código Compose con cuidado
   (imports, opt-ins, que la lambda final sea el último parámetro...).
@@ -182,10 +204,13 @@ banco de ideas.
   generación, inicial y fósil), `ImagesDialog`.
 - `ui/columns/`: el editor de columnas: juegos de un toque, el orden (se
   arrastra por ≡; hecho a mano, filas de alto fijo) y el catálogo por grupos.
-- `ui/filters/`: todos los filtros, por secciones (`FilterGroup` en
-  `QueryChips`: cuántos hay puestos en cada una, contados como las fichas de
-  la lista, y quitarlos), con un índice arriba para saltar y "Quitar (n)" en
-  cada sección; aplicados al momento.
+- `ui/filters/`: los filtros, en secciones plegadas (`FilterGroup` en
+  `QueryChips`; cada ficha de `activeFilters` sabe su sección): cada una con
+  su icono, su título y, debajo, lo que tiene puesto en palabras (o "Sin
+  filtrar"), "Quitar" y la flecha; abierta, sus controles compactos: los
+  tipos en UNA rejilla (un toque con, otro sin, otro nada), las debilidades
+  en otra con "Débil a / Resiste / Inmune a", las medallas como tira, los
+  rangos plegados en filas que se abren de una en una. Aplicados al momento.
 - `ui/detail/`: la ficha, en un `HorizontalPager` sobre la lista de cuando se
   abrió: la cabecera (imagen sobre el degradado de sus tipos, selector propio
   Sprite/Animado/Arte y ✦ variocolor), stats, cambios entre generaciones,
@@ -199,6 +224,16 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.3.2** (`versionCode` 5; ARREGLO). Su queja tras la 0.3.1 (en
+  catalán, con capturas de los filtros): "¿te parece cuidado, bonito y
+  entendible esto? Cúrratelo de verdad. Organiza bien las cosas, que parece
+  que estén vomitadas". Era cierto: seis rejillas de 17 tipos, fichas
+  enormes con huecos. Hecho: las capturas del robot (ver "Verificar"), los
+  filtros de cero (ver el mapa), y repasado todo con capturas: la tabla con
+  letra grande (se cortaban las cifras), el recuento de la lista bajo el
+  juego (sin franja vacía), fichas de filtros propias, en la ficha la tabla
+  de cambios entre generaciones (junta las iguales, resalta lo que cambia) y
+  la barra de arriba con nombre y posición. Espera que la pruebe.
 - Versión **0.3.1** (`versionCode` 4; ARREGLO). Su petición (en catalán): "Fes
   una iteració únicament de UI/UX. Currat-ho." Todo de Claude: ver "MOVERSE"
   arriba; además, en la lista, cuántos salen (de cuántos) y los filtros en
@@ -254,6 +289,8 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   de un toque), y que cada vista recuerde su orden y filtros.
 - Columnas de movimientos cuando lleguen (aprende la MT/MO X, nº de MO).
 - Elegir el ancho de las columnas de texto (Dónde, Habilidades...).
+- Capturas también de las hojas (ordenar, juego): salen en otra ventana y
+  PixelCopy de la actividad no las ve.
 - Mantener una fila de la lista: vista rápida del Pokémon sin abrir la ficha.
 - Recordar en la ficha qué imagen prefiere (sprite, animado o arte) para todos.
 - Dónde entrenar EVs en Blanco (qué Pokémon salen y qué dan, por zona).
@@ -269,3 +306,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   (38, por grupos, juegos de un toque); ordenar tocando la cabecera.
 - 0.3.1 — solo interfaz: barra rápida, ficha deslizable con cabecera de color,
   volver resaltando el último, filtros con índice, transiciones.
+- 0.3.2 — los filtros rehechos (secciones plegadas con resumen, una rejilla de
+  tipos, controles propios), la tabla con letra grande, cambios entre
+  generaciones en tabla; capturas de pantalla del robot para revisar.

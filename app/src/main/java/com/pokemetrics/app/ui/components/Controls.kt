@@ -2,9 +2,14 @@
 
 package com.pokemetrics.app.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,13 +27,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.ui.theme.onTypeColor
 import com.pokemetrics.app.ui.theme.typeColor
+import kotlin.math.abs
 
 // Controles propios, compactos: los de serie ocupan 48 dp de alto aunque se
 // vean de 32 (para el dedo), y en un formulario largo eso son huecos enormes.
@@ -324,3 +340,111 @@ fun MedalTrack(selected: Int?, finished: Int, modifier: Modifier = Modifier, onS
         }
     }
 }
+
+/** Un filtro puesto: tocarlo lo quita (la ✕ lo dice). */
+@Composable
+fun RemovableChip(text: String, modifier: Modifier = Modifier, onRemove: () -> Unit) {
+    Row(
+        modifier
+            .height(PillHeight)
+            .clip(RoundedCornerShape(PillHeight / 2))
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .clickable(onClick = onRemove)
+            .padding(start = 12.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.Filled.Close,
+            contentDescription = "Quitar",
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
+}
+
+/**
+ * Una barra con dos extremos para acotar un rango (de 0 a 1). Hecha a mano: la
+ * de serie lleva marcas y colores que aquí sobran. Se arrastra el extremo más
+ * cercano al dedo; un toque lleva allí el más cercano. Deslizar en vertical
+ * sigue moviendo la pantalla.
+ */
+@Composable
+fun RangeBar(
+    value: ClosedFloatingPointRange<Float>,
+    onChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val current by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    val primary = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val ring = MaterialTheme.colorScheme.surface
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .pointerInput(Unit) {
+                val r = ThumbRadius.toPx()
+                fun fraction(x: Float): Float = ((x - r) / (size.width - 2 * r)).coerceIn(0f, 1f)
+                fun move(which: Int, x: Float) {
+                    val f = fraction(x)
+                    val v = current
+                    change(
+                        if (which == 0) f.coerceAtMost(v.endInclusive)..v.endInclusive
+                        else v.start..f.coerceAtLeast(v.start),
+                    )
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val f = fraction(down.position.x)
+                    val v = current
+                    val toStart = abs(f - v.start)
+                    val toEnd = abs(f - v.endInclusive)
+                    var which = when {
+                        toStart < toEnd -> 0
+                        toEnd < toStart -> 1
+                        else -> if (f < v.start) 0 else 1
+                    }
+                    val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
+                    if (drag != null) {
+                        // Los dos extremos juntos: se mueve el que va hacia donde va el dedo.
+                        if (v.start == v.endInclusive) which = if (drag.position.x < down.position.x) 0 else 1
+                        move(which, drag.position.x)
+                        horizontalDrag(drag.id) { c ->
+                            move(which, c.position.x)
+                            c.consume()
+                        }
+                        done()
+                    } else if (currentEvent.changes.any { it.changedToUp() }) {
+                        move(which, down.position.x)
+                        done()
+                    }
+                }
+            },
+    ) {
+        val r = ThumbRadius.toPx()
+        val w = size.width - 2 * r
+        val cy = size.height / 2
+        val h = 6.dp.toPx()
+        drawRoundRect(track, Offset(r, cy - h / 2), Size(w, h), CornerRadius(h / 2))
+        val x1 = r + w * value.start
+        val x2 = r + w * value.endInclusive
+        drawRoundRect(primary, Offset(x1, cy - h / 2), Size(x2 - x1, h), CornerRadius(h / 2))
+        for (x in listOf(x1, x2)) {
+            drawCircle(ring, r, Offset(x, cy))
+            drawCircle(primary, r - 3.dp.toPx(), Offset(x, cy))
+        }
+    }
+}
+
+private val ThumbRadius = 11.dp
