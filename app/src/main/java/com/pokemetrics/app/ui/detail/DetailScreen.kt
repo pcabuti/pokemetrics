@@ -1,8 +1,10 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 
 package com.pokemetrics.app.ui.detail
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,11 +21,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,8 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.data.VariantJson
@@ -66,24 +76,55 @@ import com.pokemetrics.app.ui.components.TypeBadges
 import com.pokemetrics.app.ui.components.statIndexes
 import com.pokemetrics.app.ui.components.statLongNames
 import com.pokemetrics.app.ui.components.statShortNames
+import com.pokemetrics.app.ui.theme.effectColor
 import com.pokemetrics.app.ui.theme.phaseColor
 import com.pokemetrics.app.ui.theme.statColor
 import com.pokemetrics.app.ui.theme.tabular
+import com.pokemetrics.app.ui.theme.typeColor
 
-/** La ficha de un Pokémon, tal como es en el contexto elegido. */
+/**
+ * La ficha de un Pokémon, tal como es en el contexto elegido. Deslizando a los
+ * lados se pasa al anterior y al siguiente de la lista (con su orden y sus
+ * filtros); arriba, en qué posición vas.
+ */
 @Composable
 fun DetailScreen(vm: DexViewModel, id: Int, onBack: () -> Unit, onOpen: (Int) -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
     val d = dex
-    val m = mons.firstOrNull { it.id == id }
+    val byId = remember(mons) { mons.associateBy { it.id } }
     val bySpecies = remember(mons) { mons.filter { !it.isForm }.associateBy { it.number } }
+
+    // Las páginas: la lista tal como estaba al abrir la ficha. Si este no está
+    // en ella (se llegó desde su familia o sus formas), es una ficha suelta.
+    val ids = remember(id) {
+        val list = vm.results.value.map { it.id }
+        if (id in list) list else listOf(id)
+    }
+    val pager = rememberPagerState(initialPage = ids.indexOf(id).coerceAtLeast(0)) { ids.size }
+    val currentId = ids[pager.currentPage.coerceIn(0, ids.lastIndex)]
+    LaunchedEffect(currentId) { vm.opened(currentId) }
+    val m = byId[currentId]
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(m?.let { "${it.number.toString().padStart(3, '0')}  ${it.name}" } ?: "") },
+                title = {
+                    if (m != null) {
+                        Column {
+                            Text(m.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                buildString {
+                                    append("Nº ").append(m.number.toString().padStart(3, '0'))
+                                    if (ids.size > 1) append("  ·  ${pager.currentPage + 1} de ${ids.size}")
+                                },
+                                style = MaterialTheme.typography.labelMedium.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
@@ -92,52 +133,82 @@ fun DetailScreen(vm: DexViewModel, id: Int, onBack: () -> Unit, onOpen: (Int) ->
             )
         },
     ) { padding ->
-        if (d == null || m == null) {
+        if (d == null || mons.isEmpty()) {
             Box(
                 Modifier
                     .padding(padding)
-                    .fillMaxSize()
-                    .padding(32.dp),
+                    .fillMaxSize(),
                 contentAlignment = Alignment.Center,
-            ) {
-                if (d != null && mons.isNotEmpty()) {
-                    Text(
-                        "Este Pokémon no existe en ${ctx.label(d)}.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
+            ) { CircularProgressIndicator() }
         } else {
-            LazyColumn(
-                Modifier
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier
                     .padding(padding)
                     .fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item { Header(m, d, ctx) }
-                item { StatsCard(m) }
-                if (changesAcrossGenerations(m)) item { ChangesCard(m, d) }
-                item { MatchupCard(m) }
-                if (m.gen >= 3 && m.abilities.isNotEmpty()) item { AbilitiesCard(m) }
-                item { EvolutionCard(m, bySpecies, onOpen) }
-                val a = m.availability
-                val game = ctx.game?.let { d.games[it] }
-                if (a != null && game != null) item { GameCard(m, a, game.n, bySpecies) }
-                val forms = mons.filter { it.number == m.number }
-                if (forms.size > 1) item { FormsCard(m, forms, onOpen) }
-                item { DataCard(m, d) }
+                beyondViewportPageCount = 1,
+                key = { ids[it] },
+            ) { page ->
+                val pm = byId[ids[page]]
+                if (pm == null) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "Este Pokémon no existe en ${ctx.label(d)}.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    DetailPage(pm, d, ctx, mons, bySpecies, onOpen)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun DetailPage(
+    m: Mon,
+    d: Dex,
+    ctx: GameContext,
+    mons: List<Mon>,
+    bySpecies: Map<Int, Mon>,
+    onOpen: (Int) -> Unit,
+) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { Header(m) }
+        item { StatsCard(m) }
+        if (changesAcrossGenerations(m)) item { ChangesCard(m, d) }
+        item { MatchupCard(m) }
+        if (m.gen >= 3 && m.abilities.isNotEmpty()) item { AbilitiesCard(m) }
+        item { EvolutionCard(m, bySpecies, onOpen) }
+        val a = m.availability
+        val game = ctx.game?.let { d.games[it] }
+        if (a != null && game != null) item { GameCard(m, a, game.n, bySpecies) }
+        val forms = mons.filter { it.number == m.number }
+        if (forms.size > 1) item { FormsCard(m, forms, onOpen) }
+        item { DataCard(m, d) }
     }
 }
 
 /** Qué imagen se ve en grande en la ficha. */
 private enum class PicView { GAME, ANIMATED, ART }
 
+/**
+ * Quién es: la imagen grande sobre el color de sus tipos, el nombre, los
+ * números, los tipos y cuándo se consigue; debajo, qué imagen ver.
+ */
 @Composable
-private fun Header(m: Mon, d: Dex, ctx: GameContext) {
+private fun Header(m: Mon) {
     val gen = m.gen
     var view by rememberSaveable(m.id) {
         mutableStateOf(if (Sprites.hasAnimated(gen)) PicView.ANIMATED else PicView.GAME)
@@ -148,84 +219,132 @@ private fun Header(m: Mon, d: Dex, ctx: GameContext) {
         PicView.ANIMATED -> Sprites.game(m.id, gen, shiny, animated = true)
         PicView.GAME -> Sprites.game(m.id, gen, shiny)
     }
-    Column(Modifier.padding(horizontal = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(136.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                contentAlignment = Alignment.Center,
-            ) {
-                PokeImage(
-                    urls,
-                    Modifier.size(if (view == PicView.ART) 124.dp else 120.dp),
-                    pixelated = view != PicView.ART,
-                    contentDescription = m.name,
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(m.genus, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(m.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                m.form?.let {
-                    Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val first = typeColor(m.types.first().key)
+    val second = typeColor(m.types.last().key)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(Brush.linearGradient(listOf(first.copy(alpha = 0.30f), second.copy(alpha = 0.10f)))),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(128.dp), contentAlignment = Alignment.Center) {
+                    PokeImage(
+                        urls,
+                        Modifier.size(if (view == PicView.ART) 128.dp else 120.dp),
+                        pixelated = view != PicView.ART,
+                        contentDescription = m.name,
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
-                TypeBadges(m.types)
-                m.availability?.let {
-                    Spacer(Modifier.height(8.dp))
-                    PhaseBadge(it.phase, long = true)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        buildString {
+                            append("Nº ").append(m.number.toString().padStart(3, '0'))
+                            m.regional?.let { append("  ·  Reg. ").append(it.toString().padStart(3, '0')) }
+                        },
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(m.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    m.form?.let {
+                        Text(it, style = MaterialTheme.typography.titleSmall)
+                    }
+                    Text(m.genus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(10.dp))
+                    TypeBadges(m.types)
+                    m.availability?.let {
+                        Spacer(Modifier.height(8.dp))
+                        PhaseBadge(it.phase, long = true)
+                    }
                 }
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(
-                selected = view == PicView.GAME,
-                onClick = { view = PicView.GAME },
-                label = { Text(Sprites.gameName(gen)) },
-            )
-            if (Sprites.hasAnimated(gen)) {
-                FilterChip(
-                    selected = view == PicView.ANIMATED,
-                    onClick = { view = PicView.ANIMATED },
-                    label = { Text("Animado") },
-                )
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val options = buildList {
+                    add(PicView.GAME to "Sprite")
+                    if (Sprites.hasAnimated(gen)) add(PicView.ANIMATED to "Animado")
+                    add(PicView.ART to "Arte")
+                }
+                Segmented(options, view, Modifier.weight(1f)) { view = it }
+                if (Sprites.hasShiny(gen) || view == PicView.ART) {
+                    Spacer(Modifier.width(8.dp))
+                    ShinyToggle(shiny) { shiny = !shiny }
+                }
             }
-            FilterChip(
-                selected = view == PicView.ART,
-                onClick = { view = PicView.ART },
-                label = { Text("Arte oficial") },
-            )
-            if (Sprites.hasShiny(gen) || view == PicView.ART) {
-                FilterChip(
-                    selected = shiny,
-                    onClick = { shiny = !shiny },
-                    label = { Text("✦ Variocolor") },
-                )
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        val facts = buildList {
-            add("Nacional ${m.number.toString().padStart(3, '0')}")
-            m.regional?.let { add("Regional ${it.toString().padStart(3, '0')}") }
-            add("Gen ${m.originGen}")
-            add(ctx.label(d))
-        }
-        Text(
-            facts.joinToString("  ·  "),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (m.battleOnly) {
-            Spacer(Modifier.height(6.dp))
             Text(
-                "Forma que solo aparece durante el combate.",
-                style = MaterialTheme.typography.bodySmall,
+                when (view) {
+                    PicView.GAME -> "Sprite de ${Sprites.gameName(gen)}"
+                    PicView.ANIMATED -> "Animado de Negro y Blanco"
+                    PicView.ART -> "Arte oficial"
+                } + if (shiny) " · variocolor" else "",
+                Modifier.padding(start = 4.dp, top = 6.dp),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (m.battleOnly) {
+                Text(
+                    "Forma que solo aparece durante el combate.",
+                    Modifier.padding(start = 4.dp, top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+    }
+}
+
+/** Elegir una opción entre pocas, como un interruptor de varias posiciones. */
+@Composable
+private fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    Row(
+        modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
+            .padding(3.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val on = value == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clickable { onSelect(value) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** El variocolor: encendido, en el color de la app. */
+@Composable
+private fun ShinyToggle(on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "✦",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -236,23 +355,28 @@ private fun StatsCard(m: Mon) {
         statIndexes(m.gen).forEachIndexed { i, s -> StatBar(names[i], m.stats[s]) }
         HorizontalDivider(Modifier.padding(vertical = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Total", Modifier.width(84.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            Text("Total", Modifier.width(StatLabelWidth), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
             Text(
                 m.total.toString(),
+                Modifier.width(StatValueWidth),
                 style = MaterialTheme.typography.bodyLarge.tabular(),
                 fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.End,
             )
         }
     }
 }
 
+private val StatLabelWidth = 84.dp
+private val StatValueWidth = 36.dp
+
 @Composable
 private fun StatBar(label: String, value: Int) {
     Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(84.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(label, Modifier.width(StatLabelWidth), style = MaterialTheme.typography.bodyMedium)
         Text(
             value.toString(),
-            Modifier.width(36.dp),
+            Modifier.width(StatValueWidth),
             style = MaterialTheme.typography.bodyMedium.tabular(),
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End,
@@ -320,22 +444,58 @@ private fun ChangesCard(m: Mon, d: Dex) {
 
 @Composable
 private fun MatchupCard(m: Mon) {
-    Section("Debilidades y resistencias", subtitle = "Con la tabla de tipos de la Gen ${m.gen}") {
-        MatchupRow("Muy débil (×4)", m.weak4)
-        MatchupRow("Débil (×2)", m.weak2)
-        MatchupRow("Resiste (×½)", m.resist2)
-        MatchupRow("Resiste mucho (×¼)", m.resist4)
-        MatchupRow("Inmune (×0)", m.immune)
+    Section(
+        "Debilidades y resistencias",
+        subtitle = "Lo que le hace cada tipo, con la tabla de la Gen ${m.gen}",
+    ) {
+        val rows = listOf(400 to m.weak4, 200 to m.weak2, 50 to m.resist2, 25 to m.resist4, 0 to m.immune)
+            .filter { it.second.isNotEmpty() }
+        rows.forEachIndexed { i, (times, types) ->
+            if (i > 0) Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.width(64.dp)) {
+                    Text(
+                        multiplierText(times),
+                        style = MaterialTheme.typography.titleMedium.tabular(),
+                        fontWeight = FontWeight.Bold,
+                        color = effectColor(times),
+                    )
+                    Text(
+                        when (times) {
+                            400 -> "muy débil"
+                            200 -> "débil"
+                            50 -> "resiste"
+                            25 -> "resiste mucho"
+                            else -> "inmune"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FlowRow(
+                    Modifier
+                        .weight(1f)
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    types.forEach { TypeBadge(it) }
+                }
+            }
+        }
+        if (m.weak4.isEmpty() && m.weak2.isEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text("Ningún tipo le hace más daño de lo normal.", style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
-@Composable
-private fun MatchupRow(label: String, types: List<PokeType>) {
-    if (types.isEmpty()) return
-    Caption(label)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        types.forEach { TypeBadge(it) }
-    }
+private fun multiplierText(times: Int): String = when (times) {
+    400 -> "×4"
+    200 -> "×2"
+    50 -> "×½"
+    25 -> "×¼"
+    else -> "×0"
 }
 
 @Composable

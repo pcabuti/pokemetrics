@@ -39,6 +39,15 @@ fun statColor(v: Int): Color = when {
     else -> Color(0xFF26A69A)
 }
 
+/** El color de cada multiplicador de daño (×100): rojo lo que le duele, verde lo que aguanta. */
+fun effectColor(times: Int): Color = when {
+    times >= 400 -> Color(0xFFD63D35)
+    times >= 200 -> Color(0xFFE8812F)
+    times == 0 -> Color(0xFF8A8280)
+    times <= 25 -> Color(0xFF1F9488)
+    else -> Color(0xFF3A9F55)
+}
+
 fun phaseColor(p: Phase): Color = when (p) {
     Phase.PRE -> Color(0xFF2F8A70)
     Phase.POST -> Color(0xFFC77A00)

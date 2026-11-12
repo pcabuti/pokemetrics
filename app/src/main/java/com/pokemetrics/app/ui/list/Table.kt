@@ -2,6 +2,8 @@
 
 package com.pokemetrics.app.ui.list
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -234,7 +237,10 @@ private fun HeaderCell(c: TableColumn, gen: Int, descending: Boolean, onSort: (M
 @Composable
 private fun sortedTint(): Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)
 
-/** Una fila: quién es, fijo, y sus columnas. [striped]: una sí y otra no, un poco más oscura. */
+/**
+ * Una fila: quién es, fijo, y sus columnas. [striped]: una sí y otra no, un
+ * poco más oscura; [highlighted]: la que acabas de mirar.
+ */
 @Composable
 fun TableRow(
     m: Mon,
@@ -243,14 +249,22 @@ fun TableRow(
     number: Int,
     bars: Boolean,
     striped: Boolean,
+    highlighted: Boolean,
     scroll: ScrollState,
     onClick: () -> Unit,
 ) {
+    // El que acabas de mirar en la ficha se enciende al volver y se apaga despacio.
+    val base = if (striped) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+    val background by animateColorAsState(
+        if (highlighted) MaterialTheme.colorScheme.primaryContainer else base,
+        tween(if (highlighted) 150 else 900),
+        label = "row",
+    )
     Row(
         Modifier
             .fillMaxWidth()
             .height(RowHeight)
-            .background(if (striped) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface)
+            .drawBehind { drawRect(background) }
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {

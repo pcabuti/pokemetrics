@@ -78,3 +78,70 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
 
 /** La misma búsqueda y orden, sin ningún filtro. */
 fun Query.cleared(): Query = Query(search = search, sort = sort, descending = descending)
+
+/**
+ * Los filtros por secciones (las de la pantalla de filtros): cuántos hay
+ * puestos en cada una (contados como las fichas de encima de la lista) y
+ * quitarlos de una sección sin tocar las demás.
+ */
+enum class FilterGroup(val label: String) {
+    GAME("Juego"),
+    TYPES("Tipos"),
+    STATS("Stats"),
+    DEFENSE("Debilidades"),
+    EVOLUTION("Evolución"),
+    ABILITIES("Habilidades"),
+    BODY("Físico"),
+    ORIGIN("Origen"),
+    BREEDING("Cría"),
+    TRAINING("Entrenamiento");
+
+    fun availableIn(gen: Int, hasGame: Boolean): Boolean = when (this) {
+        GAME -> hasGame
+        ABILITIES -> gen >= 3
+        BREEDING -> gen >= 2
+        else -> true
+    }
+
+    fun count(q: Query, gen: Int, hasGame: Boolean): Int {
+        if (!availableIn(gen, hasGame)) return 0
+        val ranges = q.ranges.keys.count { it.filterGroup() == this }
+        return ranges + when (this) {
+            GAME -> listOf(q.progress != null, q.hidePost, q.hideTrade, q.hideMissing, q.onlyRegional).count { it }
+            TYPES -> listOf(q.types.isNotEmpty(), q.typesNot.isNotEmpty(), q.typeCount != null).count { it }
+            STATS -> if (q.style != null) 1 else 0
+            DEFENSE -> listOf(q.weakTo.isNotEmpty(), q.resists.isNotEmpty(), q.immuneTo.isNotEmpty(), q.hasX4).count { it }
+            EVOLUTION -> listOf(q.stages.isNotEmpty(), q.evoState != null, q.evolvesBy.isNotEmpty(), q.reachedBy.isNotEmpty())
+                .count { it }
+            ABILITIES -> if (q.abilities.isNotEmpty()) 1 else 0
+            BODY -> 0
+            ORIGIN -> listOf(q.showForms, q.gens.isNotEmpty(), q.categories.isNotEmpty()).count { it }
+            BREEDING -> listOf(q.eggGroups.isNotEmpty(), q.genders.isNotEmpty()).count { it }
+            TRAINING -> listOf(gen >= 3 && q.evStats.isNotEmpty(), q.growth.isNotEmpty(), q.colors.isNotEmpty()).count { it }
+        }
+    }
+
+    fun clear(q: Query): Query {
+        val ranges = q.ranges.filterKeys { it.filterGroup() != this }
+        return when (this) {
+            GAME -> q.copy(progress = null, hidePost = false, hideTrade = false, hideMissing = false, onlyRegional = false)
+            TYPES -> q.copy(types = emptySet(), typesAll = false, typesNot = emptySet(), typeCount = null)
+            STATS -> q.copy(ranges = ranges, style = null)
+            DEFENSE -> q.copy(ranges = ranges, weakTo = emptySet(), resists = emptySet(), immuneTo = emptySet(), hasX4 = false)
+            EVOLUTION -> q.copy(stages = emptySet(), evoState = null, evolvesBy = emptySet(), reachedBy = emptySet())
+            ABILITIES -> q.copy(abilities = emptySet())
+            BODY -> q.copy(ranges = ranges)
+            ORIGIN -> q.copy(showForms = false, gens = emptySet(), categories = emptySet())
+            BREEDING -> q.copy(eggGroups = emptySet(), genders = emptySet())
+            TRAINING -> q.copy(ranges = ranges, evStats = emptySet(), growth = emptySet(), colors = emptySet())
+        }
+    }
+}
+
+/** En qué sección de filtros está el rango de cada métrica. */
+fun Metric.filterGroup(): FilterGroup = when (this) {
+    Metric.WEAKNESSES, Metric.RESISTANCES -> FilterGroup.DEFENSE
+    Metric.WEIGHT, Metric.HEIGHT -> FilterGroup.BODY
+    Metric.CAPTURE_RATE -> FilterGroup.TRAINING
+    else -> FilterGroup.STATS
+}

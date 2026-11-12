@@ -103,6 +103,21 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * El último Pokémon que se ha mirado en la ficha (también pasando de uno a
+     * otro): al volver, la lista lo enseña y lo resalta un momento.
+     */
+    private val _lastOpened = MutableStateFlow<Int?>(null)
+    val lastOpened: StateFlow<Int?> = _lastOpened.asStateFlow()
+
+    fun opened(id: Int) {
+        _lastOpened.value = id
+    }
+
+    fun clearLastOpened() {
+        _lastOpened.value = null
+    }
+
+    /**
      * Ordenar por [metric] (al tocar una cabecera): si ya se ordenaba por ella,
      * se da la vuelta; si no, en su sentido natural (los stats, de mayor a menor).
      */

@@ -128,3 +128,43 @@ class StateCodecTest {
         assertEquals(GameContext(), StateCodec.decodeContext("{}"))
     }
 }
+
+class FilterGroupTest {
+    private val dex = TestDex.dex
+
+    /** Una consulta con todos los filtros puestos. */
+    private val full = Query(
+        search = "a", sort = Metric.SPEED, descending = true, showForms = true,
+        hidePost = true, hideTrade = true, hideMissing = true, onlyRegional = true, progress = 4,
+        types = setOf("fire"), typesNot = setOf("water"), typeCount = 2, gens = setOf(5), stages = setOf(1),
+        evoState = EvoState.FINAL, evolvesBy = setOf(EvoCat.ITEM), reachedBy = setOf(EvoCat.LEVEL),
+        ranges = mapOf(
+            Metric.TOTAL to Bounds(300, 500), Metric.SPEED to Bounds(50, 90), Metric.WEAKNESSES to Bounds(1, 3),
+            Metric.WEIGHT to Bounds(10, 900), Metric.CAPTURE_RATE to Bounds(3, 45),
+        ),
+        style = AttackStyle.MIXED, weakTo = setOf("rock"), resists = setOf("grass"), immuneTo = setOf("ground"),
+        hasX4 = true, abilities = setOf(65), eggGroups = setOf("monster"), genders = setOf(GenderKind.BOTH),
+        categories = setOf(Category.LEGENDARY), evStats = setOf(5), growth = setOf("slow"), colors = setOf("red"),
+    )
+
+    @Test
+    fun countsMatchTheChipsAboveTheList() {
+        val total = FilterGroup.entries.sumOf { it.count(full, 5, true) }
+        assertEquals(full.activeFilters(dex, 5, true).size, total)
+        assertEquals(3, FilterGroup.STATS.count(full, 5, true)) // Total y Velocidad, y el estilo
+        assertEquals(5, FilterGroup.GAME.count(full, 5, true))
+        assertEquals(0, FilterGroup.GAME.count(full, 5, false)) // sin juego no hay sección de juego
+    }
+
+    @Test
+    fun clearingEveryGroupLeavesSearchAndSort() {
+        val cleared = FilterGroup.entries.fold(full) { q, g -> g.clear(q) }
+        assertEquals(full.cleared(), cleared)
+        // Quitar una sección no toca las otras.
+        val noTypes = FilterGroup.TYPES.clear(full)
+        assertEquals(0, FilterGroup.TYPES.count(noTypes, 5, true))
+        assertEquals(FilterGroup.STATS.count(full, 5, true), FilterGroup.STATS.count(noTypes, 5, true))
+        assertEquals(setOf(Metric.WEAKNESSES, Metric.WEIGHT, Metric.CAPTURE_RATE), FilterGroup.STATS.clear(full).ranges.keys)
+    }
+}
+

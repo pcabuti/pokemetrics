@@ -20,6 +20,7 @@ kc() {
 }
 kc -cp "$LIBS" -d "$OUT/main" "$APP"/src/main/java/com/pokemetrics/app/data/*.kt "$APP"/src/main/java/com/pokemetrics/app/model/*.kt
 kc -cp "$LIBS:$OUT/main:$JUNIT" -d "$OUT/test" "$APP"/src/test/java/com/pokemetrics/app/model/*.kt
-TESTS=$(cd "$APP/src/test/java" && ls com/pokemetrics/app/model/*Test.kt | sed 's/\.kt$//; s#/#.#g')
+# Todas las clases de prueba (puede haber más de una por fichero).
+TESTS=$(grep -ho '^class [A-Za-z]*Test\b' "$APP"/src/test/java/com/pokemetrics/app/model/*.kt | sed 's/^class /com.pokemetrics.app.model./')
 java -Dpokedex.json="$APP/src/main/assets/pokedex.json" -cp "$LIBS:$OUT/main:$OUT/test:$JUNIT" \
   org.junit.runner.JUnitCore $TESTS 2>&1 | grep -v JAVA_TOOL

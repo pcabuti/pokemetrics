@@ -17,11 +17,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -39,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +57,7 @@ import com.pokemetrics.app.model.Category
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.EvoCat
 import com.pokemetrics.app.model.EvoState
+import com.pokemetrics.app.model.FilterGroup
 import com.pokemetrics.app.model.GenderKind
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
@@ -65,6 +72,7 @@ import com.pokemetrics.app.ui.components.Caption
 import com.pokemetrics.app.ui.components.ChoiceChips
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.TypeChips
+import kotlinx.coroutines.launch
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -83,6 +91,24 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
     val game = ctx.game?.let { d.games[it] }
     val update: ((Query) -> Query) -> Unit = vm::updateQuery
 
+    val hasGame = game != null
+    val groups = FilterGroup.entries.filter { it.availableIn(gen, hasGame) }
+    val counts = groups.associateWith { it.count(query, gen, hasGame) }
+    val anyActive = counts.values.any { it > 0 }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    /** El "Quitar" de una sección: solo si tiene algo puesto. */
+    fun action(g: FilterGroup): (@Composable () -> Unit)? {
+        val n = counts[g] ?: 0
+        if (n == 0) return null
+        return @Composable {
+            TextButton(onClick = { update { g.clear(it) } }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text("Quitar ($n)")
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -92,7 +118,9 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
                 },
-                actions = { TextButton(onClick = { update { it.cleared() } }) { Text("Limpiar") } },
+                actions = {
+                    if (anyActive) TextButton(onClick = { update { it.cleared() } }) { Text("Quitar todos") }
+                },
             )
         },
         bottomBar = {
@@ -103,36 +131,61 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                ) { Text("Ver ${results.size} Pokémon") }
+                ) {
+                    Text(if (results.isEmpty()) "Ningún Pokémon cumple todo" else "Ver ${results.size} Pokémon")
+                }
             }
         },
     ) { padding ->
-        LazyColumn(
+        Column(
             Modifier
                 .padding(padding)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (game != null) {
-                item { GameSection(game.n, query, update) }
+            // El índice: saltar a una sección; las que tienen algo puesto, marcadas y con cuántos.
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(groups, key = { it.name }) { g ->
+                    val n = counts[g] ?: 0
+                    FilterChip(
+                        selected = n > 0,
+                        onClick = { scope.launch { listState.animateScrollToItem(groups.indexOf(g)) } },
+                        label = { Text(if (n > 0) "${g.label} · $n" else g.label) },
+                    )
+                }
             }
-            item { TypesSection(d, gen, query, update) }
-            item { StatsSection(gen, mons, query, update) }
-            item { DefenseSection(d, gen, mons, query, update) }
-            item { EvolutionSection(query, update) }
-            if (gen >= 3) item { AbilitiesSection(d, mons, query, update) }
-            item { BodySection(mons, query, update) }
-            item { OriginSection(gen, query, update) }
-            if (gen >= 2) item { BreedingSection(d, mons, query, update) }
-            item { TrainingSection(d, gen, mons, query, update) }
+            HorizontalDivider()
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(groups, key = { it.name }) { g ->
+                    val a = action(g)
+                    when (g) {
+                        FilterGroup.GAME -> GameSection(game?.n ?: "", query, a, update)
+                        FilterGroup.TYPES -> TypesSection(d, gen, query, a, update)
+                        FilterGroup.STATS -> StatsSection(gen, mons, query, a, update)
+                        FilterGroup.DEFENSE -> DefenseSection(d, gen, mons, query, a, update)
+                        FilterGroup.EVOLUTION -> EvolutionSection(query, a, update)
+                        FilterGroup.ABILITIES -> AbilitiesSection(d, mons, query, a, update)
+                        FilterGroup.BODY -> BodySection(mons, query, a, update)
+                        FilterGroup.ORIGIN -> OriginSection(gen, query, a, update)
+                        FilterGroup.BREEDING -> BreedingSection(d, mons, query, a, update)
+                        FilterGroup.TRAINING -> TrainingSection(d, gen, mons, query, a, update)
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun GameSection(name: String, q: Query, update: ((Query) -> Query) -> Unit) {
-    Section("En $name") {
+private fun GameSection(name: String, q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
+    Section("En $name", action = action) {
         Caption("Hasta dónde has llegado (solo lo que ya puedes conseguir)")
         ChoiceChips(
             options = listOf<Int?>(null) + (0..Progress.FINISHED).toList(),
@@ -149,9 +202,9 @@ private fun GameSection(name: String, q: Query, update: ((Query) -> Query) -> Un
 }
 
 @Composable
-private fun TypesSection(d: Dex, gen: Int, q: Query, update: ((Query) -> Query) -> Unit) {
+private fun TypesSection(d: Dex, gen: Int, q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
     val types = d.typesIn(gen)
-    Section("Tipos") {
+    Section("Tipos", action = action) {
         Caption("Con el tipo")
         TypeChips(types, q.types) { k -> update { it.copy(types = it.types.toggle(k)) } }
         if (q.types.size >= 2) {
@@ -176,8 +229,8 @@ private fun TypesSection(d: Dex, gen: Int, q: Query, update: ((Query) -> Query) 
 }
 
 @Composable
-private fun StatsSection(gen: Int, mons: List<Mon>, q: Query, update: ((Query) -> Query) -> Unit) {
-    Section("Stats base", subtitle = "Desliza los extremos para acotar") {
+private fun StatsSection(gen: Int, mons: List<Mon>, q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
+    Section("Stats base", subtitle = "Desliza los extremos para acotar", action = action) {
         val metrics = listOf(
             Metric.TOTAL, Metric.HP, Metric.ATTACK, Metric.DEFENSE,
             Metric.SP_ATTACK, Metric.SP_DEFENSE, Metric.SPEED, Metric.BEST_ATTACK,
@@ -194,9 +247,9 @@ private fun StatsSection(gen: Int, mons: List<Mon>, q: Query, update: ((Query) -
 }
 
 @Composable
-private fun DefenseSection(d: Dex, gen: Int, mons: List<Mon>, q: Query, update: ((Query) -> Query) -> Unit) {
+private fun DefenseSection(d: Dex, gen: Int, mons: List<Mon>, q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
     val types = d.typesIn(gen)
-    Section("Debilidades y resistencias", subtitle = "Según la tabla de tipos de la generación ${gen}") {
+    Section("Debilidades y resistencias", subtitle = "Según la tabla de tipos de la generación $gen", action = action) {
         MetricRange(Metric.WEAKNESSES, gen, mons, q, update)
         MetricRange(Metric.RESISTANCES, gen, mons, q, update)
         SwitchRow("Con alguna debilidad doble (×4)", q.hasX4) { v -> update { it.copy(hasX4 = v) } }
@@ -210,8 +263,8 @@ private fun DefenseSection(d: Dex, gen: Int, mons: List<Mon>, q: Query, update: 
 }
 
 @Composable
-private fun EvolutionSection(q: Query, update: ((Query) -> Query) -> Unit) {
-    Section("Evolución") {
+private fun EvolutionSection(q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
+    Section("Evolución", action = action) {
         Caption("Etapa")
         ChoiceChips(
             options = listOf(1, 2, 3),
@@ -244,12 +297,12 @@ private fun EvolutionSection(q: Query, update: ((Query) -> Query) -> Unit) {
 }
 
 @Composable
-private fun AbilitiesSection(d: Dex, mons: List<Mon>, q: Query, update: ((Query) -> Query) -> Unit) {
+private fun AbilitiesSection(d: Dex, mons: List<Mon>, q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
     var text by remember { mutableStateOf("") }
     val all = remember(mons) {
         mons.flatMap { it.abilities }.distinctBy { it.id }.sortedBy { TextSearch.normalize(it.name) }
     }
-    Section("Habilidades", subtitle = "Los que tienen alguna de las elegidas (también la oculta)") {
+    Section("Habilidades", subtitle = "Los que tienen alguna de las elegidas (también la oculta)", action = action) {
         if (q.abilities.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 q.abilities.map { it to d.abilityName(it) }.sortedBy { it.second }.forEach { (id, name) ->
@@ -293,16 +346,16 @@ private fun AbilitiesSection(d: Dex, mons: List<Mon>, q: Query, update: ((Query)
 }
 
 @Composable
-private fun BodySection(mons: List<Mon>, q: Query, update: ((Query) -> Query) -> Unit) {
-    Section("Físico") {
+private fun BodySection(mons: List<Mon>, q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
+    Section("Físico", action = action) {
         MetricRange(Metric.WEIGHT, 5, mons, q, update)
         MetricRange(Metric.HEIGHT, 5, mons, q, update)
     }
 }
 
 @Composable
-private fun OriginSection(gen: Int, q: Query, update: ((Query) -> Query) -> Unit) {
-    Section("Categoría y origen") {
+private fun OriginSection(gen: Int, q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
+    Section("Categoría y origen", action = action) {
         Caption("Categoría")
         ChoiceChips(
             options = Category.entries,
@@ -326,9 +379,9 @@ private fun OriginSection(gen: Int, q: Query, update: ((Query) -> Query) -> Unit
 }
 
 @Composable
-private fun BreedingSection(d: Dex, mons: List<Mon>, q: Query, update: ((Query) -> Query) -> Unit) {
+private fun BreedingSection(d: Dex, mons: List<Mon>, q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
     val groups = remember(mons) { mons.flatMap { it.speciesEntry.eg }.distinct().sortedBy { d.eggGroupName(it) } }
-    Section("Cría") {
+    Section("Cría", action = action) {
         Caption("Grupo huevo")
         ChoiceChips(
             options = groups,
@@ -347,8 +400,8 @@ private fun BreedingSection(d: Dex, mons: List<Mon>, q: Query, update: ((Query) 
 }
 
 @Composable
-private fun TrainingSection(d: Dex, gen: Int, mons: List<Mon>, q: Query, update: ((Query) -> Query) -> Unit) {
-    Section("Entrenamiento") {
+private fun TrainingSection(d: Dex, gen: Int, mons: List<Mon>, q: Query, action: (@Composable () -> Unit)?, update: ((Query) -> Query) -> Unit) {
+    Section("Entrenamiento", action = action) {
         if (gen >= 3) {
             Caption("Da EVs de")
             ChoiceChips(

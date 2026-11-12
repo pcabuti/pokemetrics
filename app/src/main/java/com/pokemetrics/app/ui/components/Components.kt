@@ -96,12 +96,16 @@ fun statLongNames(gen: Int): List<String> =
     if (gen == 1) listOf("PS", "Ataque", "Defensa", "Especial", "Velocidad")
     else listOf("PS", "Ataque", "Defensa", "At. Esp.", "Def. Esp.", "Velocidad")
 
-/** Un bloque con título, como las tarjetas de la ficha y de los filtros. */
+/**
+ * Un bloque con título, como las tarjetas de la ficha y de los filtros.
+ * [action]: algo a la derecha del título (p. ej. quitar los filtros de la sección).
+ */
 @Composable
 fun Section(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -110,7 +114,17 @@ fun Section(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (action != null) {
+                    Box(Modifier.height(24.dp), contentAlignment = Alignment.CenterEnd) { action() }
+                }
+            }
             if (subtitle != null) {
                 Text(
                     subtitle,

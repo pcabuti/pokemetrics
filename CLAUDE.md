@@ -30,6 +30,13 @@ banco de ideas.
   por ella (otra vez, al revés); si se ordena por algo que no está, su columna
   sale al final, de paso (cabecera en cursiva). Cosas pequeñas sin miedo:
   "tengo buena vista".
+- MOVERSE (de Claude, 0.3.1): la barra de arriba de la lista se esconde al
+  bajar; la barra rápida de la derecha (sale al desplazarse) lleva a
+  cualquier punto, con una bombolla de lo que se ordena; en la ficha se pasa
+  al anterior/siguiente de la lista deslizando (con "N de M" arriba) y, al
+  volver, la lista enseña y resalta el último que miraste. Las pantallas
+  entran y salen con el eje horizontal de Material (y el gesto de atrás de
+  Android). Dos toques rápidos nunca navegan dos veces (`isActive`).
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
   Compose: lista (`list`), filtros (`filters`), columnas (`columns`), ficha
   (`detail/{id}`). minSdk 26, targetSdk 35. Sin base de datos: los datos van
@@ -56,9 +63,9 @@ banco de ideas.
 
 ## El usuario y cómo trabajar con él
 
-- Esta vez escribe en castellano (con algún catalanismo): responde en
-  castellano. Código y nombres en inglés; comentarios y textos de la app en
-  castellano.
+- Escribe en castellano (con algún catalanismo) o en catalán: responde en la
+  lengua de su mensaje. Código y nombres en inglés; comentarios y textos de la
+  app, siempre en castellano.
 - Es el mismo de `pcabuti/notic` y `pcabuti/moduler`; el flujo es el mismo:
   - Dirección creativa para Claude: "Te dejo el diseño up to you
     completamente... Yo solo te diré lo que necesito, tú interpretas,
@@ -115,7 +122,8 @@ banco de ideas.
 - Aquí no se puede bajar nada de Maven (ni Google ni Maven Central): Android y
   Compose solo los compila el robot. Revisa el código Compose con cuidado
   (imports, opt-ins, que la lambda final sea el último parámetro...).
-- El núcleo (`data/` y `model/`, Kotlin puro) SÍ se compila y se prueba aquí:
+- El núcleo (`data/` y `model/`, Kotlin puro) SÍ se compila y se prueba aquí
+  (todas las clases `*Test`, aunque haya varias en un fichero):
   `tools/verify_core.sh` usa el Kotlin, kotlinx.serialization y JUnit que trae
   la instalación de Gradle (`/opt/gradle-8.14.3/lib`). Por eso los datos se
   leen del árbol JSON a mano (`DexJson.parse`), sin el plugin del compilador.
@@ -174,16 +182,30 @@ banco de ideas.
   generación, inicial y fósil), `ImagesDialog`.
 - `ui/columns/`: el editor de columnas: juegos de un toque, el orden (se
   arrastra por ≡; hecho a mano, filas de alto fijo) y el catálogo por grupos.
-- `ui/filters/`: todos los filtros, por secciones, aplicados al momento.
-- `ui/detail/`: la ficha: stats, cambios entre generaciones, debilidades,
-  habilidades, familia evolutiva, en el juego, formas y datos.
-- `ui/components/`: piezas comunes (tipos, fases, tiras de stats, secciones,
-  fichas; `PokeImage`: una imagen de una lista de direcciones, píxel a píxel).
+- `ui/filters/`: todos los filtros, por secciones (`FilterGroup` en
+  `QueryChips`: cuántos hay puestos en cada una, contados como las fichas de
+  la lista, y quitarlos), con un índice arriba para saltar y "Quitar (n)" en
+  cada sección; aplicados al momento.
+- `ui/detail/`: la ficha, en un `HorizontalPager` sobre la lista de cuando se
+  abrió: la cabecera (imagen sobre el degradado de sus tipos, selector propio
+  Sprite/Animado/Arte y ✦ variocolor), stats, cambios entre generaciones,
+  debilidades (una fila por multiplicador: ×4 ×2 ×½ ×¼ ×0), habilidades,
+  familia evolutiva, en el juego, formas y datos.
+- `ui/components/`: piezas comunes (tipos, fases, secciones con acción en el
+  título, fichas; `PokeImage`: una imagen de una lista de direcciones, píxel a
+  píxel; `FastScroller`: la barra rápida, hecha a mano).
   `ui/theme/`: colores y tema.
 - `PokemetricsApp`: el cargador de imágenes (Coil 2, con GIF).
 
 ## Ahora mismo
 
+- Versión **0.3.1** (`versionCode` 4; ARREGLO). Su petición (en catalán): "Fes
+  una iteració únicament de UI/UX. Currat-ho." Todo de Claude: ver "MOVERSE"
+  arriba; además, en la lista, cuántos salen (de cuántos) y los filtros en
+  una sola línea (el orden ya lo dicen las cabeceras), el teclado se aparta
+  al buscar o desplazarse, estado vacío con icono; en la ficha, la cabecera
+  nueva y las debilidades por multiplicador, los stats y el total alineados;
+  en los filtros, el índice y "Quitar (n)" por sección. Espera que la pruebe.
 - Versión **0.3.0** (`versionCode` 3; MENOR: las columnas, un sistema nuevo).
   Su petición: "las columnas de stats limpias una encima de la otra" (antes el
   nombre, los tipos y la fase iban encima de los stats en cada fila) y "permite
@@ -232,6 +254,8 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   de un toque), y que cada vista recuerde su orden y filtros.
 - Columnas de movimientos cuando lleguen (aprende la MT/MO X, nº de MO).
 - Elegir el ancho de las columnas de texto (Dónde, Habilidades...).
+- Mantener una fila de la lista: vista rápida del Pokémon sin abrir la ficha.
+- Recordar en la ficha qué imagen prefiere (sprite, animado o arte) para todos.
 - Dónde entrenar EVs en Blanco (qué Pokémon salen y qué dan, por zona).
 - Mapa de Teselia por zonas: qué sale en cada sitio.
 
@@ -243,3 +267,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   en la ficha; imágenes sin conexión.
 - 0.3.0 — la lista como tabla de columnas limpias; elegir y ordenar columnas
   (38, por grupos, juegos de un toque); ordenar tocando la cabecera.
+- 0.3.1 — solo interfaz: barra rápida, ficha deslizable con cabecera de color,
+  volver resaltando el último, filtros con índice, transiciones.
