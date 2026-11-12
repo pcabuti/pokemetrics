@@ -73,7 +73,10 @@ banco de ideas.
   Pokemetrics (EC P-256; alias `androiddebugkey`, contraseña `android`), hecha
   el 2026-11-12; él guarda la copia. El robot la deja en
   `$RUNNER_TEMP/pokemetrics.keystore`, comprueba su huella y pasa la ruta a
-  Gradle (`POKEMETRICS_KEYSTORE`, configuración `pokemetrics`).
+  Gradle (`POKEMETRICS_KEYSTORE`, configuración `pokemetrics`). La primera
+  vez el robot no la veía (vacía): tuvo que volver a crearla en Settings →
+  Secrets and variables → Actions → Repository secrets. Si vuelve a pasar,
+  esa es la primera sospecha.
 - **Versión** MAYOR.MENOR.ARREGLO (`app/build.gradle.kts`): MENOR sube con una
   función grande nueva; ARREGLO, cada entrega de las de siempre. Cada entrega:
   `versionName` nueva y `versionCode` +1 SIEMPRE.
