@@ -70,6 +70,8 @@ android {
                     "robolectric.dependency.repo.url",
                     "https://maven-central.storage-download.googleapis.com/maven2/",
                 )
+                // Copias de pantalla con el dibujado "de verdad" (sombras, recortes...).
+                it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 it.maxHeapSize = "3g"
             }
         }

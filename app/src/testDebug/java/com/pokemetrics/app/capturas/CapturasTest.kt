@@ -1,14 +1,14 @@
 package com.pokemetrics.app.capturas
 
-import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.Handler
 import android.os.Looper
+import android.view.PixelCopy
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
@@ -19,7 +19,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -36,13 +35,13 @@ import java.io.File
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class CapturasTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val out = File("build/capturas").apply { mkdirs() }
 
     /** El ViewModel de la app, con los datos ya cargados. */
     private fun vm(): DexViewModel {
-        val vm = DexViewModel(ApplicationProvider.getApplicationContext<Application>())
+        val vm = DexViewModel(compose.activity.application)
         val end = System.currentTimeMillis() + 60_000
         while (vm.results.value.isEmpty()) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -52,77 +51,102 @@ class CapturasTest {
         return vm
     }
 
-    private fun screen(dark: Boolean, fontScale: Float = 1f, content: @Composable () -> Unit) {
-        if (dark) RuntimeEnvironment.setQualifiers("+night")
-        if (fontScale != 1f) RuntimeEnvironment.setFontScale(fontScale)
+    // El modo oscuro y el tamaño de letra van en el @Config de cada prueba:
+    // la actividad ya está abierta cuando empieza.
+    private fun screen(content: @Composable () -> Unit) {
         compose.setContent { PokemetricsTheme { content() } }
     }
 
-    /** Espera a que se asiente (y a que lleguen las imágenes, si llegan) y guarda la captura. */
+    /**
+     * Espera a que se asiente (y a que lleguen las imágenes, si llegan) y
+     * guarda la captura: la ventana entera copiada con PixelCopy (la captura
+     * de Compose se queda esperando un fotograma que aquí no llega solo).
+     */
     private fun shot(name: String) {
         repeat(20) {
             Thread.sleep(100)
             compose.waitForIdle()
         }
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val window = compose.activity.window
+        val view = window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        var result: Int? = null
+        PixelCopy.request(window, Rect(0, 0, view.width, view.height), bitmap, { result = it }, Handler(Looper.getMainLooper()))
+        val end = System.currentTimeMillis() + 10_000
+        while (result == null && System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        if (result != PixelCopy.SUCCESS) view.draw(Canvas(bitmap)) // por si acaso: dibujado a mano
         File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test
     fun lista() {
         val vm = vm()
-        screen(dark = false) { ListScreen(vm, {}, {}, {}) }
+        screen { ListScreen(vm, {}, {}, {}) }
         shot("01-lista-claro")
     }
 
     @Test
+    @Config(qualifiers = DARK)
     fun listaOscuro() {
         val vm = vm()
-        screen(dark = true) { ListScreen(vm, {}, {}, {}) }
+        screen { ListScreen(vm, {}, {}, {}) }
         shot("02-lista-oscuro")
     }
 
     @Test
+    @Config(qualifiers = DARK, fontScale = 1.3f)
     fun listaLetraGrande() {
         val vm = vm()
-        screen(dark = true, fontScale = 1.3f) { ListScreen(vm, {}, {}, {}) }
+        screen { ListScreen(vm, {}, {}, {}) }
         shot("03-lista-letra-grande")
     }
 
     @Test
+    @Config(qualifiers = DARK)
     fun filtros() {
         val vm = vm()
-        screen(dark = true) { FiltersScreen(vm) {} }
+        screen { FiltersScreen(vm) {} }
         shot("10-filtros")
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
+    @Config(qualifiers = DARK_TALL)
     fun filtrosLargo() {
         val vm = vm()
-        screen(dark = true) { FiltersScreen(vm) {} }
+        screen { FiltersScreen(vm) {} }
         shot("11-filtros-largo")
     }
 
     @Test
+    @Config(qualifiers = DARK)
     fun ficha() {
         val vm = vm()
-        screen(dark = true) { DetailScreen(vm, 6, {}, {}) }
+        screen { DetailScreen(vm, 6, {}, {}) }
         shot("20-ficha-charizard")
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
+    @Config(qualifiers = TALL)
     fun fichaLarga() {
         val vm = vm()
-        screen(dark = false) { DetailScreen(vm, 644, {}, {}) }
+        screen { DetailScreen(vm, 644, {}, {}) }
         shot("21-ficha-zekrom-larga")
     }
 
     @Test
+    @Config(qualifiers = DARK)
     fun columnas() {
         val vm = vm()
-        screen(dark = true) { ColumnsScreen(vm) {} }
+        screen { ColumnsScreen(vm) {} }
         shot("30-columnas")
+    }
+
+    private companion object {
+        const val DARK = "w411dp-h891dp-xxhdpi-night"
+        const val TALL = "w411dp-h2400dp-xxhdpi"
+        const val DARK_TALL = "w411dp-h2400dp-xxhdpi-night"
     }
 }

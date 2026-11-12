@@ -148,12 +148,18 @@ class FilterGroupTest {
     )
 
     @Test
-    fun countsMatchTheChipsAboveTheList() {
-        val total = FilterGroup.entries.sumOf { it.count(full, 5, true) }
-        assertEquals(full.activeFilters(dex, 5, true).size, total)
-        assertEquals(3, FilterGroup.STATS.count(full, 5, true)) // Total y Velocidad, y el estilo
-        assertEquals(5, FilterGroup.GAME.count(full, 5, true))
-        assertEquals(0, FilterGroup.GAME.count(full, 5, false)) // sin juego no hay sección de juego
+    fun everyChipBelongsToTheGroupThatClearsIt() {
+        val chips = full.activeFilters(dex, 5, true)
+        for (g in FilterGroup.entries) {
+            val mine = chips.filter { it.group == g }.map { it.label }
+            val after = g.clear(full).activeFilters(dex, 5, true).map { it.label }
+            // Quitar una sección quita justo sus fichas: ni una más ni una menos.
+            assertTrue("${g.name}: quedan $mine", mine.none { it in after })
+            assertEquals(g.name, chips.map { it.label } - mine.toSet(), after)
+        }
+        assertEquals(3, chips.count { it.group == FilterGroup.STATS }) // Total, Velocidad y el estilo
+        assertEquals(5, chips.count { it.group == FilterGroup.GAME })
+        assertTrue(full.activeFilters(dex, 5, false).none { it.group == FilterGroup.GAME }) // sin juego, nada de juego
     }
 
     @Test
@@ -161,9 +167,6 @@ class FilterGroupTest {
         val cleared = FilterGroup.entries.fold(full) { q, g -> g.clear(q) }
         assertEquals(full.cleared(), cleared)
         // Quitar una sección no toca las otras.
-        val noTypes = FilterGroup.TYPES.clear(full)
-        assertEquals(0, FilterGroup.TYPES.count(noTypes, 5, true))
-        assertEquals(FilterGroup.STATS.count(full, 5, true), FilterGroup.STATS.count(noTypes, 5, true))
         assertEquals(setOf(Metric.WEAKNESSES, Metric.WEIGHT, Metric.CAPTURE_RATE), FilterGroup.STATS.clear(full).ranges.keys)
     }
 }

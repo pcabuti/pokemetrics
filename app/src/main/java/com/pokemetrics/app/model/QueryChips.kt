@@ -1,38 +1,41 @@
 package com.pokemetrics.app.model
 
-/** Un filtro puesto, como se enseña en la fila de encima de la lista (tocarlo lo quita). */
-class ActiveFilter(val label: String, val remove: (Query) -> Query)
+/**
+ * Un filtro puesto, como se enseña en la fila de encima de la lista (tocarlo
+ * lo quita) y en el resumen de su sección en la pantalla de filtros.
+ */
+class ActiveFilter(val label: String, val group: FilterGroup, val remove: (Query) -> Query)
 
 val STAT_NAMES = listOf("PS", "Ataque", "Defensa", "At. Esp.", "Def. Esp.", "Velocidad")
 
 fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter> {
     val out = ArrayList<ActiveFilter>()
-    fun add(label: String, remove: (Query) -> Query) {
-        out += ActiveFilter(label, remove)
+    fun add(group: FilterGroup, label: String, remove: (Query) -> Query) {
+        out += ActiveFilter(label, group, remove)
     }
     fun typeNames(keys: Set<String>, joiner: String) =
         dex.typesIn(MAX_GEN).filter { it.key in keys }.joinToString(joiner) { it.name }
 
     if (hasGame) {
-        progress?.let { add("Con ${Progress.label(it).lowercase()}") { q -> q.copy(progress = null) } }
-        if (hidePost) add("Sin los de después de la historia") { it.copy(hidePost = false) }
-        if (hideTrade) add("Sin los de intercambio") { it.copy(hideTrade = false) }
-        if (hideMissing) add("Sin los que no están") { it.copy(hideMissing = false) }
-        if (onlyRegional) add("Solo Pokédex regional") { it.copy(onlyRegional = false) }
+        progress?.let { add(FilterGroup.GAME, "Con ${Progress.label(it).lowercase()}") { q -> q.copy(progress = null) } }
+        if (hidePost) add(FilterGroup.GAME, "Sin los de después de la historia") { it.copy(hidePost = false) }
+        if (hideTrade) add(FilterGroup.GAME, "Sin los de intercambio") { it.copy(hideTrade = false) }
+        if (hideMissing) add(FilterGroup.GAME, "Sin los que no están") { it.copy(hideMissing = false) }
+        if (onlyRegional) add(FilterGroup.GAME, "Solo Pokédex regional") { it.copy(onlyRegional = false) }
     }
-    if (showForms) add("Con formas") { it.copy(showForms = false) }
-    if (types.isNotEmpty()) add("Tipo " + typeNames(types, if (typesAll) " y " else " o ")) {
+    if (showForms) add(FilterGroup.ORIGIN, "Con formas") { it.copy(showForms = false) }
+    if (types.isNotEmpty()) add(FilterGroup.TYPES, "Tipo " + typeNames(types, if (typesAll) " y " else " o ")) {
         it.copy(types = emptySet(), typesAll = false)
     }
-    if (typesNot.isNotEmpty()) add("Sin " + typeNames(typesNot, ", ")) { it.copy(typesNot = emptySet()) }
-    typeCount?.let { add(if (it == 1) "Un solo tipo" else "Dos tipos") { q -> q.copy(typeCount = null) } }
-    if (gens.isNotEmpty()) add("Gen " + gens.sorted().joinToString(", ")) { it.copy(gens = emptySet()) }
-    if (stages.isNotEmpty()) add("Etapa " + stages.sorted().joinToString(", ")) { it.copy(stages = emptySet()) }
-    evoState?.let { add(it.label) { q -> q.copy(evoState = null) } }
-    if (evolvesBy.isNotEmpty()) add("Evoluciona por " + evolvesBy.sorted().joinToString(", ") { it.label.lowercase() }) {
+    if (typesNot.isNotEmpty()) add(FilterGroup.TYPES, "Sin " + typeNames(typesNot, ", ")) { it.copy(typesNot = emptySet()) }
+    typeCount?.let { add(FilterGroup.TYPES, if (it == 1) "Un solo tipo" else "Dos tipos") { q -> q.copy(typeCount = null) } }
+    if (gens.isNotEmpty()) add(FilterGroup.ORIGIN, "Gen " + gens.sorted().joinToString(", ")) { it.copy(gens = emptySet()) }
+    if (stages.isNotEmpty()) add(FilterGroup.EVOLUTION, "Etapa " + stages.sorted().joinToString(", ")) { it.copy(stages = emptySet()) }
+    evoState?.let { add(FilterGroup.EVOLUTION, it.label) { q -> q.copy(evoState = null) } }
+    if (evolvesBy.isNotEmpty()) add(FilterGroup.EVOLUTION, "Evoluciona por " + evolvesBy.sorted().joinToString(", ") { it.label.lowercase() }) {
         it.copy(evolvesBy = emptySet())
     }
-    if (reachedBy.isNotEmpty()) add("Se llega por " + reachedBy.sorted().joinToString(", ") { it.label.lowercase() }) {
+    if (reachedBy.isNotEmpty()) add(FilterGroup.EVOLUTION, "Se llega por " + reachedBy.sorted().joinToString(", ") { it.label.lowercase() }) {
         it.copy(reachedBy = emptySet())
     }
     for ((metric, b) in ranges.entries.sortedBy { it.key.ordinal }) {
@@ -41,36 +44,36 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
             Metric.HEIGHT -> "Altura ${decimal(b.min)}–${decimal(b.max)} m"
             else -> "${metric.shortIn(gen)} ${b.min}–${b.max}"
         }
-        add(text) { it.copy(ranges = it.ranges - metric) }
+        add(metric.filterGroup(), text) { it.copy(ranges = it.ranges - metric) }
     }
-    style?.let { add(it.label) { q -> q.copy(style = null) } }
-    if (weakTo.isNotEmpty()) add("Débil a " + typeNames(weakTo, " o ")) { it.copy(weakTo = emptySet()) }
-    if (resists.isNotEmpty()) add("Resiste " + typeNames(resists, " y ")) { it.copy(resists = emptySet()) }
-    if (immuneTo.isNotEmpty()) add("Inmune a " + typeNames(immuneTo, " y ")) { it.copy(immuneTo = emptySet()) }
-    if (hasX4) add("Con debilidad ×4") { it.copy(hasX4 = false) }
+    style?.let { add(FilterGroup.STATS, it.label) { q -> q.copy(style = null) } }
+    if (weakTo.isNotEmpty()) add(FilterGroup.DEFENSE, "Débil a " + typeNames(weakTo, " o ")) { it.copy(weakTo = emptySet()) }
+    if (resists.isNotEmpty()) add(FilterGroup.DEFENSE, "Resiste " + typeNames(resists, " y ")) { it.copy(resists = emptySet()) }
+    if (immuneTo.isNotEmpty()) add(FilterGroup.DEFENSE, "Inmune a " + typeNames(immuneTo, " y ")) { it.copy(immuneTo = emptySet()) }
+    if (hasX4) add(FilterGroup.DEFENSE, "Con debilidad ×4") { it.copy(hasX4 = false) }
     if (gen >= 3 && abilities.isNotEmpty()) {
-        add("Habilidad " + abilities.map { dex.abilityName(it) }.sorted().joinToString(" o ")) {
+        add(FilterGroup.ABILITIES, "Habilidad " + abilities.map { dex.abilityName(it) }.sorted().joinToString(" o ")) {
             it.copy(abilities = emptySet())
         }
     }
     if (gen >= 2 && eggGroups.isNotEmpty()) {
-        add("Huevo " + eggGroups.map { dex.eggGroupName(it) }.sorted().joinToString(" o ")) {
+        add(FilterGroup.BREEDING, "Huevo " + eggGroups.map { dex.eggGroupName(it) }.sorted().joinToString(" o ")) {
             it.copy(eggGroups = emptySet())
         }
     }
-    if (gen >= 2 && genders.isNotEmpty()) add(genders.sorted().joinToString(" o ") { it.label }) {
+    if (gen >= 2 && genders.isNotEmpty()) add(FilterGroup.BREEDING, genders.sorted().joinToString(" o ") { it.label }) {
         it.copy(genders = emptySet())
     }
-    if (categories.isNotEmpty()) add(categories.sorted().joinToString(" o ") { it.label }) {
+    if (categories.isNotEmpty()) add(FilterGroup.ORIGIN, categories.sorted().joinToString(" o ") { it.label }) {
         it.copy(categories = emptySet())
     }
-    if (gen >= 3 && evStats.isNotEmpty()) add("Da EVs de " + evStats.sorted().joinToString(" o ") { STAT_NAMES[it] }) {
+    if (gen >= 3 && evStats.isNotEmpty()) add(FilterGroup.TRAINING, "Da EVs de " + evStats.sorted().joinToString(" o ") { STAT_NAMES[it] }) {
         it.copy(evStats = emptySet())
     }
-    if (growth.isNotEmpty()) add("Crecimiento " + growth.map { dex.growthName(it) }.joinToString(" o ")) {
+    if (growth.isNotEmpty()) add(FilterGroup.TRAINING, "Crecimiento " + growth.map { dex.growthName(it) }.joinToString(" o ")) {
         it.copy(growth = emptySet())
     }
-    if (colors.isNotEmpty()) add("Color " + colors.map { dex.colorName(it).lowercase() }.joinToString(" o ")) {
+    if (colors.isNotEmpty()) add(FilterGroup.TRAINING, "Color " + colors.map { dex.colorName(it).lowercase() }.joinToString(" o ")) {
         it.copy(colors = emptySet())
     }
     return out
@@ -80,45 +83,27 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
 fun Query.cleared(): Query = Query(search = search, sort = sort, descending = descending)
 
 /**
- * Los filtros por secciones (las de la pantalla de filtros): cuántos hay
- * puestos en cada una (contados como las fichas de encima de la lista) y
- * quitarlos de una sección sin tocar las demás.
+ * Las secciones de la pantalla de filtros, en su orden: lo que hay puesto en
+ * cada una son las fichas de [activeFilters] con su [ActiveFilter.group], y
+ * [clear] quita las de una sin tocar las demás.
  */
 enum class FilterGroup(val label: String) {
-    GAME("Juego"),
+    GAME("En el juego"),
     TYPES("Tipos"),
-    STATS("Stats"),
-    DEFENSE("Debilidades"),
+    STATS("Stats base"),
+    DEFENSE("Debilidades y resistencias"),
     EVOLUTION("Evolución"),
     ABILITIES("Habilidades"),
-    BODY("Físico"),
-    ORIGIN("Origen"),
+    TRAINING("Entrenamiento"),
     BREEDING("Cría"),
-    TRAINING("Entrenamiento");
+    ORIGIN("Categoría y origen"),
+    BODY("Físico");
 
     fun availableIn(gen: Int, hasGame: Boolean): Boolean = when (this) {
         GAME -> hasGame
         ABILITIES -> gen >= 3
         BREEDING -> gen >= 2
         else -> true
-    }
-
-    fun count(q: Query, gen: Int, hasGame: Boolean): Int {
-        if (!availableIn(gen, hasGame)) return 0
-        val ranges = q.ranges.keys.count { it.filterGroup() == this }
-        return ranges + when (this) {
-            GAME -> listOf(q.progress != null, q.hidePost, q.hideTrade, q.hideMissing, q.onlyRegional).count { it }
-            TYPES -> listOf(q.types.isNotEmpty(), q.typesNot.isNotEmpty(), q.typeCount != null).count { it }
-            STATS -> if (q.style != null) 1 else 0
-            DEFENSE -> listOf(q.weakTo.isNotEmpty(), q.resists.isNotEmpty(), q.immuneTo.isNotEmpty(), q.hasX4).count { it }
-            EVOLUTION -> listOf(q.stages.isNotEmpty(), q.evoState != null, q.evolvesBy.isNotEmpty(), q.reachedBy.isNotEmpty())
-                .count { it }
-            ABILITIES -> if (q.abilities.isNotEmpty()) 1 else 0
-            BODY -> 0
-            ORIGIN -> listOf(q.showForms, q.gens.isNotEmpty(), q.categories.isNotEmpty()).count { it }
-            BREEDING -> listOf(q.eggGroups.isNotEmpty(), q.genders.isNotEmpty()).count { it }
-            TRAINING -> listOf(gen >= 3 && q.evStats.isNotEmpty(), q.growth.isNotEmpty(), q.colors.isNotEmpty()).count { it }
-        }
     }
 
     fun clear(q: Query): Query {
