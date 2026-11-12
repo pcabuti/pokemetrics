@@ -1,82 +1,228 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.pokemetrics.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CatchingPokemon
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
+import com.pokemetrics.app.ui.types.TypesScreen
 
-/** Las pantallas: la lista (inicio), los filtros, las columnas de la lista y la ficha de cada Pokémon. */
+/** Las secciones de la app, abajo: cada una es una puerta. */
+private enum class Section(val route: String, val label: String, val icon: ImageVector) {
+    POKEMON("list", "Pokémon", Icons.Filled.CatchingPokemon),
+    TYPES("types", "Tipos", Icons.Filled.Category),
+}
+
+private val topLevel = Section.entries.map { it.route }.toSet()
+
+/**
+ * Las pantallas. Abajo, las secciones (Pokémon y Tipos); encima de ellas se
+ * abren la ficha, los filtros y las columnas (sin la barra de abajo).
+ */
 @Composable
 fun AppNavHost() {
     val nav = rememberNavController()
     // Un solo ViewModel para toda la app (el de la actividad).
     val vm: DexViewModel = viewModel()
-    NavHost(
-        navController = nav,
-        startDestination = "list",
-        // Eje horizontal de Material: la pantalla nueva entra un poco desde la
-        // derecha mientras la otra se va; al volver, al revés (también con el
-        // gesto de atrás de Android, que la deja ver mientras se arrastra).
-        enterTransition = {
-            slideInHorizontally(tween(MOTION, easing = FastOutSlowInEasing)) { it / 8 } +
-                fadeIn(tween(MOTION - FADE_DELAY, delayMillis = FADE_DELAY))
+    val current by nav.currentBackStackEntryAsState()
+    val route = current?.destination?.route
+    val showBar = route == null || route in topLevel
+
+    Scaffold(
+        // Los bordes del sistema los gestiona cada pantalla; aquí solo la barra de abajo.
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            AnimatedVisibility(
+                visible = showBar,
+                enter = slideInVertically(tween(MOTION)) { it } + fadeIn(tween(MOTION)),
+                exit = slideOutVertically(tween(MOTION)) { it } + fadeOut(tween(MOTION)),
+            ) {
+                SectionBar(selected = route) { section ->
+                    nav.navigate(section.route) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+            }
         },
-        exitTransition = {
-            slideOutHorizontally(tween(MOTION, easing = FastOutSlowInEasing)) { -it / 8 } + fadeOut(tween(FADE_DELAY))
-        },
-        popEnterTransition = {
-            slideInHorizontally(tween(MOTION, easing = FastOutSlowInEasing)) { -it / 8 } +
-                fadeIn(tween(MOTION - FADE_DELAY, delayMillis = FADE_DELAY))
-        },
-        popExitTransition = {
-            slideOutHorizontally(tween(MOTION, easing = FastOutSlowInEasing)) { it / 8 } + fadeOut(tween(FADE_DELAY))
-        },
-    ) {
-        composable("list") { entry ->
-            ListScreen(
-                vm = vm,
-                onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
-                onFilters = { if (entry.isActive()) nav.navigate("filters") },
-                onColumns = { if (entry.isActive()) nav.navigate("columns") },
-            )
-        }
-        composable("columns") { entry ->
-            ColumnsScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
-        }
-        composable("filters") { entry ->
-            FiltersScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
-        }
-        composable("detail/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
-            DetailScreen(
-                vm = vm,
-                id = entry.arguments?.getInt("id") ?: 0,
-                onBack = { if (entry.isActive()) nav.popBackStack() },
-                onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
-            )
+    ) { padding ->
+        val bottom = PaddingValues(bottom = padding.calculateBottomPadding())
+        NavHost(
+            navController = nav,
+            startDestination = Section.POKEMON.route,
+            modifier = Modifier
+                .padding(bottom)
+                .consumeWindowInsets(bottom),
+            // Entre secciones, un fundido; hacia la ficha, los filtros o las
+            // columnas, el eje horizontal de Material (la nueva entra un poco
+            // desde la derecha; al volver, al revés, también con el gesto de
+            // atrás de Android, que deja verla mientras se arrastra).
+            enterTransition = {
+                if (initialState.isTop() && targetState.isTop()) fadeIn(tween(MOTION))
+                else slideInHorizontally(tween(MOTION, easing = FastOutSlowInEasing)) { it / 8 } +
+                    fadeIn(tween(MOTION - FADE_DELAY, delayMillis = FADE_DELAY))
+            },
+            exitTransition = {
+                if (initialState.isTop() && targetState.isTop()) fadeOut(tween(MOTION))
+                else slideOutHorizontally(tween(MOTION, easing = FastOutSlowInEasing)) { -it / 8 } + fadeOut(tween(FADE_DELAY))
+            },
+            popEnterTransition = {
+                if (initialState.isTop() && targetState.isTop()) fadeIn(tween(MOTION))
+                else slideInHorizontally(tween(MOTION, easing = FastOutSlowInEasing)) { -it / 8 } +
+                    fadeIn(tween(MOTION - FADE_DELAY, delayMillis = FADE_DELAY))
+            },
+            popExitTransition = {
+                if (initialState.isTop() && targetState.isTop()) fadeOut(tween(MOTION))
+                else slideOutHorizontally(tween(MOTION, easing = FastOutSlowInEasing)) { it / 8 } + fadeOut(tween(FADE_DELAY))
+            },
+        ) {
+            composable(Section.POKEMON.route) { entry ->
+                ListScreen(
+                    vm = vm,
+                    onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
+                    onFilters = { if (entry.isActive()) nav.navigate("filters") },
+                    onColumns = { if (entry.isActive()) nav.navigate("columns") },
+                )
+            }
+            composable(Section.TYPES.route) { entry ->
+                TypesScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") })
+            }
+            composable("columns") { entry ->
+                ColumnsScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
+            }
+            composable("filters") { entry ->
+                FiltersScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
+            }
+            composable("detail/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
+                DetailScreen(
+                    vm = vm,
+                    id = entry.arguments?.getInt("id") ?: 0,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
+                )
+            }
         }
     }
 }
+
+private fun NavBackStackEntry.isTop(): Boolean = destination.route in topLevel
 
 /**
  * La pantalla es la de delante (no se está yendo): con dos toques rápidos,
  * el segundo no abre otra ficha ni cierra la lista.
  */
 private fun NavBackStackEntry.isActive(): Boolean = lifecycle.currentState == Lifecycle.State.RESUMED
+
+/**
+ * La barra de las secciones, propia y más baja que la de serie (64 dp en vez
+ * de 80): la pantalla es para la tabla. La elegida, con su píldora detrás.
+ */
+@Composable
+private fun SectionBar(selected: String?, onSelect: (Section) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(64.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Section.entries.forEach { s ->
+                    val on = s.route == selected
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { if (!on) onSelect(s) }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .padding(horizontal = 18.dp, vertical = 3.dp),
+                        ) {
+                            Icon(
+                                s.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            s.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                            color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 private const val MOTION = 300
 private const val FADE_DELAY = 90

@@ -75,6 +75,14 @@ object Sprites {
         }
     }
 
+    /**
+     * El icono de un tipo (círculo de su color con su símbolo): la recreación
+     * de los de los juegos de ahora de partywhale/pokemon-type-icons (licencia
+     * MIT), en SVG. Como los sprites, se baja al verlo y se queda en el móvil.
+     */
+    fun typeIcon(key: String): String =
+        "https://raw.githubusercontent.com/partywhale/pokemon-type-icons/main/icons/$key.svg"
+
     /** El arte oficial (475 × 475 px), para verlo en grande. */
     fun artwork(id: Int, shiny: Boolean = false): List<String> {
         val s = if (shiny) "shiny/" else ""

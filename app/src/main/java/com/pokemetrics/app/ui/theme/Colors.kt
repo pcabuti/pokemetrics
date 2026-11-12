@@ -1,33 +1,43 @@
 package com.pokemetrics.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import com.pokemetrics.app.model.Phase
 
+/**
+ * El color de cada tipo: el de los iconos de tipo de los juegos de ahora
+ * (Diamante Brillante, Escarlata...), tal como los recrea partywhale
+ * (`Sprites.typeIcon`), para que el icono y su color vayan a juego.
+ */
 fun typeColor(key: String): Color = when (key) {
-    "normal" -> Color(0xFFA8A77A)
-    "fighting" -> Color(0xFFC22E28)
-    "flying" -> Color(0xFF8F7BE0)
-    "poison" -> Color(0xFFA33EA1)
-    "ground" -> Color(0xFFE2BF65)
-    "rock" -> Color(0xFFB6A136)
-    "bug" -> Color(0xFFA6B91A)
-    "ghost" -> Color(0xFF735797)
-    "steel" -> Color(0xFFB7B7CE)
-    "fire" -> Color(0xFFEE8130)
-    "water" -> Color(0xFF6390F0)
-    "grass" -> Color(0xFF7AC74C)
-    "electric" -> Color(0xFFF7D02C)
-    "psychic" -> Color(0xFFF95587)
-    "ice" -> Color(0xFF96D9D6)
-    "dragon" -> Color(0xFF6F35FC)
-    "dark" -> Color(0xFF705746)
-    else -> Color(0xFF68A090)
+    "normal" -> Color(0xFF828282)
+    "fighting" -> Color(0xFFE49021)
+    "flying" -> Color(0xFF74AAD0)
+    "poison" -> Color(0xFF9354CB)
+    "ground" -> Color(0xFFA4733C)
+    "rock" -> Color(0xFFA9A481)
+    "bug" -> Color(0xFF9F9F28)
+    "ghost" -> Color(0xFF6F4570)
+    "steel" -> Color(0xFF74B0CB)
+    "fire" -> Color(0xFFE4613E)
+    "water" -> Color(0xFF3099E1)
+    "grass" -> Color(0xFF439837)
+    "electric" -> Color(0xFFDFBC28)
+    "psychic" -> Color(0xFFE96C8C)
+    "ice" -> Color(0xFF47C8C8)
+    "dragon" -> Color(0xFF576FBC)
+    "dark" -> Color(0xFF4F4747)
+    "fairy" -> Color(0xFFE18CE1)
+    else -> Color(0xFF828282)
 }
 
-/** Texto legible encima del color de un tipo. */
-fun onTypeColor(key: String): Color =
-    if (typeColor(key).luminance() > 0.34f) Color(0xFF1D1B1A) else Color.White
+/**
+ * El texto encima del color de un tipo: blanco (como en los juegos) si se lee
+ * bien (contraste de 3 o más, con la letra en negrita); si no, casi negro.
+ */
+fun onTypeColor(key: String): Color = when (key) {
+    "fighting", "flying", "rock", "bug", "steel", "electric", "ice", "fairy" -> Color(0xFF1D1B1A)
+    else -> Color.White
+}
 
 /** De rojo (bajo) a verde azulado (muy alto), como en las tablas de stats de siempre. */
 fun statColor(v: Int): Color = when {

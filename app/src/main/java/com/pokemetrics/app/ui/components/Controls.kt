@@ -221,21 +221,31 @@ private fun TypeCell(type: PokeType, mark: TypeMark, modifier: Modifier, onClick
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            (if (mark == TypeMark.OUT) "✕ " else "") + type.name,
-            Modifier.padding(horizontal = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (mark == TypeMark.OFF) FontWeight.Medium else FontWeight.Bold,
-            color = when (mark) {
-                TypeMark.ON -> onTypeColor(type.key)
-                TypeMark.OFF -> MaterialTheme.colorScheme.onSurface
-                TypeMark.OUT -> MaterialTheme.colorScheme.error
-            },
-            textDecoration = if (mark == TypeMark.OUT) TextDecoration.LineThrough else null,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (mark != TypeMark.OUT) {
+                TypeIcon(type, 18.dp)
+                Spacer(Modifier.width(4.dp))
+            }
+            TypeCellText(type, mark)
+        }
     }
+}
+
+@Composable
+private fun TypeCellText(type: PokeType, mark: TypeMark) {
+    Text(
+        (if (mark == TypeMark.OUT) "✕ " else "") + type.name,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (mark == TypeMark.OFF) FontWeight.Medium else FontWeight.Bold,
+        color = when (mark) {
+            TypeMark.ON -> onTypeColor(type.key)
+            TypeMark.OFF -> MaterialTheme.colorScheme.onSurface
+            TypeMark.OUT -> MaterialTheme.colorScheme.error
+        },
+        textDecoration = if (mark == TypeMark.OUT) TextDecoration.LineThrough else null,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** Un rótulo pequeño encima de un grupo de opciones, dentro de una sección. */

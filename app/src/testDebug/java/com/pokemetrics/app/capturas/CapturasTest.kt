@@ -13,12 +13,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.pokemetrics.app.model.Bounds
 import com.pokemetrics.app.model.Metric
+import com.pokemetrics.app.ui.AppNavHost
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
 import com.pokemetrics.app.ui.theme.PokemetricsTheme
+import com.pokemetrics.app.ui.types.TypesScreen
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -200,6 +202,48 @@ class CapturasTest {
         val vm = vm()
         screen { ColumnsScreen(vm) {} }
         shot("30-columnas")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun appEntera() {
+        screen { AppNavHost() }
+        shot("05-app-con-barra")
+    }
+
+    @Test
+    fun tiposVacio() {
+        val vm = vm()
+        vm.setCoverage(emptySet())
+        screen { TypesScreen(vm) {} }
+        shot("40-tipos-vacio")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun tiposTierra() {
+        val vm = vm()
+        vm.setCoverage(setOf("ground"))
+        screen { TypesScreen(vm) {} }
+        shot("41-tipos-tierra")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun tiposElectricoHielo() {
+        val vm = vm()
+        vm.setCoverage(setOf("electric", "ice"))
+        screen { TypesScreen(vm) {} }
+        shot("42-tipos-electrico-hielo")
+    }
+
+    @Test
+    @Config(qualifiers = DARK, fontScale = 1.3f)
+    fun tiposLetraGrande() {
+        val vm = vm()
+        vm.setCoverage(setOf("ground", "ice"))
+        screen { TypesScreen(vm) {} }
+        shot("43-tipos-letra-grande")
     }
 
     private companion object {

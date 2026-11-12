@@ -21,8 +21,8 @@ android {
         targetSdk = 35
         // Cada entrega: versionCode +1 SIEMPRE (es lo que compara Android) y
         // versionName la versión nueva. El robot de GitHub publica v<versionName>.
-        versionCode = 5
-        versionName = "0.3.2"
+        versionCode = 6
+        versionName = "0.4.0"
     }
 
     signingConfigs {
@@ -102,6 +102,7 @@ dependencies {
     // móvil (Coil, con los GIF animados de Negro y Blanco).
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
+    implementation(libs.coil.svg)
 
     // Pruebas (las pasa el robot de GitHub antes de publicar): leen el mismo
     // fichero de datos de la app (src/main/assets/pokedex.json).

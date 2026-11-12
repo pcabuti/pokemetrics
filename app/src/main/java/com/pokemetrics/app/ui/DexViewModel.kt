@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Lo que se puede dejar bajado para ver las imágenes sin conexión. */
 enum class ImagePack(val label: String, val detail: String) {
-    SMALL("Iconos y sprites", "Los de la lista y la ficha. Menos de 2 MB."),
+    SMALL("Iconos y sprites", "Los de la lista y la ficha, y los iconos de los tipos. Menos de 2 MB."),
     BIG("Animados y arte oficial", "Para verlos en grande. Unos 130 MB: mejor con wifi."),
 }
 
@@ -102,6 +102,17 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_QUERY, StateCodec.encode(q)).apply()
     }
 
+    /** Los tipos de ataque marcados en la calculadora de cobertura (se guardan). */
+    private val _coverage = MutableStateFlow(
+        prefs.getString(KEY_COVERAGE, null).orEmpty().split(',').filter { it.isNotBlank() }.toSet(),
+    )
+    val coverage: StateFlow<Set<String>> = _coverage.asStateFlow()
+
+    fun setCoverage(types: Set<String>) {
+        _coverage.value = types
+        prefs.edit().putString(KEY_COVERAGE, types.joinToString(",")).apply()
+    }
+
     /**
      * El último Pokémon que se ha mirado en la ficha (también pasando de uno a
      * otro): al volver, la lista lo enseña y lo resalta un momento.
@@ -154,7 +165,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
                     add(Sprites.artwork(m.id))
                 }
             }
-        }
+        } + if (pack == ImagePack.SMALL) d.typesIn(gen).map { listOf(Sprites.typeIcon(it.key)) } else emptyList()
         _download.value = DownloadState(pack, 0, chains.size, true)
         downloadJob = viewModelScope.launch(Dispatchers.IO) {
             val loader = getApplication<Application>().imageLoader
@@ -199,5 +210,6 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_CONTEXT = "context"
         const val KEY_QUERY = "query"
         const val KEY_LAYOUT = "layout"
+        const val KEY_COVERAGE = "coverage"
     }
 }

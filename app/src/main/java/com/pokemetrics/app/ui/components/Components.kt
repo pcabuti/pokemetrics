@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -28,28 +31,75 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.PokeType
+import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.ui.theme.onTypeColor
 import com.pokemetrics.app.ui.theme.phaseColor
 import com.pokemetrics.app.ui.theme.typeColor
 
 /** El tipo, con su color. [compact] para las filas de la lista. */
+/**
+ * El icono de un tipo: su círculo de color (siempre) y, encima, su símbolo
+ * (en cuanto se ha bajado; luego queda guardado en el móvil).
+ */
 @Composable
-fun TypeBadge(type: PokeType, compact: Boolean = false, modifier: Modifier = Modifier) {
+fun TypeIcon(type: PokeType, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .clip(RoundedCornerShape(if (compact) 4.dp else 6.dp))
-            .background(typeColor(type.key))
-            .padding(horizontal = if (compact) 5.dp else 10.dp, vertical = if (compact) 1.dp else 4.dp),
+            .size(size)
+            .clip(CircleShape)
+            .background(typeColor(type.key)),
     ) {
+        AsyncImage(
+            model = Sprites.typeIcon(type.key),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/**
+ * Un tipo como etiqueta de su color. La normal lleva su icono delante (como
+ * en los juegos); la compacta, solo el nombre (para sitios estrechos).
+ */
+@Composable
+fun TypeBadge(type: PokeType, compact: Boolean = false, modifier: Modifier = Modifier) {
+    if (compact) {
+        Box(
+            modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(typeColor(type.key))
+                .padding(horizontal = 5.dp, vertical = 1.dp),
+        ) {
+            Text(
+                type.name,
+                color = onTypeColor(type.key),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+        return
+    }
+    Row(
+        modifier
+            .height(28.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(typeColor(type.key))
+            .padding(start = 2.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TypeIcon(type, 24.dp)
+        Spacer(Modifier.width(5.dp))
         Text(
             type.name,
             color = onTypeColor(type.key),
-            style = if (compact) MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
-            else MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
