@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +69,8 @@ import com.pokemetrics.app.model.ListLayout
 import com.pokemetrics.app.model.MAX_GEN
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.ui.DexViewModel
+import com.pokemetrics.app.ui.components.Pill
+import com.pokemetrics.app.ui.list.TableSizes
 import com.pokemetrics.app.ui.list.tableWidth
 
 /** Qué columnas tiene la lista y en qué orden. Los cambios se ven al momento. */
@@ -82,6 +83,7 @@ fun ColumnsScreen(vm: DexViewModel, onBack: () -> Unit) {
     val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
     val hasGame = ctx.game != null
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val fontScale = LocalDensity.current.fontScale
 
     Scaffold(
         topBar = {
@@ -121,14 +123,13 @@ fun ColumnsScreen(vm: DexViewModel, onBack: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ColumnPreset.entries.filter { !it.needsGame || hasGame }.forEach { p ->
-                        FilterChip(
-                            selected = layout.columns == p.columns,
-                            onClick = { vm.updateLayout { it.copy(columns = p.columns) } },
-                            label = { Text(p.label) },
-                        )
+                        Pill(p.label, selected = layout.columns == p.columns) {
+                            vm.updateLayout { it.copy(columns = p.columns) }
+                        }
                     }
                 }
             }
@@ -139,7 +140,7 @@ fun ColumnsScreen(vm: DexViewModel, onBack: () -> Unit) {
                 Hint(
                     when {
                         shown.isEmpty() -> "Ninguna: la lista enseña solo quién es cada uno."
-                        tableWidth(shown) <= screenWidth -> "Caben todas a lo ancho de la pantalla."
+                        tableWidth(shown, TableSizes(fontScale)) <= screenWidth -> "Caben todas a lo ancho de la pantalla."
                         else -> "No caben todas: desliza la lista a los lados (lo de la izquierda se queda fijo)."
                     } + if (layout.columns.size > 1) " Arrastra ≡ para cambiar el orden." else "",
                 )

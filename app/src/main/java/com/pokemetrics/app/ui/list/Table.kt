@@ -68,17 +68,26 @@ import com.pokemetrics.app.ui.theme.typeColor
 // sola línea por Pokémon, para comparar bajando la vista. Si no caben, se
 // deslizan a los lados (todas a la vez, con la cabecera) y lo fijo se queda.
 
-internal val RowHeight = 40.dp
 private val HeaderHeight = 30.dp
 private val LeadStart = 6.dp
 private val IconSize = 30.dp
 private val LeadGap = 4.dp
-private val NameWidth = 84.dp
 private val BoundaryWidth = 1.dp
 private val TableEnd = 8.dp
 
-/** Lo que ocupa la parte fija de la izquierda. */
-private val LeadWidth = LeadStart + IconSize + LeadGap + NameWidth + LeadGap + BoundaryWidth
+/**
+ * Las medidas de la tabla según el tamaño de letra del sistema ([scale]): con
+ * la letra grande, todo lo que lleva texto crece con ella (si no, las cifras
+ * se cortan: "10(" en vez de "100").
+ */
+@Immutable
+class TableSizes(fontScale: Float) {
+    val scale: Float = fontScale.coerceAtLeast(1f)
+    val name: Dp = 84.dp * scale
+    val row: Dp = 40.dp * (1f + (scale - 1f) * 0.8f)
+    /** Lo que ocupa la parte fija de la izquierda. */
+    val lead: Dp = LeadStart + IconSize + LeadGap + name + LeadGap + BoundaryWidth
+}
 
 /** Una columna tal como se dibuja: con su ancho ya repartido. */
 @Immutable
@@ -95,19 +104,20 @@ data class TableColumn(
  * Los anchos de las columnas en [available] de pantalla: si sobra sitio, se
  * reparte entre todas (las cifras siguen alineadas a la derecha de cada una).
  */
-fun tableColumns(shown: List<ShownColumn>, sort: Metric, available: Dp): List<TableColumn> {
-    val sum = shown.sumOf { it.column.width }.toFloat()
+fun tableColumns(shown: List<ShownColumn>, sort: Metric, available: Dp, sizes: TableSizes): List<TableColumn> {
+    val sum = shown.sumOf { it.column.width } * sizes.scale
     // 1 dp de margen por columna: al redondear a píxeles, que no sobre ni uno
     // (si sobrara, la tabla se deslizaría un pelo sin motivo).
-    val room = (available - LeadWidth - TableEnd).value - shown.size
-    val scale = if (sum > 0f && room > sum) room / sum else 1f
+    val room = (available - sizes.lead - TableEnd).value - shown.size
+    val stretch = if (sum > 0f && room > sum) room / sum else 1f
     return shown.map { s ->
-        TableColumn(s.column, (s.column.width * scale).dp, s.column.sort == sort, s.extra)
+        TableColumn(s.column, (s.column.width * sizes.scale * stretch).dp, s.column.sort == sort, s.extra)
     }
 }
 
 /** Cuánto ocupa la tabla entera (para saber si cabe sin deslizar). */
-fun tableWidth(columns: List<ListColumn>): Dp = LeadWidth + columns.sumOf { it.width }.dp + TableEnd
+fun tableWidth(columns: List<ListColumn>, sizes: TableSizes): Dp =
+    sizes.lead + (columns.sumOf { it.width } * sizes.scale).dp + TableEnd
 
 private fun ListColumn.alignEnd(): Boolean = kind == CellKind.NUMBER || kind == CellKind.STAT
 
@@ -136,6 +146,7 @@ private fun arrow(descending: Boolean) = if (descending) "↓" else "↑"
 @Composable
 fun TableHeader(
     columns: List<TableColumn>,
+    sizes: TableSizes,
     gen: Int,
     sort: Metric,
     descending: Boolean,
@@ -146,7 +157,7 @@ fun TableHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(HeaderHeight)
+            .height(HeaderHeight * sizes.scale)
             .background(MaterialTheme.colorScheme.surface),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -166,7 +177,7 @@ fun TableHeader(
             )
         }
         Spacer(Modifier.width(LeadGap))
-        Row(Modifier.width(NameWidth).fillMaxHeight()) {
+        Row(Modifier.width(sizes.name).fillMaxHeight()) {
             val byNumber = sort == Metric.NATIONAL || sort == Metric.REGIONAL
             LeadLabel(
                 if (sort == Metric.REGIONAL) "Reg." else "Nº",
@@ -246,6 +257,7 @@ fun TableRow(
     m: Mon,
     dex: Dex,
     columns: List<TableColumn>,
+    sizes: TableSizes,
     number: Int,
     bars: Boolean,
     striped: Boolean,
@@ -263,7 +275,7 @@ fun TableRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(RowHeight)
+            .height(sizes.row)
             .drawBehind { drawRect(background) }
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
@@ -271,7 +283,7 @@ fun TableRow(
         Spacer(Modifier.width(LeadStart))
         PokeImage(Sprites.icon(m.id, m.gen), Modifier.size(IconSize))
         Spacer(Modifier.width(LeadGap))
-        Column(Modifier.width(NameWidth)) {
+        Column(Modifier.width(sizes.name)) {
             Text(
                 m.name,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 16.sp),
@@ -299,14 +311,14 @@ fun TableRow(
                 .horizontalScroll(scroll, enabled = false),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            columns.forEach { c -> TableCell(m, dex, c, bars) }
+            columns.forEach { c -> TableCell(m, dex, c, bars, sizes.scale) }
             Spacer(Modifier.width(TableEnd))
         }
     }
 }
 
 @Composable
-private fun TableCell(m: Mon, dex: Dex, c: TableColumn, bars: Boolean) {
+private fun TableCell(m: Mon, dex: Dex, c: TableColumn, bars: Boolean, scale: Float) {
     val col = c.column
     Box(
         Modifier
@@ -317,10 +329,10 @@ private fun TableCell(m: Mon, dex: Dex, c: TableColumn, bars: Boolean) {
     ) {
         when (col.kind) {
             CellKind.NUMBER -> NumberCell(col.cell(m, dex).text, strong = c.sorted || col == ListColumn.TOTAL)
-            CellKind.STAT -> StatCell(col.stat(m) ?: 0, col.width.dp, bars, strong = c.sorted)
+            CellKind.STAT -> StatCell(col.stat(m) ?: 0, col.width.dp * scale, bars, strong = c.sorted)
             CellKind.TEXT -> TextCell(col.cell(m, dex))
-            CellKind.TYPES -> TypesCell(col.dots(m))
-            CellKind.TYPE_DOTS -> TypeTagsCell(col.dots(m))
+            CellKind.TYPES -> TypesCell(col.dots(m), scale)
+            CellKind.TYPE_DOTS -> TypeTagsCell(col.dots(m), scale)
             CellKind.PHASE -> PhaseCell(col.phase(m))
         }
     }
@@ -398,7 +410,7 @@ private fun TextCell(cell: Cell) {
 
 /** Los tipos, uno encima del otro, todos del mismo ancho. */
 @Composable
-private fun TypesCell(types: List<TypeDot>) {
+private fun TypesCell(types: List<TypeDot>, scale: Float) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -409,7 +421,7 @@ private fun TypesCell(types: List<TypeDot>) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(14.dp)
+                    .height(14.dp * scale)
                     .clip(RoundedCornerShape(3.dp))
                     .background(typeColor(t.type.key)),
                 contentAlignment = Alignment.Center,
@@ -429,7 +441,7 @@ private fun TypesCell(types: List<TypeDot>) {
 
 /** Tipos en pequeño (tres letras), en dos filas como mucho; los ×4, con borde. */
 @Composable
-private fun TypeTagsCell(types: List<TypeDot>) {
+private fun TypeTagsCell(types: List<TypeDot>, scale: Float) {
     if (types.isEmpty()) {
         Text(ListColumn.NONE, Modifier.padding(start = 4.dp), style = numberStyle, color = MaterialTheme.colorScheme.outline)
         return
@@ -445,8 +457,8 @@ private fun TypeTagsCell(types: List<TypeDot>) {
             val shape = RoundedCornerShape(3.dp)
             Box(
                 Modifier
-                    .width(19.dp)
-                    .height(13.dp)
+                    .width(19.dp * scale)
+                    .height(13.dp * scale)
                     .clip(shape)
                     .background(typeColor(t.type.key))
                     .then(if (t.strong) Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurface, shape) else Modifier),

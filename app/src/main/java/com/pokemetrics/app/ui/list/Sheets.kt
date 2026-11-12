@@ -40,7 +40,7 @@ import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.MetricGroup
 import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.ui.components.Caption
-import com.pokemetrics.app.ui.components.ChoiceChips
+import com.pokemetrics.app.ui.components.Pills
 
 /** Elegir por qué se ordena la lista y en qué sentido. */
 @Composable
@@ -152,7 +152,7 @@ fun ContextSheet(dex: Dex, ctx: GameContext, onChange: (GameContext) -> Unit, on
             val game = ctx.game?.let { dex.games[it] }
             if (game == null) {
                 Caption("Generación")
-                ChoiceChips(
+                Pills(
                     options = (1..MAX_GEN).toList(),
                     selected = { it == ctx.gen },
                     label = { "Gen $it" },
@@ -161,14 +161,14 @@ fun ContextSheet(dex: Dex, ctx: GameContext, onChange: (GameContext) -> Unit, on
             } else {
                 fun name(key: String) = dex.species.values.firstOrNull { it.n.lowercase() == key }?.n ?: key
                 Caption("Tu inicial")
-                ChoiceChips(
+                Pills(
                     options = listOf<String?>(null) + game.starters,
                     selected = { it == ctx.starter },
                     label = { it?.let(::name) ?: "Sin decir" },
                     onToggle = { onChange(ctx.copy(starter = it)) },
                 )
                 Caption("Tu fósil del Castillo Ancestral")
-                ChoiceChips(
+                Pills(
                     options = listOf<String?>(null) + game.fossils,
                     selected = { it == ctx.fossil },
                     label = { it?.let(::name) ?: "Sin decir" },

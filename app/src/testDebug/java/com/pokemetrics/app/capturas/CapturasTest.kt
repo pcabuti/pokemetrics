@@ -110,6 +110,33 @@ class CapturasTest {
 
     @Test
     @Config(qualifiers = DARK)
+    fun listaConFiltros() {
+        val vm = vm()
+        withFilters(vm)
+        screen { ListScreen(vm, {}, {}, {}) }
+        shot("04-lista-con-filtros")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL, fontScale = 1.3f)
+    fun filtrosLetraGrande() {
+        val vm = vm()
+        withFilters(vm)
+        screen { FiltersScreen(vm) {} }
+        listOf("En Pokémon Blanco", "Tipos", "Entrenamiento").forEach { compose.onNodeWithText(it).performClick() }
+        shot("13-filtros-letra-grande")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaMagnemite() {
+        val vm = vm()
+        screen { DetailScreen(vm, 81, {}, {}) }
+        shot("22-ficha-magnemite")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
     fun filtros() {
         val vm = vm()
         screen { FiltersScreen(vm) {} }

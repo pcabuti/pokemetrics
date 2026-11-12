@@ -8,6 +8,9 @@ class ActiveFilter(val label: String, val group: FilterGroup, val remove: (Query
 
 val STAT_NAMES = listOf("PS", "Ataque", "Defensa", "At. Esp.", "Def. Esp.", "Velocidad")
 
+/** Las etapas de una familia, como se dicen en los filtros. */
+val STAGE_NAMES = listOf("Básicos", "1.ª evolución", "2.ª evolución")
+
 fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter> {
     val out = ArrayList<ActiveFilter>()
     fun add(group: FilterGroup, label: String, remove: (Query) -> Query) {
@@ -30,7 +33,11 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
     if (typesNot.isNotEmpty()) add(FilterGroup.TYPES, "Sin " + typeNames(typesNot, ", ")) { it.copy(typesNot = emptySet()) }
     typeCount?.let { add(FilterGroup.TYPES, if (it == 1) "Un solo tipo" else "Dos tipos") { q -> q.copy(typeCount = null) } }
     if (gens.isNotEmpty()) add(FilterGroup.ORIGIN, "Gen " + gens.sorted().joinToString(", ")) { it.copy(gens = emptySet()) }
-    if (stages.isNotEmpty()) add(FilterGroup.EVOLUTION, "Etapa " + stages.sorted().joinToString(", ")) { it.copy(stages = emptySet()) }
+    if (stages.isNotEmpty()) {
+        add(FilterGroup.EVOLUTION, stages.sorted().joinToString(" o ") { STAGE_NAMES.getOrElse(it - 1) { "Etapa $it" } }) {
+            it.copy(stages = emptySet())
+        }
+    }
     evoState?.let { add(FilterGroup.EVOLUTION, it.label) { q -> q.copy(evoState = null) } }
     if (evolvesBy.isNotEmpty()) add(FilterGroup.EVOLUTION, "Evoluciona por " + evolvesBy.sorted().joinToString(", ") { it.label.lowercase() }) {
         it.copy(evolvesBy = emptySet())
@@ -70,7 +77,7 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
     if (gen >= 3 && evStats.isNotEmpty()) add(FilterGroup.TRAINING, "Da EVs de " + evStats.sorted().joinToString(" o ") { STAT_NAMES[it] }) {
         it.copy(evStats = emptySet())
     }
-    if (growth.isNotEmpty()) add(FilterGroup.TRAINING, "Crecimiento " + growth.map { dex.growthName(it) }.joinToString(" o ")) {
+    if (growth.isNotEmpty()) add(FilterGroup.TRAINING, "Crecimiento " + growth.map { dex.growthName(it).lowercase() }.joinToString(" o ")) {
         it.copy(growth = emptySet())
     }
     if (colors.isNotEmpty()) add(FilterGroup.ORIGIN, "Color " + colors.map { dex.colorName(it).lowercase() }.joinToString(" o ")) {

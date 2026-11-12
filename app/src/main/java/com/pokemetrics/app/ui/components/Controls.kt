@@ -241,3 +241,86 @@ fun FieldLabel(text: String, modifier: Modifier = Modifier, hint: String? = null
         }
     }
 }
+
+/**
+ * Varias opciones del mismo ancho en una fila, cada una se marca o no (como
+ * [Pill], pero alineadas: para conjuntos cortos y fijos, como los stats).
+ */
+@Composable
+fun <T> ToggleRow(
+    options: List<Pair<T, String>>,
+    selected: (T) -> Boolean,
+    modifier: Modifier = Modifier,
+    onToggle: (T) -> Unit,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (value, label) ->
+            val on = selected(value)
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(shape)
+                    .then(
+                        if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                        else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+                    )
+                    .clickable { onToggle(value) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Cuántas medallas tienes, como una tira de progreso: de 0 a 8 y "Fin"
+ * (historia acabada). Las anteriores a la elegida se tiñen; tocar la elegida
+ * otra vez la quita (sin límite).
+ */
+@Composable
+fun MedalTrack(selected: Int?, finished: Int, modifier: Modifier = Modifier, onSelect: (Int?) -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        (0..finished).forEach { step ->
+            val isSelected = step == selected
+            val reached = selected != null && step < selected
+            Box(
+                Modifier
+                    .weight(if (step == finished) 1.5f else 1f)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        when {
+                            isSelected -> MaterialTheme.colorScheme.primary
+                            reached -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                    )
+                    .clickable { onSelect(if (isSelected) null else step) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (step == finished) "Fin" else step.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = when {
+                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                        reached -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}

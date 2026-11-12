@@ -4,7 +4,9 @@ package com.pokemetrics.app.ui.filters
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,8 +25,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.VideogameAsset
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,16 +80,16 @@ import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Progress
 import com.pokemetrics.app.model.Query
-import com.pokemetrics.app.model.STAT_NAMES
 import com.pokemetrics.app.model.TextSearch
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.model.decimal
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.FieldLabel
-import com.pokemetrics.app.ui.components.Pill
+import com.pokemetrics.app.ui.components.MedalTrack
 import com.pokemetrics.app.ui.components.Pills
 import com.pokemetrics.app.ui.components.Segmented
+import com.pokemetrics.app.ui.components.ToggleRow
 import com.pokemetrics.app.ui.components.TypeGrid
 import com.pokemetrics.app.ui.components.TypeMark
 import com.pokemetrics.app.ui.theme.tabular
@@ -150,6 +164,7 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
             items(groups, key = { it.name }) { g ->
                 val mine = chips.filter { it.group == g }
                 FilterSection(
+                    icon = sectionIcon(g),
                     title = if (g == FilterGroup.GAME) "En ${game?.n ?: ""}" else g.label,
                     summary = mine.joinToString(" · ") { it.label }.ifEmpty { null },
                     expanded = g.name in openSet,
@@ -179,8 +194,23 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
  * app) o "Sin filtrar"; a la derecha, quitarlo y la flecha. Abierta, sus
  * controles debajo.
  */
+/** El icono de cada sección: para encontrarla de un vistazo. */
+private fun sectionIcon(g: FilterGroup): ImageVector = when (g) {
+    FilterGroup.GAME -> Icons.Filled.VideogameAsset
+    FilterGroup.TYPES -> Icons.Filled.Palette
+    FilterGroup.STATS -> Icons.Filled.BarChart
+    FilterGroup.DEFENSE -> Icons.Filled.Shield
+    FilterGroup.EVOLUTION -> Icons.Filled.AutoAwesome
+    FilterGroup.ABILITIES -> Icons.Filled.Bolt
+    FilterGroup.TRAINING -> Icons.Filled.FitnessCenter
+    FilterGroup.BREEDING -> Icons.Filled.ChildCare
+    FilterGroup.ORIGIN -> Icons.Filled.Star
+    FilterGroup.BODY -> Icons.Filled.Straighten
+}
+
 @Composable
 private fun FilterSection(
+    icon: ImageVector,
     title: String,
     summary: String?,
     expanded: Boolean,
@@ -202,6 +232,25 @@ private fun FilterSection(
                 .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val active = summary != null
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -229,7 +278,7 @@ private fun FilterSection(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
                 content = content,
             )
         }
@@ -241,21 +290,18 @@ private fun FilterSection(
 
 @Composable
 private fun GameFilters(q: Query, update: Update) {
-    FieldLabel("Hasta dónde has llegado", hint = "Solo lo que ya puedes conseguir")
-    Pills(
-        options = listOf<Int?>(null) + (0..Progress.FINISHED).toList(),
-        selected = { it == q.progress },
-        label = {
-            when (it) {
-                null -> "Sin límite"
-                Progress.FINISHED -> "Historia acabada"
-                1 -> "1 medalla"
-                else -> "$it medallas"
-            }
+    FieldLabel(
+        "Medallas que tienes",
+        hint = when (q.progress) {
+            null -> "Toca las que tienes: solo saldrá lo que ya puedes conseguir."
+            Progress.FINISHED -> "Historia acabada: todo lo que se consigue en el juego."
+            0 -> "Sin medallas: solo lo que ya puedes conseguir."
+            1 -> "Con 1 medalla: solo lo que ya puedes conseguir."
+            else -> "Con ${q.progress} medallas: solo lo que ya puedes conseguir."
         },
-        onToggle = { p -> update { it.copy(progress = p) } },
     )
-    Spacer(Modifier.height(8.dp))
+    MedalTrack(q.progress, Progress.FINISHED) { p -> update { it.copy(progress = p) } }
+    Spacer(Modifier.height(12.dp))
     SwitchRow("Solo los de la Pokédex regional", q.onlyRegional) { v -> update { it.copy(onlyRegional = v) } }
     SwitchRow("Quitar los que salen tras la historia", q.hidePost) { v -> update { it.copy(hidePost = v) } }
     SwitchRow("Quitar los que solo se consiguen intercambiando", q.hideTrade) { v -> update { it.copy(hideTrade = v) } }
@@ -264,7 +310,12 @@ private fun GameFilters(q: Query, update: Update) {
 
 @Composable
 private fun TypeFilters(d: Dex, gen: Int, q: Query, update: Update) {
-    FieldLabel("Tipos", hint = "Un toque: con ese tipo. Otro: sin él (tachado). Otro más: como estaba.")
+    Text(
+        "Un toque: con ese tipo. Otro: sin él (tachado). Otro más: como estaba.",
+        Modifier.padding(bottom = 10.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     TypeGrid(
         d.typesIn(gen),
         mark = { t ->
@@ -383,12 +434,10 @@ private fun DefenseFilters(d: Dex, gen: Int, mons: List<Mon>, q: Query, update: 
 @Composable
 private fun EvolutionFilters(q: Query, update: Update) {
     FieldLabel("Etapa")
-    Pills(
-        options = listOf(1, 2, 3),
+    ToggleRow(
+        listOf(1 to "Básico", 2 to "1.ª evolución", 3 to "2.ª evolución"),
         selected = { it in q.stages },
-        label = { listOf("Básico", "1.ª evolución", "2.ª evolución")[it - 1] },
-        onToggle = { s -> update { it.copy(stages = it.stages.toggle(s)) } },
-    )
+    ) { s -> update { it.copy(stages = it.stages.toggle(s)) } }
     FieldLabel("Estado")
     Pills(
         options = EvoState.entries,
@@ -464,13 +513,11 @@ private fun AbilityFilters(d: Dex, mons: List<Mon>, q: Query, update: Update) {
 @Composable
 private fun TrainingFilters(d: Dex, gen: Int, mons: List<Mon>, q: Query, update: Update) {
     if (gen >= 3) {
-        FieldLabel("Da EVs de")
-        Pills(
-            options = (0..5).toList(),
+        FieldLabel("Da EVs de", hint = "Al derrotarlo (alguno de los marcados).")
+        ToggleRow(
+            listOf("PS", "At", "Df", "AtE", "DfE", "Vel").mapIndexed { i, n -> i to n },
             selected = { it in q.evStats },
-            label = { STAT_NAMES[it] },
-            onToggle = { s -> update { it.copy(evStats = it.evStats.toggle(s)) } },
-        )
+        ) { s -> update { it.copy(evStats = it.evStats.toggle(s)) } }
     }
     FieldLabel("Ritmo de subida de nivel", hint = "De más rápido a más lento.")
     Pills(
@@ -514,12 +561,10 @@ private fun OriginFilters(d: Dex, gen: Int, q: Query, update: Update) {
     )
     if (gen > 1) {
         FieldLabel("Generación en la que apareció")
-        Pills(
-            options = (1..gen).toList(),
+        ToggleRow(
+            (1..gen).map { it to "Gen $it" },
             selected = { it in q.gens },
-            label = { "Gen $it" },
-            onToggle = { g -> update { it.copy(gens = it.gens.toggle(g)) } },
-        )
+        ) { g -> update { it.copy(gens = it.gens.toggle(g)) } }
     }
     FieldLabel("Color de la Pokédex")
     Pills(
@@ -658,6 +703,13 @@ private fun RangeRow(
                 value = range,
                 onValueChange = { range = it },
                 valueRange = 0f..1f,
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    activeTickColor = Color.Transparent,
+                    inactiveTickColor = Color.Transparent,
+                ),
                 onValueChangeFinished = {
                     val a = toValue(range.start)
                     val b = toValue(range.endInclusive)

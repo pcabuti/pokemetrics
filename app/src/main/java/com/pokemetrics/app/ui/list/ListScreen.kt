@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -67,11 +68,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -165,7 +168,12 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
                     if (searching) {
                         SearchField(query.search, onDone = { keyboard?.hide() }) { s -> vm.updateQuery { it.copy(search = s) } }
                     } else {
-                        ContextTitle(if (d != null) ctx.label(d) else "Pokemetrics") { showContext = true }
+                        val total = if (query.showForms) mons.size else mons.count { !it.isForm }
+                        ContextTitle(
+                            label = if (d != null) ctx.label(d) else "Pokemetrics",
+                            count = if (mons.isEmpty()) null else if (results.size == total) "$total Pokémon" else "${results.size} de $total",
+                            filtered = results.size != total,
+                        ) { showContext = true }
                     }
                 },
                 navigationIcon = {
@@ -227,13 +235,13 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
             if (d == null || mons.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
-                SummaryBar(
-                    count = results.size,
-                    total = if (query.showForms) mons.size else mons.count { !it.isForm },
-                    chips = chips,
-                    onRemove = { f -> vm.updateQuery(f.remove) },
-                    onClearAll = { vm.updateQuery { it.cleared() } },
-                )
+                if (chips.isNotEmpty()) {
+                    FilterChipsBar(
+                        chips = chips,
+                        onRemove = { f -> vm.updateQuery(f.remove) },
+                        onClearAll = { vm.updateQuery { it.cleared() } },
+                    )
+                }
                 Table(
                     dex = d,
                     results = results,
@@ -281,24 +289,27 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
     }
 }
 
+/** De qué juego o generación se habla (tocar para cambiarlo) y cuántos Pokémon salen. */
 @Composable
-private fun ContextTitle(label: String, onClick: () -> Unit) {
-    Row(
+private fun ContextTitle(label: String, count: String?, filtered: Boolean, onClick: () -> Unit) {
+    Column(
         Modifier
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 4.dp, vertical = 2.dp),
     ) {
-        Column {
-            Text(
-                "Pokemetrics",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Cambiar de juego o generación")
         }
-        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Cambiar de juego o generación")
+        if (count != null) {
+            Text(
+                count,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (filtered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (filtered) FontWeight.SemiBold else FontWeight.Normal,
+            )
+        }
     }
 }
 
@@ -330,55 +341,37 @@ private fun SearchField(text: String, onDone: () -> Unit, onChange: (String) -> 
     )
 }
 
-/**
- * Una sola línea: cuántos salen (de cuántos) y, a continuación, los filtros
- * puestos (tocar uno lo quita). El orden ya lo dice la cabecera de la tabla.
- */
+/** Los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay alguno. */
 @Composable
-private fun SummaryBar(
-    count: Int,
-    total: Int,
+private fun FilterChipsBar(
     chips: List<ActiveFilter>,
     onRemove: (ActiveFilter) -> Unit,
     onClearAll: () -> Unit,
 ) {
-    Row(
+    LazyRow(
         Modifier
             .fillMaxWidth()
-            .height(44.dp),
+            .height(48.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            if (count == total) "$count Pokémon" else "$count de $total",
-            Modifier.padding(start = 16.dp, end = 4.dp),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = if (count == total) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-        )
-        LazyRow(
-            Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 6.dp, end = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(chips, key = { it.label }) { f ->
-                InputChip(
-                    selected = true,
-                    onClick = { onRemove(f) },
-                    label = { Text(f.label, maxLines = 1) },
-                    trailingIcon = {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Quitar",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                )
-            }
-            if (chips.size >= 2) {
-                item { TextButton(onClick = onClearAll) { Text("Quitar todos") } }
-            }
+        items(chips, key = { it.label }) { f ->
+            InputChip(
+                selected = true,
+                onClick = { onRemove(f) },
+                label = { Text(f.label, maxLines = 1) },
+                trailingIcon = {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Quitar",
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+            )
+        }
+        if (chips.size >= 2) {
+            item { TextButton(onClick = onClearAll) { Text("Quitar todos") } }
         }
     }
 }
@@ -406,14 +399,16 @@ private fun Table(
     onOpen: (Int) -> Unit,
 ) {
     val scroll = rememberScrollState()
+    val fontScale = LocalDensity.current.fontScale
+    val sizes = remember(fontScale) { TableSizes(fontScale) }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .scrollable(scroll, Orientation.Horizontal, reverseDirection = true),
     ) {
-        val columns = remember(shown, sort, maxWidth) { tableColumns(shown, sort, maxWidth) }
+        val columns = remember(shown, sort, maxWidth, sizes) { tableColumns(shown, sort, maxWidth, sizes) }
         Column(Modifier.fillMaxSize()) {
-            TableHeader(columns, gen, sort, descending, scroll, onSort, onEditColumns)
+            TableHeader(columns, sizes, gen, sort, descending, scroll, onSort, onEditColumns)
             HorizontalDivider()
             if (results.isEmpty()) {
                 EmptyState(hasFilters, onClearFilters)
@@ -423,7 +418,7 @@ private fun Table(
                         itemsIndexed(results, key = { _, m -> m.id }) { i, m ->
                             val number = if (sort == Metric.REGIONAL && m.regional != null) m.regional else m.number
                             TableRow(
-                                m, dex, columns, number, bars,
+                                m, dex, columns, sizes, number, bars,
                                 striped = i % 2 == 1,
                                 highlighted = m.id == highlighted,
                                 scroll = scroll,

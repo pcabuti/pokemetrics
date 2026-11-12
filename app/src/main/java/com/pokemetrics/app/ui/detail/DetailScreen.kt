@@ -52,9 +52,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pokemetrics.app.data.VariantJson
 import com.pokemetrics.app.model.Availability
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
@@ -75,7 +75,6 @@ import com.pokemetrics.app.ui.components.TypeBadge
 import com.pokemetrics.app.ui.components.TypeBadges
 import com.pokemetrics.app.ui.components.statIndexes
 import com.pokemetrics.app.ui.components.statLongNames
-import com.pokemetrics.app.ui.components.statShortNames
 import com.pokemetrics.app.ui.theme.effectColor
 import com.pokemetrics.app.ui.theme.phaseColor
 import com.pokemetrics.app.ui.theme.statColor
@@ -114,14 +113,13 @@ fun DetailScreen(vm: DexViewModel, id: Int, onBack: () -> Unit, onOpen: (Int) ->
                     if (m != null) {
                         Column {
                             Text(m.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                buildString {
-                                    append("Nº ").append(m.number.toString().padStart(3, '0'))
-                                    if (ids.size > 1) append("  ·  ${pager.currentPage + 1} de ${ids.size}")
-                                },
-                                style = MaterialTheme.typography.labelMedium.tabular(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            if (ids.size > 1) {
+                                Text(
+                                    "${pager.currentPage + 1} de ${ids.size} · desliza para pasar",
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 },
@@ -400,46 +398,94 @@ private fun StatBar(label: String, value: Int) {
     }
 }
 
-/** Si sus tipos o sus stats cambian de una generación a otra (dentro de las que cubre la app). */
-private fun changesAcrossGenerations(m: Mon): Boolean {
-    val v = m.entry.variants
-    if (v.size < 2) return false
-    val first = v.first()
-    return v.any { it.t != first.t || normalizedStats(it) != normalizedStats(first) }
+/** Un tramo de generaciones con los mismos tipos y stats. */
+private data class GenSpan(val from: Int, val to: Int, val types: List<String>, val stats: List<Int>) {
+    val label: String get() = if (from == to) "Gen $from" else "Gen $from–$to"
+    operator fun contains(gen: Int) = gen in from..to
 }
 
-/** Los stats sin el doble Especial de la Gen 1, para comparar tramos. */
-private fun normalizedStats(v: VariantJson): List<Int> = if (v.g[0] == 1) v.s.take(4) + v.s[5] else v.s
-
-@Composable
-private fun ChangesCard(m: Mon, d: Dex) {
-    Section("Cambios entre generaciones", subtitle = "Tipos y stats en cada una (el resto de la ficha es de la Gen ${m.gen})") {
-        m.entry.variants.forEachIndexed { i, v ->
-            if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            val range = if (v.g[0] == v.g[1]) "Gen ${v.g[0]}" else "Gen ${v.g[0]}–${v.g[1]}"
-            val current = m.gen in v
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    range,
-                    Modifier.width(84.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                    color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    v.t.forEach { TypeBadge(d.type(it), compact = true) }
-                }
-            }
-            val gen = v.g[0]
-            val names = statShortNames(gen)
-            Text(
-                statIndexes(gen).mapIndexed { i2, s -> "${names[i2]} ${v.s[s]}" }.joinToString("  ·  "),
-                Modifier.padding(start = 84.dp, top = 2.dp),
-                style = MaterialTheme.typography.bodySmall.tabular(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+/** Los tramos de sus datos, juntando los seguidos que son iguales (las habilidades no cuentan). */
+private fun genSpans(m: Mon): List<GenSpan> {
+    val out = ArrayList<GenSpan>()
+    for (v in m.entry.variants) {
+        val last = out.lastOrNull()
+        if (last != null && last.types == v.t && last.stats == v.s) {
+            out[out.lastIndex] = last.copy(to = v.g[1])
+        } else {
+            out += GenSpan(v.g[0], v.g[1], v.t, v.s)
         }
     }
+    return out
+}
+
+/** Si sus tipos o sus stats cambian de una generación a otra (dentro de las que cubre la app). */
+private fun changesAcrossGenerations(m: Mon): Boolean = genSpans(m).size > 1
+
+private val ChangeCell = 38.dp
+
+/**
+ * Cómo eran sus tipos y stats en cada tramo de generaciones, en una tabla:
+ * lo que cambia respecto al tramo anterior, resaltado. En la Gen 1, el
+ * Especial ocupa las dos columnas especiales.
+ */
+@Composable
+private fun ChangesCard(m: Mon, d: Dex) {
+    val spans = genSpans(m)
+    val typesChange = spans.any { it.types != spans.first().types }
+    Section("Cambios entre generaciones", subtitle = "Lo que cambia, resaltado (el resto de la ficha es de la Gen ${m.gen})") {
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.weight(1f))
+            listOf("PS", "At", "Df", "AtE", "DfE", "Vel").forEach {
+                Text(it, Modifier.width(ChangeCell), style = MaterialTheme.typography.labelSmall, color = muted, textAlign = TextAlign.End)
+            }
+        }
+        spans.forEachIndexed { i, span ->
+            val prev = spans.getOrNull(i - 1)
+            val current = m.gen in span
+            HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        span.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                        color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (typesChange) {
+                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            span.types.forEach { TypeBadge(d.type(it), compact = true) }
+                        }
+                    }
+                }
+                ChangeValue(span, prev, 0, ChangeCell)
+                ChangeValue(span, prev, 1, ChangeCell)
+                ChangeValue(span, prev, 2, ChangeCell)
+                if (span.to == 1) {
+                    // Solo la Gen 1: un solo Especial, en el sitio de los dos.
+                    ChangeValue(span, prev, 3, ChangeCell * 2, " Esp")
+                } else {
+                    ChangeValue(span, prev, 3, ChangeCell)
+                    ChangeValue(span, prev, 4, ChangeCell)
+                }
+                ChangeValue(span, prev, 5, ChangeCell)
+            }
+        }
+    }
+}
+
+/** Un stat de un tramo: resaltado si es distinto del tramo anterior. */
+@Composable
+private fun ChangeValue(span: GenSpan, prev: GenSpan?, index: Int, width: Dp, suffix: String = "") {
+    val changed = prev != null && prev.stats[index] != span.stats[index]
+    Text(
+        span.stats[index].toString() + suffix,
+        Modifier.width(width),
+        style = MaterialTheme.typography.bodyMedium.tabular(),
+        fontWeight = if (changed) FontWeight.Bold else FontWeight.Normal,
+        color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.End,
+    )
 }
 
 @Composable

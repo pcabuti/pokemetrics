@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -147,65 +145,6 @@ fun Caption(text: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-/** Fichas para elegir varias (o una) opciones; se colocan en varias filas si hace falta. */
-@Composable
-fun <T> ChoiceChips(
-    options: List<T>,
-    selected: (T) -> Boolean,
-    label: (T) -> String,
-    modifier: Modifier = Modifier,
-    onToggle: (T) -> Unit,
-) {
-    FlowRow(
-        modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        options.forEach { o ->
-            FilterChip(
-                selected = selected(o),
-                onClick = { onToggle(o) },
-                label = { Text(label(o), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            )
-        }
-    }
-}
-
-/** Fichas de tipos, cada una con su color cuando está elegida. */
-@Composable
-fun TypeChips(
-    types: List<PokeType>,
-    selected: Set<String>,
-    modifier: Modifier = Modifier,
-    onToggle: (String) -> Unit,
-) {
-    FlowRow(
-        modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        types.forEach { t ->
-            val on = t.key in selected
-            Surface(
-                onClick = { onToggle(t.key) },
-                shape = RoundedCornerShape(8.dp),
-                color = if (on) typeColor(t.key) else Color.Transparent,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (on) typeColor(t.key) else MaterialTheme.colorScheme.outlineVariant,
-                ),
-            ) {
-                Text(
-                    t.name,
-                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (on) onTypeColor(t.key) else MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
 }
 
 /** Una línea "etiqueta ...... valor" de la ficha. */
