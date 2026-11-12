@@ -4,14 +4,23 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import coil.ImageLoader
+import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ErrorResult
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.model.Resolver
+import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.StateCodec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +29,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Lo que se puede dejar bajado para ver las imágenes sin conexión. */
+enum class ImagePack(val label: String, val detail: String) {
+    SMALL("Iconos y sprites", "Los de la lista y la ficha. Menos de 2 MB."),
+    BIG("Animados y arte oficial", "Para verlos en grande. Unos 130 MB: mejor con wifi."),
+}
+
+data class DownloadState(val pack: ImagePack, val done: Int, val total: Int, val running: Boolean)
 
 /**
  * El estado de toda la app: los datos (se leen una vez), el contexto (juego o
@@ -73,6 +95,67 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         val q = change(_query.value)
         _query.value = q
         prefs.edit().putString(KEY_QUERY, StateCodec.encode(q)).apply()
+    }
+
+    private val _download = MutableStateFlow<DownloadState?>(null)
+    val download: StateFlow<DownloadState?> = _download.asStateFlow()
+    private var downloadJob: Job? = null
+
+    /**
+     * Baja de una vez las imágenes de todos los Pokémon del contexto (las que
+     * ya estén guardadas no se vuelven a bajar) para verlas sin conexión.
+     */
+    fun downloadImages(pack: ImagePack) {
+        if (downloadJob?.isActive == true) return
+        val d = _dex.value ?: return
+        val gen = _context.value.effectiveGen(d)
+        val chains: List<List<String>> = mons.value.flatMap { m ->
+            when (pack) {
+                ImagePack.SMALL -> listOf(Sprites.icon(m.id, gen), Sprites.game(m.id, gen))
+                ImagePack.BIG -> buildList {
+                    if (Sprites.hasAnimated(gen)) add(Sprites.game(m.id, gen, animated = true))
+                    add(Sprites.artwork(m.id))
+                }
+            }
+        }
+        _download.value = DownloadState(pack, 0, chains.size, true)
+        downloadJob = viewModelScope.launch(Dispatchers.IO) {
+            val loader = getApplication<Application>().imageLoader
+            val gate = Semaphore(6)
+            val done = AtomicInteger()
+            coroutineScope {
+                chains.forEach { urls ->
+                    launch {
+                        gate.withPermit { fetchFirst(loader, urls) }
+                        val n = done.incrementAndGet()
+                        _download.update { it?.copy(done = n) }
+                    }
+                }
+            }
+            _download.update { it?.copy(running = false) }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        _download.update { it?.copy(running = false) }
+    }
+
+    /** La primera de las direcciones que exista, guardada en el móvil. */
+    private suspend fun fetchFirst(loader: ImageLoader, urls: List<String>): Boolean {
+        val app = getApplication<Application>()
+        for (url in urls) {
+            val request = ImageRequest.Builder(app)
+                .data(url)
+                .size(32)
+                .memoryCachePolicy(CachePolicy.DISABLED)
+                .build()
+            when (val result = loader.execute(request)) {
+                is SuccessResult -> return true
+                is ErrorResult -> if (result.throwable is IOException) return false
+            }
+        }
+        return false
     }
 
     private companion object {

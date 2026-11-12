@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Solo para las imágenes de los Pokémon (los datos van dentro de la app). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
+        android:name=".PokemetricsApp"
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"

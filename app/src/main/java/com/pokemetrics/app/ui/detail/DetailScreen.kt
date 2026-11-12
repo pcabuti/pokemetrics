@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,7 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,12 +52,14 @@ import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.STAT_NAMES
+import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.decimal
 import com.pokemetrics.app.model.formatInt
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.Caption
 import com.pokemetrics.app.ui.components.InfoRow
 import com.pokemetrics.app.ui.components.PhaseBadge
+import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.TypeBadge
 import com.pokemetrics.app.ui.components.TypeBadges
@@ -126,15 +133,80 @@ fun DetailScreen(vm: DexViewModel, id: Int, onBack: () -> Unit, onOpen: (Int) ->
     }
 }
 
+/** Qué imagen se ve en grande en la ficha. */
+private enum class PicView { GAME, ANIMATED, ART }
+
 @Composable
 private fun Header(m: Mon, d: Dex, ctx: GameContext) {
+    val gen = m.gen
+    var view by rememberSaveable(m.id) {
+        mutableStateOf(if (Sprites.hasAnimated(gen)) PicView.ANIMATED else PicView.GAME)
+    }
+    var shiny by rememberSaveable(m.id) { mutableStateOf(false) }
+    val urls = when (view) {
+        PicView.ART -> Sprites.artwork(m.id, shiny)
+        PicView.ANIMATED -> Sprites.game(m.id, gen, shiny, animated = true)
+        PicView.GAME -> Sprites.game(m.id, gen, shiny)
+    }
     Column(Modifier.padding(horizontal = 4.dp)) {
-        Text(m.genus, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(m.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        m.form?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Spacer(Modifier.height(8.dp))
-        TypeBadges(m.types)
-        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(136.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                contentAlignment = Alignment.Center,
+            ) {
+                PokeImage(
+                    urls,
+                    Modifier.size(if (view == PicView.ART) 124.dp else 120.dp),
+                    pixelated = view != PicView.ART,
+                    contentDescription = m.name,
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(m.genus, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(m.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                m.form?.let {
+                    Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(8.dp))
+                TypeBadges(m.types)
+                m.availability?.let {
+                    Spacer(Modifier.height(8.dp))
+                    PhaseBadge(it.phase, long = true)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = view == PicView.GAME,
+                onClick = { view = PicView.GAME },
+                label = { Text(Sprites.gameName(gen)) },
+            )
+            if (Sprites.hasAnimated(gen)) {
+                FilterChip(
+                    selected = view == PicView.ANIMATED,
+                    onClick = { view = PicView.ANIMATED },
+                    label = { Text("Animado") },
+                )
+            }
+            FilterChip(
+                selected = view == PicView.ART,
+                onClick = { view = PicView.ART },
+                label = { Text("Arte oficial") },
+            )
+            if (Sprites.hasShiny(gen) || view == PicView.ART) {
+                FilterChip(
+                    selected = shiny,
+                    onClick = { shiny = !shiny },
+                    label = { Text("✦ Variocolor") },
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
         val facts = buildList {
             add("Nacional ${m.number.toString().padStart(3, '0')}")
             m.regional?.let { add("Regional ${it.toString().padStart(3, '0')}") }
@@ -146,10 +218,6 @@ private fun Header(m: Mon, d: Dex, ctx: GameContext) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        m.availability?.let {
-            Spacer(Modifier.height(8.dp))
-            PhaseBadge(it.phase, long = true)
-        }
         if (m.battleOnly) {
             Spacer(Modifier.height(6.dp))
             Text(
@@ -322,9 +390,11 @@ private fun EvolutionNode(n: Mon, depth: Int, current: Mon, bySpecies: Map<Int, 
         color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            PokeImage(Sprites.icon(n.id, n.gen), Modifier.size(32.dp))
+            Spacer(Modifier.width(6.dp))
             Text(n.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(8.dp))
             TypeBadges(n.types, compact = true)
@@ -411,11 +481,14 @@ private fun FormsCard(m: Mon, forms: List<Mon>, onOpen: (Int) -> Unit) {
                     shape = RoundedCornerShape(10.dp),
                     color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
-                    Text(
-                        f.form ?: "Normal",
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Row(
+                        Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PokeImage(Sprites.icon(f.id, f.gen), Modifier.size(28.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(f.form ?: "Normal", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }

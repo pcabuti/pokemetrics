@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -26,10 +27,13 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,16 +72,18 @@ import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.MAX_GEN
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
+import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.PhaseBadge
+import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.StatStrip
 import com.pokemetrics.app.ui.components.TypeBadges
 import com.pokemetrics.app.ui.components.statShortNames
 import com.pokemetrics.app.ui.theme.tabular
 
-private val NumberWidth = 38.dp
+private val LeadWidth = 44.dp
 private val MetricWidth = 58.dp
 
 @Composable
@@ -91,6 +97,8 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
     var searching by rememberSaveable { mutableStateOf(query.search.isNotEmpty()) }
     var showSort by remember { mutableStateOf(false) }
     var showContext by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showImages by remember { mutableStateOf(false) }
 
     val d = dex
     val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
@@ -146,6 +154,22 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
                             Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
                         }
                     }
+                    if (!searching) {
+                        Box {
+                            IconButton(onClick = { showMenu = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Más")
+                            }
+                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Imágenes sin conexión") },
+                                    onClick = {
+                                        showMenu = false
+                                        showImages = true
+                                    },
+                                )
+                            }
+                        }
+                    }
                 },
             )
         },
@@ -194,6 +218,16 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
     }
     if (showContext && d != null) {
         ContextSheet(dex = d, ctx = ctx, onChange = vm::setContext, onDismiss = { showContext = false })
+    }
+    if (showImages && d != null) {
+        val download by vm.download.collectAsStateWithLifecycle()
+        ImagesDialog(
+            contextLabel = ctx.label(d),
+            state = download,
+            onDownload = vm::downloadImages,
+            onCancel = vm::cancelDownload,
+            onDismiss = { showImages = false },
+        )
     }
 }
 
@@ -309,12 +343,19 @@ private fun ColumnHeader(gen: Int, sort: Metric) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val style = MaterialTheme.typography.labelSmall
         val color = MaterialTheme.colorScheme.onSurfaceVariant
-        Text(if (sort == Metric.REGIONAL) "Reg." else "Nº", Modifier.width(NumberWidth), style = style, color = color)
+        Text(
+            if (sort == Metric.REGIONAL) "Reg." else "Nº",
+            Modifier.width(LeadWidth),
+            style = style,
+            color = color,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.width(4.dp))
         Row(Modifier.weight(1f)) {
             statShortNames(gen).forEach {
                 Text(it, Modifier.weight(1f), style = style, color = color, textAlign = TextAlign.Center)
@@ -338,16 +379,19 @@ private fun MonRow(m: Mon, dex: Dex, sort: Metric, hasGame: Boolean, onClick: ()
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val number = if (sort == Metric.REGIONAL && m.regional != null) m.regional else m.number
-        Text(
-            number.toString().padStart(3, '0'),
-            Modifier.width(NumberWidth),
-            style = MaterialTheme.typography.labelMedium.tabular(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(Modifier.width(LeadWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+            PokeImage(Sprites.icon(m.id, m.gen), Modifier.size(36.dp))
+            Text(
+                number.toString().padStart(3, '0'),
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

@@ -21,8 +21,8 @@ android {
         targetSdk = 35
         // Cada entrega: versionCode +1 SIEMPRE (es lo que compara Android) y
         // versionName la versión nueva. El robot de GitHub publica v<versionName>.
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -79,6 +79,11 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
 
     implementation(libs.kotlinx.serialization.json)
+
+    // Las imágenes de los Pokémon: se cargan de internet y se guardan en el
+    // móvil (Coil, con los GIF animados de Negro y Blanco).
+    implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
 
     // Pruebas (las pasa el robot de GitHub antes de publicar): leen el mismo
     // fichero de datos de la app (src/main/assets/pokedex.json).

@@ -28,8 +28,20 @@ banco de ideas.
 - En castellano de España (nombres oficiales: tipos, habilidades, lugares de
   Teselia, objetos). Paleta propia: rojo Pokédex sobre grises cálidos; sigue el
   modo oscuro del sistema; sin Material You. Los colores de tipo, los de siempre.
-- Sin imágenes oficiales de los Pokémon (son arte de Nintendo): cada uno se
-  reconoce por número, nombre y colores de tipo.
+- IMÁGENES (suyo, 0.2.0: "Mete en la app imágenes de los pokemon... Si
+  encuentras imágenes de varios tamaños, así dependiendo de dónde se tenga que
+  enseñar tendremos opciones más ajustadas"): NO van dentro del APK (no se
+  copia el arte de Nintendo en la app): se cargan del repositorio público de
+  sprites de PokeAPI (`raw.githubusercontent.com/PokeAPI/sprites`) al verlas y
+  se guardan en el móvil (Coil, `PokemetricsApp`: disco en `noBackupFilesDir`,
+  sin caducidad). `model/Sprites.kt` da, por generación, listas de direcciones
+  por preferencia (si una no existe, la siguiente; comprobado que TODAS las
+  entradas tienen imagen en cada generación): icono de menú 32 px (lista,
+  familia, formas), sprite del juego de la generación (Amarillo, Cristal,
+  Rubí/Zafiro, Diamante/Perla, Negro/Blanco; 56-96 px, ampliado píxel a píxel),
+  animado de Negro/Blanco (GIF) y arte oficial 475 px; variocolor desde la
+  Gen 2. "Imágenes sin conexión" (⋮ de la lista) baja de una vez las del
+  contexto.
 
 ## El usuario y cómo trabajar con él
 
@@ -140,10 +152,20 @@ banco de ideas.
 - `ui/detail/`: la ficha: stats, cambios entre generaciones, debilidades,
   habilidades, familia evolutiva, en el juego, formas y datos.
 - `ui/components/`: piezas comunes (tipos, fases, tiras de stats, secciones,
-  fichas). `ui/theme/`: colores y tema.
+  fichas; `PokeImage`: una imagen de una lista de direcciones, píxel a píxel).
+  `ui/theme/`: colores y tema.
+- `PokemetricsApp`: el cargador de imágenes (Coil 2, con GIF).
 
 ## Ahora mismo
 
+- Versión **0.2.0** (`versionCode` 2; MENOR: las imágenes, un sistema nuevo).
+  Su petición: imágenes de los Pokémon, de varios tamaños según dónde (ver
+  "IMÁGENES" arriba). En la lista, el icono de menú sobre el número; en la
+  ficha, en grande, con fichas para elegir: sprite del juego de la
+  generación, animado (Gen 5), arte oficial y variocolor; iconos también en la
+  familia evolutiva y en las formas. De Claude: "Imágenes sin conexión" (⋮).
+  Pidió WikiDex como fuente: se usó PokeAPI (mismas imágenes de los juegos,
+  ordenadas por juego y tamaño, con direcciones fijas). Espera que la pruebe.
 - Versión **0.1.0** (`versionCode` 1), la primera. Su petición: el listado de
   todos los Pokémon hasta la Gen 5 con stats base y muchos filtros y
   ordenaciones; contexto de Pokémon Blanco o sin juego (con generación);
@@ -164,6 +186,8 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   partir de los stats (él cría y anota EVs).
 - Equipos: guardar equipos y ver sus debilidades en conjunto.
 - Favoritos / marcar los que ya tiene en su partida.
+- Imágenes: el sprite de espaldas y las diferencias de hembra; elegir qué se
+  ve en la lista (icono o sprite) y su tamaño.
 - Dónde entrenar EVs en Blanco (qué Pokémon salen y qué dan, por zona).
 - Mapa de Teselia por zonas: qué sale en cada sitio.
 
@@ -171,3 +195,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 
 - 0.1.0 — la primera: lista de los 649 (+ formas) con stats, contexto de juego
   (Pokémon Blanco) o generación, filtros, ordenaciones y ficha.
+- 0.2.0 — imágenes: iconos en la lista, sprite/animado/arte oficial/variocolor
+  en la ficha; imágenes sin conexión.
