@@ -37,9 +37,33 @@ banco de ideas.
   volver, la lista enseña y resalta el último que miraste. Las pantallas
   entran y salen con el eje horizontal de Material (y el gesto de atrás de
   Android). Dos toques rápidos nunca navegan dos veces (`isActive`).
+- SECCIONES (abajo, barra propia de 64 dp, `SectionBar` en `AppNavHost`):
+  Pokémon (la lista) y Tipos (suyo, 0.4.0: "Calculadora de tipus. Hi hauran
+  totes les ajudes pertinents als tipus"). Las demás pantallas (ficha,
+  filtros, columnas) se abren encima, sin la barra. Herramientas nuevas: o
+  una sección nueva abajo, o una pestaña dentro de la suya (Tipos tendrá más).
+- TIPOS → COBERTURA (suyo, 0.4.0: "jo marco un o varis tipus, i la app em diu
+  els tipus que tindré superefectivitat, ... normal, ... menys efectivitat o
+  immunitat. La app m'ha de recomanar el següent tipus que més millora el
+  coverage. O varis tipus si milloren igual"): `model/Coverage.kt`. Contra
+  cada tipo, el mejor multiplicador de tus tipos; contra los Pokémon del
+  contexto (sus dos tipos multiplicados; sin habilidades), cuántos en cada
+  grupo y "Te paran" (los que no reciben ni normal; inmunes primero, luego
+  por total). Recomendación: más tipos nuevos en superefectivo, luego menos
+  tipos resistiendo, luego más Pokémon con superefectivo; "mejoran igual" =
+  empate en las dos primeras (salen todos juntos). Tabla de tipos de la
+  generación del contexto (la Gen 1, la suya).
+- ICONOS Y COLORES DE TIPO (suyo, 0.4.0: "utilitza colors o icones tretes
+  d'alguna web de pokemon per als tipus"): los iconos de los juegos de ahora
+  recreados por partywhale/pokemon-type-icons (MIT; SVG de
+  `raw.githubusercontent.com/partywhale/pokemon-type-icons/main/icons/<tipo>.svg`),
+  cargados al verlos y guardados (como los sprites; no van en el APK; Coil
+  SVG). Sus colores son los de los tipos en toda la app (`typeColor`), texto
+  blanco o casi negro según el contraste (`onTypeColor`). `TypeIcon` pinta
+  siempre el círculo de color y encima el símbolo cuando llega.
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
-  Compose: lista (`list`), filtros (`filters`), columnas (`columns`), ficha
-  (`detail/{id}`). minSdk 26, targetSdk 35. Sin base de datos: los datos van
+  Compose: lista (`list`), tipos (`types`), filtros (`filters`), columnas
+  (`columns`), ficha (`detail/{id}`). minSdk 26, targetSdk 35. Sin base de datos: los datos van
   en `app/src/main/assets/pokedex.json` (solo lectura) y el estado (contexto,
   filtros y columnas de la lista) en SharedPreferences (`StateCodec`, que
   nunca falla con datos viejos).
@@ -216,6 +240,9 @@ banco de ideas.
   Sprite/Animado/Arte y ✦ variocolor), stats, cambios entre generaciones,
   debilidades (una fila por multiplicador: ×4 ×2 ×½ ×¼ ×0), habilidades,
   familia evolutiva, en el juego, formas y datos.
+- `ui/types/`: la sección Tipos: `TypesScreen` (la cobertura: tus ataques en
+  una rejilla, contra cada tipo, qué tipo añadir, contra los Pokémon y quién
+  te para). Los tipos marcados se guardan (`DexViewModel.coverage`).
 - `ui/components/`: piezas comunes (tipos, fases, secciones con acción en el
   título, fichas; `PokeImage`: una imagen de una lista de direcciones, píxel a
   píxel; `FastScroller`: la barra rápida, hecha a mano).
@@ -224,6 +251,14 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.4.0** (`versionCode` 6; MENOR: la sección Tipos). Su petición
+  (en catalán): la calculadora de tipos, de momento la cobertura (ver
+  "TIPOS → COBERTURA") con iconos y colores de tipo de una web (ver "ICONOS Y
+  COLORES"). De Claude: la barra de secciones abajo (Pokémon, Tipos); con qué
+  tipo tuyo das cada superefectivo; contra los Pokémon reales y "Te paran"
+  (toca uno y abre su ficha); "Para empezar" sin nada marcado; lo normal en
+  discreto; los iconos también en la ficha y en la rejilla de los filtros.
+  Espera que la pruebe.
 - Versión **0.3.2** (`versionCode` 5; ARREGLO). Su queja tras la 0.3.1 (en
   catalán, con capturas de los filtros): "¿te parece cuidado, bonito y
   entendible esto? Cúrratelo de verdad. Organiza bien las cosas, que parece
@@ -294,6 +329,12 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Mantener una fila de la lista: vista rápida del Pokémon sin abrir la ficha.
 - Recordar en la ficha qué imagen prefiere (sprite, animado o arte) para todos.
 - Dónde entrenar EVs en Blanco (qué Pokémon salen y qué dan, por zona).
+- TIPOS, más herramientas (él: "hi hauran totes les ajudes pertinents"):
+  defensa de una combinación (a qué es débil un tipo doble), la tabla de
+  tipos entera, cobertura de un equipo (debilidades compartidas), cobertura
+  con un Pokémon concreto (sus tipos de ataque probables), tener en cuenta
+  habilidades (Levitación, Absorbe Agua...), excluir Pokémon por debajo de un
+  total de stats en "Te paran".
 - Mapa de Teselia por zonas: qué sale en cada sitio.
 
 ## Historial
@@ -309,3 +350,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.3.2 — los filtros rehechos (secciones plegadas con resumen, una rejilla de
   tipos, controles propios), la tabla con letra grande, cambios entre
   generaciones en tabla; capturas de pantalla del robot para revisar.
+- 0.4.0 — sección Tipos con la calculadora de cobertura (y qué tipo añadir);
+  barra de secciones abajo; iconos y colores de tipo de los juegos de ahora.

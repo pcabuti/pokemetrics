@@ -206,7 +206,8 @@ private fun AttackersCard(types: List<PokeType>, attackers: Set<String>, onToggl
         Spacer(Modifier.height(10.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val gap = 6.dp
-            val columns = ((maxWidth + gap) / (82.dp + gap)).toInt().coerceIn(3, 6)
+            // Casillas de 100 dp como mínimo: "Eléctrico" o "Fantasma" caben enteros.
+            val columns = ((maxWidth + gap) / (100.dp + gap)).toInt().coerceIn(2, 6)
             Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                 types.chunked(columns).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -301,7 +302,12 @@ private fun AgainstTypesCard(c: Coverage) {
                 types.forEach { t ->
                     // Con más de un ataque, el superefectivo dice con cuál (o cuáles).
                     val by = if (hit == Hit.SUPER && c.attackers.size > 1) c.bestAttackers(t) else emptyList()
-                    if (by.isEmpty()) TypeBadge(t) else CoveredBy(t, by)
+                    when {
+                        by.isNotEmpty() -> CoveredBy(t, by)
+                        // Lo normal es lo menos interesante: en discreto, para que no tape lo demás.
+                        hit == Hit.NEUTRAL -> SoftTypeBadge(t)
+                        else -> TypeBadge(t)
+                    }
                 }
             }
         }
@@ -314,6 +320,28 @@ private fun AgainstTypesCard(c: Coverage) {
                 fontWeight = FontWeight.SemiBold,
             )
         }
+    }
+}
+
+/** Un tipo en discreto: su icono y el nombre, sin su color de fondo. */
+@Composable
+private fun SoftTypeBadge(type: PokeType) {
+    Row(
+        Modifier
+            .height(28.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 2.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TypeIcon(type, 24.dp)
+        Spacer(Modifier.width(5.dp))
+        Text(
+            type.name,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
@@ -526,7 +554,7 @@ private fun AgainstPokemonCard(d: Dex, gen: Int, c: Coverage, species: List<Mon>
                     textAlign = TextAlign.End,
                 )
                 Text(
-                    "${(n * 100f / species.size.coerceAtLeast(1)).let { kotlin.math.round(it).toInt() }} %",
+                    percentText(n, species.size),
                     Modifier.width(52.dp),
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -557,6 +585,13 @@ private fun AgainstPokemonCard(d: Dex, gen: Int, c: Coverage, species: List<Mon>
 }
 
 private const val WALLS_SHORT = 8
+
+/** "44 %"; si son pocos pero alguno, "<1 %" (un "0 %" haría pensar que no hay ninguno). */
+private fun percentText(n: Int, total: Int): String {
+    if (n == 0) return "0 %"
+    val p = n * 100f / total.coerceAtLeast(1)
+    return if (p < 1f) "<1 %" else "${kotlin.math.round(p).toInt()} %"
+}
 
 @Composable
 private fun WallRow(m: Mon, x: Int, onClick: () -> Unit) {
