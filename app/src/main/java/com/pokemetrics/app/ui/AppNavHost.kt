@@ -40,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.pokemetrics.app.model.LearnerFilter
 import com.pokemetrics.app.model.Pick
+import com.pokemetrics.app.model.PokeType
+import com.pokemetrics.app.ui.components.LocalTypeLink
+import com.pokemetrics.app.ui.types.TypeScreen
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
@@ -126,6 +130,11 @@ fun AppNavHost() {
         },
     ) { padding ->
         val bottom = PaddingValues(bottom = padding.calculateBottomPadding())
+        // Tocar un tipo (que no sea un botón) abre su página, desde cualquier pantalla.
+        val openType: (PokeType) -> Unit = { t ->
+            if (nav.currentBackStackEntry?.isActive() == true) nav.navigate("type/${t.key}")
+        }
+        CompositionLocalProvider(LocalTypeLink provides openType) {
         NavHost(
             navController = nav,
             startDestination = Section.POKEMON.route,
@@ -178,7 +187,44 @@ fun AppNavHost() {
                 )
             }
             composable(Section.TYPES.route) { entry ->
-                TypesScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") })
+                TypesScreen(
+                    vm = vm,
+                    onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
+                    onShowInList = { keys ->
+                        if (entry.isActive()) {
+                            // Justo esos tipos: todos los marcados y ni uno más.
+                            vm.updateQuery { it.copy(types = Pick(keys.toSet()), typesAll = true, typeCount = keys.size) }
+                            toList()
+                        }
+                    },
+                )
+            }
+            composable("type/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { entry ->
+                TypeScreen(
+                    vm = vm,
+                    key = entry.arguments?.getString("key") ?: "normal",
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onOpenAbility = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
+                    onShowPokemon = { key ->
+                        if (entry.isActive()) {
+                            vm.updateQuery { it.copy(types = Pick.of(key), typesAll = false, typeCount = null) }
+                            toList()
+                        }
+                    },
+                    onShowMoves = { key ->
+                        if (entry.isActive()) {
+                            vm.updateMoveQuery { it.copy(types = Pick.of(key)) }
+                            toSection(Section.MOVES)
+                        }
+                    },
+                    onDefense = { key ->
+                        if (entry.isActive()) {
+                            vm.setDefense(listOf(key))
+                            vm.setDefenseMode(true)
+                            toSection(Section.TYPES)
+                        }
+                    },
+                )
             }
             composable("columns") { entry ->
                 ColumnsScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
@@ -236,6 +282,7 @@ fun AppNavHost() {
                     },
                 )
             }
+        }
         }
     }
 }

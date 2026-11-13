@@ -135,6 +135,27 @@ banco de ideas.
   tipos resistiendo, luego más Pokémon con superefectivo; "mejoran igual" =
   empate en las dos primeras (salen todos juntos). Tabla de tipos de la
   generación del contexto (la Gen 1, la suya).
+- TIPOS → DEFENSA (suyo, 0.9.0: "Tienes que añadir el modo defensa también en
+  los tipos. Ahora solo hay modo cobertura"): arriba de la sección, "Cobertura
+  | Defensa" (se guarda). Defensa (`ui/types/DefenseContent.kt`,
+  `model/TypeFacts.kt`: `Defense`): marcas uno o dos tipos (con un tercero, el
+  primero se va); qué le hace cada tipo (×4... ×0, sin habilidades). De
+  Claude: sin nada marcado, los tipos solos de menos a más debilidades; con
+  uno, con qué tipo combinarlo (menos debilidades, luego más resistencias e
+  inmunidades; lo que gana y pierde y cuántos Pokémon son así); los Pokémon
+  que son justo así (con la habilidad suya que lo cambia: Levitación, Sebo...;
+  "Ver en la lista") y lo que cambia en la otra tabla de tipos.
+- LA PÁGINA DE CADA TIPO (suyo, 0.9.0: "si le doy a un tipo me tiene que
+  llevar a una página del tipo. Sus debilidades, fortalezas, etc. (cuando no
+  sea un botón)"): `type/{key}` (`ui/types/TypeScreen.kt`, `TypeFacts`): al
+  atacar, al defender ("Combinarlo" lo lleva al modo defensa), lo que lo hace
+  distinto (`TypeLore`: clima, estados, tocar el suelo, Fantasma/Normal/Lucha,
+  la categoría por tipo hasta la Gen 3...), habilidades que tienen que ver
+  (tocables), lo que cambia en la otra tabla (Gen 1 / Gen 2-5) y cuántos
+  Pokémon y movimientos hay (con "Ver en la lista"). Se abre tocando cualquier
+  etiqueta de tipo (`TypeBadge`, `LocalTypeLink` que pone `AppNavHost`) salvo
+  las que van dentro de algo que ya se toca (filas que abren un Pokémon,
+  sugerencias, botones: `link = false`); en las tablas, la fila abre su ficha.
 - ICONOS Y COLORES DE TIPO (suyo, 0.4.0: "utilitza colors o icones tretes
   d'alguna web de pokemon per als tipus"): los iconos de los juegos de ahora
   recreados por partywhale/pokemon-type-icons (MIT; SVG de
@@ -412,7 +433,9 @@ banco de ideas.
   cuándo se tiene; `MoveFilterGroup` y sus fichas), `MoveAccess` (`Access`,
   `MoveRoute`, `MoveAccessCalc`), `AbilityQuery` (`AbilityEffect`,
   `AbilitySlot`, `AbilityIndex`/`AbilityInfo`: quién tiene cada habilidad y
-  cuándo se consigue; `AbilityFilterGroup` y sus fichas).
+  cuándo se consigue; `AbilityFilterGroup` y sus fichas), `TypeFacts`
+  (`Defense`, `Partner`, `TypeFacts`, `TypeLore`: lo curado de cada tipo y
+  las habilidades que cambian lo que le hace un tipo, `timesText`).
 - `ui/DexViewModel`: el estado de toda la app (un solo ViewModel).
 - `ui/list/`: la lista (`ListScreen`: barra, resumen y fichas de filtros),
   `Table` (la tabla: cabeceras que ordenan, filas, una celda por tipo de dato;
@@ -438,9 +461,12 @@ banco de ideas.
   filtros, con `FilterSection` y `SwitchRow` de `ui/filters/`) y
   `MoveDetailScreen` (con la tarjeta "En Pokémon Blanco"). `ui/abilities/`: `AbilitiesScreen` (con las fichas de
   los filtros), `AbilityFiltersScreen` y `AbilityDetailScreen`. `ui/detail/MovesCard`: los movimientos en la ficha.
-- `ui/types/`: la sección Tipos: `TypesScreen` (la cobertura: tus ataques en
-  una rejilla, contra cada tipo, qué tipo añadir, contra los Pokémon y quién
-  te para). Los tipos marcados se guardan (`DexViewModel.coverage`).
+- `ui/types/`: la sección Tipos: `TypesScreen` (los dos modos; la cobertura:
+  tus ataques en una rejilla, contra cada tipo, qué tipo añadir, contra los
+  Pokémon y quién te para), `DefenseContent` (el modo defensa), `TypeScreen`
+  (la página de un tipo) y `TypeBits` (filas por multiplicador, colores de
+  ataque y defensa). Lo marcado se guarda (`DexViewModel.coverage`,
+  `defense`, `defenseMode`).
 - `ui/components/`: piezas comunes (tipos, fases, secciones con acción en el
   título, fichas; `PokeImage`: una imagen de una lista de direcciones, píxel a
   píxel; `FastScroller`: la barra rápida, hecha a mano; `TopBits`: título de
@@ -451,6 +477,13 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.9.0** (`versionCode` 12; MENOR: el modo defensa y la página de
+  cada tipo). Su lista (en castellano): el modo defensa en Tipos (ver "TIPOS →
+  DEFENSA") y la página de cada tipo al tocarlo (ver "LA PÁGINA DE CADA
+  TIPO"). De Claude: para empezar, los tipos solos ordenados; con qué tipo
+  combinarlo; los Pokémon así con la habilidad que lo cambia; lo que cambia en
+  la otra tabla; en la página, lo que lo hace distinto por generación, sus
+  habilidades y "Combinarlo". Espera que la pruebe.
 - Versión **0.8.0** (`versionCode` 11; se publicó antes como 10 y se rehízo al
   ampliar la ronda; MENOR: cómo funciona cada movimiento). Su lista (en
   castellano): las explicaciones de los movimientos, "toda la información
@@ -583,12 +616,12 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Mantener una fila de la lista: vista rápida del Pokémon sin abrir la ficha.
 - Recordar en la ficha qué imagen prefiere (sprite, animado o arte) para todos.
 - Dónde entrenar EVs en Blanco (qué Pokémon salen y qué dan, por zona).
-- TIPOS, más herramientas (él: "hi hauran totes les ajudes pertinents"):
-  defensa de una combinación (a qué es débil un tipo doble), la tabla de
-  tipos entera, cobertura de un equipo (debilidades compartidas), cobertura
-  con un Pokémon concreto (sus tipos de ataque probables), tener en cuenta
-  habilidades (Levitación, Absorbe Agua...), excluir Pokémon por debajo de un
-  total de stats en "Te paran".
+- TIPOS, más herramientas (él: "hi hauran totes les ajudes pertinents"): la
+  tabla de tipos entera, cobertura de un equipo (debilidades compartidas),
+  cobertura con un Pokémon concreto (sus tipos de ataque probables), en el
+  modo defensa elegir los tipos de un Pokémon buscándolo, tener en cuenta
+  habilidades en la cobertura (Levitación, Absorbe Agua...), excluir Pokémon
+  por debajo de un total de stats en "Te paran".
 - Mapa de Teselia por zonas: qué sale en cada sitio.
 
 ## Historial
@@ -619,3 +652,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.8.0 — cómo funciona cada movimiento, con todo detalle y por generación
   (Showdown, traducido); conceptos (estados, tocar el suelo); en otras
   generaciones; todos los filtros en positivo; filtros de las habilidades.
+- 0.9.0 — modo defensa en Tipos (qué le hace cada tipo, con qué combinarlo, los
+  Pokémon así); la página de cada tipo, que se abre tocando cualquier tipo.

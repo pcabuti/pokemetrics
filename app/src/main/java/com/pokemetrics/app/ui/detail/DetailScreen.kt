@@ -645,7 +645,7 @@ private fun EvolutionNode(n: Mon, depth: Int, current: Mon, bySpecies: Map<Int, 
             Spacer(Modifier.width(6.dp))
             Text(n.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(8.dp))
-            TypeBadges(n.types, compact = true)
+            TypeBadges(n.types, compact = true, link = false)
             n.availability?.let {
                 Spacer(Modifier.width(6.dp))
                 PhaseBadge(it.phase)

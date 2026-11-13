@@ -69,58 +69,75 @@ import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.TypeBadge
 import com.pokemetrics.app.ui.components.TypeBadges
 import com.pokemetrics.app.ui.components.TypeIcon
+import com.pokemetrics.app.ui.components.Segmented
+import com.pokemetrics.app.ui.components.typeLink
 import com.pokemetrics.app.ui.list.ContextSheet
 import com.pokemetrics.app.ui.theme.onTypeColor
 import com.pokemetrics.app.ui.theme.tabular
 import com.pokemetrics.app.ui.theme.typeColor
 
 /**
- * La calculadora de tipos. De momento, la cobertura: marcas los tipos de tus
- * ataques y dice a qué le das superefectivo, normal, poco o nada (contra cada
- * tipo y contra los Pokémon de verdad, con sus dos tipos), quién te para y qué
- * tipo te conviene añadir (o cuáles, si mejoran igual).
+ * La calculadora de tipos, en dos modos (arriba, para cambiar):
+ * - Cobertura: marcas los tipos de tus ataques y dice a qué le das
+ *   superefectivo, normal, poco o nada (contra cada tipo y contra los Pokémon
+ *   de verdad, con sus dos tipos), quién te para y qué tipo te conviene añadir.
+ * - Defensa (0.9.0, suyo): marcas uno o dos tipos y dice qué le hace cada tipo
+ *   de ataque, con qué tipo combinarlo, qué Pokémon son así (y qué habilidad
+ *   suya lo cambia) y cómo era en la otra tabla de tipos ([DefenseContent]).
  */
 @Composable
-fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
+fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<String>) -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
     val selected by vm.coverage.collectAsStateWithLifecycle()
+    val defense by vm.defense.collectAsStateWithLifecycle()
+    val defenseMode by vm.defenseMode.collectAsStateWithLifecycle()
     var showContext by remember { mutableStateOf(false) }
     val d = dex
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column(
-                        Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = d != null) { showContext = true }
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                    ) {
-                        Text("Cobertura", style = MaterialTheme.typography.titleLarge)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (d != null) "Calculadora de tipos · tabla de la Gen ${ctx.effectiveGen(d)}" else "Calculadora de tipos",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(
-                                Icons.Filled.ArrowDropDown,
-                                contentDescription = "Cambiar de generación",
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+            Column {
+                TopAppBar(
+                    title = {
+                        Column(
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = d != null) { showContext = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        ) {
+                            Text("Tipos", style = MaterialTheme.typography.titleLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (d != null) "Calculadora de tipos · tabla de la Gen ${ctx.effectiveGen(d)}" else "Calculadora de tipos",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Icon(
+                                    Icons.Filled.ArrowDropDown,
+                                    contentDescription = "Cambiar de generación",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                    }
-                },
-                actions = {
-                    if (selected.isNotEmpty()) TextButton(onClick = { vm.setCoverage(emptySet()) }) { Text("Borrar") }
-                },
-            )
+                    },
+                    actions = {
+                        if (!defenseMode && selected.isNotEmpty()) TextButton(onClick = { vm.setCoverage(emptySet()) }) { Text("Borrar") }
+                        if (defenseMode && defense.isNotEmpty()) TextButton(onClick = { vm.setDefense(emptyList()) }) { Text("Borrar") }
+                    },
+                )
+                Segmented(
+                    listOf(false to "Cobertura", true to "Defensa"),
+                    defenseMode,
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                ) { vm.setDefenseMode(it) }
+            }
         },
     ) { padding ->
         if (d == null || mons.isEmpty()) {
@@ -133,6 +150,19 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
             return@Scaffold
         }
         val gen = ctx.effectiveGen(d)
+        if (defenseMode) {
+            DefenseContent(
+                d = d,
+                gen = gen,
+                mons = mons,
+                selected = defense,
+                padding = padding,
+                onToggle = vm::toggleDefense,
+                onOpen = onOpen,
+                onShowInList = onShowInList,
+            )
+            return@Scaffold
+        }
         // En la Gen 1 no hay Siniestro ni Acero: si estaban marcados, no cuentan.
         val attackers = remember(selected, gen) { selected.filter { k -> d.typesIn(gen).any { it.key == k } }.toSet() }
         val species = remember(mons) { mons.filter { !it.isForm } }
@@ -207,7 +237,7 @@ private fun AttackersCard(types: List<PokeType>, attackers: Set<String>, onToggl
 }
 
 @Composable
-private fun AttackerTile(type: PokeType, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun AttackerTile(type: PokeType, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier
@@ -235,7 +265,7 @@ private fun AttackerTile(type: PokeType, on: Boolean, modifier: Modifier, onClic
 
 /** Una franja con un trozo por grupo, de su tamaño: la cobertura de un vistazo. */
 @Composable
-private fun ShareBar(parts: List<Pair<Hit, Int>>, modifier: Modifier = Modifier) {
+internal fun ShareBar(parts: List<Pair<Hit, Int>>, modifier: Modifier = Modifier) {
     val total = parts.sumOf { it.second }.coerceAtLeast(1)
     Row(
         modifier
@@ -311,11 +341,12 @@ private fun AgainstTypesCard(c: Coverage) {
 
 /** Un tipo en discreto: su icono y el nombre, sin su color de fondo. */
 @Composable
-private fun SoftTypeBadge(type: PokeType) {
+internal fun SoftTypeBadge(type: PokeType) {
     Row(
         Modifier
             .height(28.dp)
             .clip(RoundedCornerShape(14.dp))
+            .typeLink(type)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(start = 2.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -411,7 +442,7 @@ private fun gainText(s: Suggestion): String = buildString {
 }
 
 @Composable
-private fun AddButton(onClick: () -> Unit) {
+internal fun AddButton(onClick: () -> Unit) {
     Box(
         Modifier
             .size(36.dp)
@@ -455,7 +486,7 @@ private fun BestSuggestion(s: Suggestion, onAdd: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    s.newSuper.forEach { TypeBadge(it, compact = true) }
+                    s.newSuper.forEach { TypeBadge(it, compact = true, link = false) }
                 }
             }
             if (s.unblocked.isNotEmpty()) {
@@ -573,7 +604,7 @@ private fun AgainstPokemonCard(d: Dex, gen: Int, c: Coverage, species: List<Mon>
 private const val WALLS_SHORT = 8
 
 /** "44 %"; si son pocos pero alguno, "<1 %" (un "0 %" haría pensar que no hay ninguno). */
-private fun percentText(n: Int, total: Int): String {
+internal fun percentText(n: Int, total: Int): String {
     if (n == 0) return "0 %"
     val p = n * 100f / total.coerceAtLeast(1)
     return if (p < 1f) "<1 %" else "${kotlin.math.round(p).toInt()} %"
@@ -594,7 +625,7 @@ private fun WallRow(m: Mon, x: Int, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(m.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Spacer(Modifier.height(2.dp))
-            TypeBadges(m.types, compact = true)
+            TypeBadges(m.types, compact = true, link = false)
         }
         Text(
             times(x),

@@ -137,7 +137,7 @@ fun MonRow(m: Mon, trailing: String?, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        TypeBadges(m.types, compact = true)
+        TypeBadges(m.types, compact = true, link = false)
         if (trailing != null) {
             Text(
                 trailing,

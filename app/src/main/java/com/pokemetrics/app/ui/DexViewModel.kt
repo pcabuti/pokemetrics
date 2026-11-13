@@ -286,6 +286,32 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_COVERAGE, types.joinToString(",")).apply()
     }
 
+    /** Los tipos marcados en el modo defensa (uno o dos, en el orden en que se marcaron; se guardan). */
+    private val _defense = MutableStateFlow(
+        prefs.getString(KEY_DEFENSE, null).orEmpty().split(',').filter { it.isNotBlank() }.take(2),
+    )
+    val defense: StateFlow<List<String>> = _defense.asStateFlow()
+
+    /** Toca un tipo del modo defensa: lo quita si estaba; si no, lo añade (con dos, el más antiguo se va). */
+    fun toggleDefense(type: String) {
+        val cur = _defense.value
+        setDefense(if (type in cur) cur - type else (cur + type).takeLast(2))
+    }
+
+    fun setDefense(types: List<String>) {
+        _defense.value = types
+        prefs.edit().putString(KEY_DEFENSE, types.joinToString(",")).apply()
+    }
+
+    /** El modo de la sección Tipos: cobertura (false) o defensa (true). Se guarda. */
+    private val _defenseMode = MutableStateFlow(prefs.getBoolean(KEY_DEFENSE_MODE, false))
+    val defenseMode: StateFlow<Boolean> = _defenseMode.asStateFlow()
+
+    fun setDefenseMode(on: Boolean) {
+        _defenseMode.value = on
+        prefs.edit().putBoolean(KEY_DEFENSE_MODE, on).apply()
+    }
+
     /**
      * El último Pokémon que se ha mirado en la ficha (también pasando de uno a
      * otro): al volver, la lista lo enseña y lo resalta un momento.
@@ -384,6 +410,8 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_QUERY = "query"
         const val KEY_LAYOUT = "layout"
         const val KEY_COVERAGE = "coverage"
+        const val KEY_DEFENSE = "defense"
+        const val KEY_DEFENSE_MODE = "defenseMode"
         const val KEY_VERSIONS = "versions"
         const val KEY_MOVE_QUERY = "moveQuery"
         const val KEY_ABILITY_QUERY = "abilityQuery"

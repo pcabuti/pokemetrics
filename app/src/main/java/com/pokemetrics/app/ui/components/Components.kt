@@ -4,6 +4,7 @@ package com.pokemetrics.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +44,22 @@ import com.pokemetrics.app.ui.theme.onTypeColor
 import com.pokemetrics.app.ui.theme.phaseColor
 import com.pokemetrics.app.ui.theme.typeColor
 
-/** El tipo, con su color. [compact] para las filas de la lista. */
+/**
+ * Abrir la página de un tipo (0.9.0, suyo: "si le doy a un tipo me tiene que
+ * llevar a una página del tipo... cuando no sea un botón"). La pone la
+ * navegación; las etiquetas de tipo ([TypeBadge]) la usan solas, salvo las que
+ * van dentro de algo que ya se toca (filas que abren un Pokémon, botones), que
+ * se ponen con `link = false`.
+ */
+val LocalTypeLink = staticCompositionLocalOf<((PokeType) -> Unit)?> { null }
+
+/** Si hay a dónde ir y el tipo tiene página ("???" no), al tocarlo se abre la suya. */
+@Composable
+fun Modifier.typeLink(type: PokeType, enabled: Boolean = true): Modifier {
+    val open = LocalTypeLink.current
+    return if (enabled && open != null && type.index >= 0) this.clickable { open(type) } else this
+}
+
 /**
  * El icono de un tipo: su círculo de color (siempre) y, encima, su símbolo
  * (en cuanto se ha bajado; luego queda guardado en el móvil).
@@ -69,11 +86,12 @@ fun TypeIcon(type: PokeType, size: Dp, modifier: Modifier = Modifier) {
  * en los juegos); la compacta, solo el nombre (para sitios estrechos).
  */
 @Composable
-fun TypeBadge(type: PokeType, compact: Boolean = false, modifier: Modifier = Modifier) {
+fun TypeBadge(type: PokeType, compact: Boolean = false, modifier: Modifier = Modifier, link: Boolean = true) {
     if (compact) {
         Box(
             modifier
                 .clip(RoundedCornerShape(4.dp))
+                .typeLink(type, link)
                 .background(typeColor(type.key))
                 .padding(horizontal = 5.dp, vertical = 1.dp),
         ) {
@@ -91,6 +109,7 @@ fun TypeBadge(type: PokeType, compact: Boolean = false, modifier: Modifier = Mod
         modifier
             .height(28.dp)
             .clip(RoundedCornerShape(14.dp))
+            .typeLink(type, link)
             .background(typeColor(type.key))
             .padding(start = 2.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -108,9 +127,9 @@ fun TypeBadge(type: PokeType, compact: Boolean = false, modifier: Modifier = Mod
 }
 
 @Composable
-fun TypeBadges(types: List<PokeType>, compact: Boolean = false) {
+fun TypeBadges(types: List<PokeType>, compact: Boolean = false, link: Boolean = true) {
     Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)) {
-        types.forEach { TypeBadge(it, compact) }
+        types.forEach { TypeBadge(it, compact, link = link) }
     }
 }
 

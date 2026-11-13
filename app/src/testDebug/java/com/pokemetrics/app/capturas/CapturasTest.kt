@@ -52,6 +52,7 @@ import com.pokemetrics.app.ui.moves.MoveDetailScreen
 import com.pokemetrics.app.ui.moves.MoveFiltersScreen
 import com.pokemetrics.app.ui.moves.MovesScreen
 import com.pokemetrics.app.ui.theme.PokemetricsTheme
+import com.pokemetrics.app.ui.types.TypeScreen
 import com.pokemetrics.app.ui.types.TypesScreen
 import org.junit.Rule
 import org.junit.Test
@@ -251,7 +252,7 @@ class CapturasTest {
     fun tiposVacio() {
         val vm = vm()
         vm.setCoverage(emptySet())
-        screen { TypesScreen(vm) {} }
+        screen { TypesScreen(vm, {}, {}) }
         shot("40-tipos-vacio")
     }
 
@@ -260,7 +261,7 @@ class CapturasTest {
     fun tiposTierra() {
         val vm = vm()
         vm.setCoverage(setOf("ground"))
-        screen { TypesScreen(vm) {} }
+        screen { TypesScreen(vm, {}, {}) }
         shot("41-tipos-tierra")
     }
 
@@ -269,7 +270,7 @@ class CapturasTest {
     fun tiposElectricoHielo() {
         val vm = vm()
         vm.setCoverage(setOf("electric", "ice"))
-        screen { TypesScreen(vm) {} }
+        screen { TypesScreen(vm, {}, {}) }
         shot("42-tipos-electrico-hielo")
     }
 
@@ -278,7 +279,7 @@ class CapturasTest {
     fun tiposLetraGrande() {
         val vm = vm()
         vm.setCoverage(setOf("ground", "ice"))
-        screen { TypesScreen(vm) {} }
+        screen { TypesScreen(vm, {}, {}) }
         shot("43-tipos-letra-grande")
     }
 
@@ -642,6 +643,53 @@ class CapturasTest {
         screen { AbilityFiltersScreen(vm) {} }
         listOf("Qué hace", "Generación").forEach { compose.onNodeWithText(it).performClick() }
         shot("67-filtros-habilidades-gen4-letra-grande")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun tiposDefensaUno() {
+        val vm = vm()
+        vm.setDefenseMode(true)
+        vm.setDefense(listOf("normal"))
+        screen { TypesScreen(vm, {}, {}) }
+        shot("68-tipos-defensa-normal")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun tiposDefensaDos() {
+        val vm = vm()
+        vm.setDefenseMode(true)
+        vm.setDefense(listOf("ghost", "poison"))
+        screen { TypesScreen(vm, {}, {}) }
+        shot("69-tipos-defensa-fantasma-veneno")
+    }
+
+    @Test
+    fun tiposDefensaVacio() {
+        val vm = vm()
+        vm.setDefenseMode(true)
+        vm.setDefense(emptyList())
+        screen { TypesScreen(vm, {}, {}) }
+        shot("70-tipos-defensa-vacio")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun paginaTipoFuego() {
+        val vm = vm()
+        screen { TypeScreen(vm, "fire", {}, {}, {}, {}, {}) }
+        shot("71-tipo-fuego")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL, fontScale = 1.3f)
+    fun paginaTipoFantasmaGen1() {
+        val vm = vm()
+        vm.setContext(GameContext(game = null, gen = 1))
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { TypeScreen(vm, "ghost", {}, {}, {}, {}, {}) }
+        shot("72-tipo-fantasma-gen1-letra-grande")
     }
 
     private companion object {

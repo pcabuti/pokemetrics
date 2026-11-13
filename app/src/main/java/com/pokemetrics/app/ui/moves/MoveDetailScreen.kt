@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,6 +84,7 @@ import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.components.TypeBadge
 import com.pokemetrics.app.ui.components.TypeIcon
 import com.pokemetrics.app.ui.components.TypeTag
+import com.pokemetrics.app.ui.components.typeLink
 import com.pokemetrics.app.ui.components.numberOrDash
 import com.pokemetrics.app.ui.components.priorityText
 import com.pokemetrics.app.ui.theme.phaseColor
@@ -411,7 +413,7 @@ private fun MoveHeader(m: Move, version: Int?) {
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TypeIcon(m.type, 56.dp)
+                TypeIcon(m.type, 56.dp, Modifier.clip(CircleShape).typeLink(m.type))
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(m.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
