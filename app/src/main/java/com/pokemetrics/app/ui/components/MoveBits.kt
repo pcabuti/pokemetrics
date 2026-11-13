@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pokemetrics.app.model.Hit
 import com.pokemetrics.app.model.MoveCategory
 import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.abbr
@@ -164,4 +165,21 @@ fun SmallTag(text: String, color: Color, modifier: Modifier = Modifier) {
             maxLines = 1,
         )
     }
+}
+
+// ---- Eficacia de un ataque (al revés que en la defensa: aquí, superefectivo es bueno)
+
+@Composable
+fun hitColor(hit: Hit): Color = when (hit) {
+    Hit.SUPER -> Color(0xFF3A9F55)
+    Hit.NEUTRAL -> MaterialTheme.colorScheme.outline
+    Hit.RESISTED -> Color(0xFFE8812F)
+    Hit.IMMUNE -> Color(0xFFD63D35)
+}
+
+fun hitLabel(hit: Hit): String = when (hit) {
+    Hit.SUPER -> "Superefectivo"
+    Hit.NEUTRAL -> "Normal"
+    Hit.RESISTED -> "Poco eficaz"
+    Hit.IMMUNE -> "No le afecta"
 }

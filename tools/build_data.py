@@ -925,6 +925,11 @@ def move_in(mid, g):
         v['rc'] = fraction(s['recoil'])
     if s.get('damage'):
         v['dmg'] = s['damage']
+    if s.get('ii') and c != 'st' and ident != 'future-sight':
+        v['ii'] = 1  # no le afectan las inmunidades de tipo (Sísmico en la Gen 1, Venganza...)
+    lo, hi = TYPELESS.get(ident, (9, 0))
+    if lo <= g <= hi:
+        v['nt'] = 1  # daño sin tipo: ×1 contra todo
     ef = move_effects(ident, g, s)
     if ef:
         v['ef'] = ef
@@ -939,6 +944,12 @@ def move_in(mid, g):
     if g >= VARIABLE_TYPE.get(ident, 99):
         v['vt'] = 1
     return v
+
+
+# CURADO (Bulbapedia): daño sin tipo, ×1 contra todos (Forcejeo desde la Gen 2; desde la Gen 5, Premonición
+# ya es psíquico de verdad: no afecta a los siniestros; Showdown lo marca como
+# que ignora inmunidades porque las mira al golpear, no al usarlo).
+TYPELESS = {'future-sight': (2, 4), 'doom-desire': (3, 4), 'beat-up': (2, 4), 'struggle': (2, 5)}
 
 
 # CURADO: movimientos cuya potencia cambia según algo, agrupados por ese algo, y

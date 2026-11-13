@@ -103,10 +103,45 @@ class Move(
     val damaging: Boolean get() = category != MoveCategory.STATUS
 
     /** Va contra otro Pokémon (lo que Protección puede parar). */
-    private val hitsOthers: Boolean
+    val hitsOthers: Boolean
         get() = target == null || target in setOf(
             MoveTarget.ONE, MoveTarget.ANY, MoveTarget.FOE, MoveTarget.FOES, MoveTarget.ADJACENT, MoveTarget.RANDOM,
         )
+
+    /** Hace daño a otro y Protección no lo para (Amago, Golpe Umbrío...). */
+    val bypassesProtect: Boolean get() = gen >= 2 && damaging && hitsOthers && MoveTrait.PROTECT !in traits
+
+    /** Sus efectos ("par", "conf", "up:atk"...), como vienen en los datos. */
+    val effectKeys: Set<String> = v.ef.toSet()
+    val effects: Set<MoveEffect> = v.ef.mapNotNull(MoveEffect::of).toSet()
+
+    /** Los cambios de stats que hace: hacia dónde, de quién y cuál ("any": uno al azar, Acupresión). */
+    val statChanges: List<Pair<StatDir, String>> = v.ef.mapNotNull { k ->
+        val c = k.indexOf(':')
+        if (c < 0) return@mapNotNull null
+        val dir = StatDir.entries.firstOrNull { it.prefix == k.substring(0, c) } ?: return@mapNotNull null
+        dir to k.substring(c + 1)
+    }
+
+    /** Por qué puede cambiar su potencia. */
+    val powerCases: Set<PowerCase> = v.vp.mapNotNull(PowerCase::of).toSet()
+    /** Su daño no sale de la potencia (Sísmico, Superdiente, Contraataque...). */
+    val fixedKind: FixedDamage? = FixedDamage.of(v.fd)
+    /** Su tipo cambia (Poder Oculto, Meteorobola, Don Natural, Sentencia, Tecno Shock). */
+    val variableType: Boolean get() = v.vt
+    val ignoresImmunity: Boolean get() = v.ii
+    /** Daño sin tipo (×1 contra todo). */
+    val typeless: Boolean get() = v.nt
+
+    /**
+     * La probabilidad de su efecto: la de los datos si no es seguro; 100 si lo
+     * es (en los que hacen daño y tienen efecto); null si no tiene.
+     */
+    val effectChance: Int?
+        get() = chance ?: if (damaging && v.ef.isNotEmpty()) 100 else null
+
+    /** Nunca falla contra otro (Rapidez, Golpe Aéreo, Esfera Aural...). */
+    val neverMisses: Boolean get() = accuracy == null && hitsOthers && (damaging || target != null)
 
     /** Su MT o MO en el juego [version] (null si no la hay). */
     fun machine(version: Int): String? = json.mt[version]
@@ -126,7 +161,7 @@ class Move(
             if (t in traits) out += t.label
         }
         // Protección para casi todo lo que va contra otro: se dice solo lo raro.
-        if (gen >= 2 && damaging && hitsOthers && MoveTrait.PROTECT !in traits) out += "No lo para Protección"
+        if (bypassesProtect) out += "No lo para Protección"
         return out
     }
 
@@ -145,79 +180,5 @@ class Move(
             val n = label.drop(2).toIntOrNull() ?: 0
             return if (label.startsWith("MO")) 1000 + n else n
         }
-    }
-}
-
-/** Por qué se ordena la lista de movimientos. */
-enum class MoveSort(val label: String, val header: String) {
-    NAME("Nombre", "Movimiento"),
-    TYPE("Tipo", "Tipo"),
-    CATEGORY("Categoría", "Cat."),
-    POWER("Potencia", "Pot."),
-    ACCURACY("Precisión", "Prec."),
-    PP("PP", "PP"),
-    PRIORITY("Prioridad", "Prio."),
-    MACHINE("MT/MO", "MT"),
-    GEN("Generación", "Gen"),
-}
-
-/** La búsqueda, el orden y los filtros de la lista de movimientos. */
-data class MoveQuery(
-    val search: String = "",
-    val sort: MoveSort = MoveSort.NAME,
-    val descending: Boolean = false,
-    val types: Set<String> = emptySet(),
-    val categories: Set<MoveCategory> = emptySet(),
-    /** Solo los que son MT o MO en el juego de referencia. */
-    val onlyMachines: Boolean = false,
-) {
-    val filtered: Boolean get() = types.isNotEmpty() || categories.isNotEmpty() || onlyMachines
-
-    fun matches(m: Move, version: Int?): Boolean {
-        if (types.isNotEmpty() && m.type.key !in types) return false
-        if (categories.isNotEmpty() && m.category !in categories) return false
-        if (onlyMachines && (version == null || m.machine(version) == null)) return false
-        return true
-    }
-
-    /** Filtra, busca (por el nombre, sin acentos) y ordena. */
-    fun apply(moves: List<Move>, version: Int?): List<Move> {
-        val needle = TextSearch.normalize(search)
-        val found = moves.filter { m ->
-            matches(m, version) && (needle.isEmpty() || needle.split(' ').all { it in TextSearch.normalize(m.name) })
-        }
-        return found.sortedWith(comparator(version))
-    }
-
-    fun comparator(version: Int?): Comparator<Move> {
-        val byName = compareBy<Move> { TextSearch.normalize(it.name) }
-        if (sort == MoveSort.NAME) return if (descending) byName.reversed() else byName
-        val value: (Move) -> Int? = when (sort) {
-            MoveSort.TYPE -> { m -> m.type.index }
-            MoveSort.CATEGORY -> { m -> m.category.ordinal }
-            MoveSort.POWER -> { m -> m.power }
-            MoveSort.ACCURACY -> { m -> m.accuracy ?: if (m.damaging) 101 else null }
-            MoveSort.PP -> { m -> m.pp }
-            MoveSort.PRIORITY -> { m -> m.priority }
-            MoveSort.MACHINE -> { m -> version?.let { v -> m.machine(v) }?.let { Move.machineOrder(it) } }
-            MoveSort.GEN -> { m -> m.originGen }
-            MoveSort.NAME -> { _ -> 0 }
-        }
-        return Comparator<Move> { a, b ->
-            val va = value(a)
-            val vb = value(b)
-            when {
-                va == null && vb == null -> 0
-                va == null -> 1 // los que no tienen valor, siempre al final
-                vb == null -> -1
-                else -> if (descending) vb.compareTo(va) else va.compareTo(vb)
-            }
-        }.then(byName)
-    }
-
-    companion object {
-        /** El sentido con el que se empieza al ordenar por algo: lo grande primero en los números. */
-        fun startsDescending(sort: MoveSort): Boolean =
-            sort in setOf(MoveSort.POWER, MoveSort.ACCURACY, MoveSort.PP, MoveSort.PRIORITY)
     }
 }

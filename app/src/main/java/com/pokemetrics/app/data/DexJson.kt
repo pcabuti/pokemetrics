@@ -115,6 +115,8 @@ data class DexJson(
                     vp = v["vp"]?.stringList().orEmpty(),
                     fd = v.strOrNull("fd"),
                     vt = v.intOr("vt", 0) == 1,
+                    ii = v.intOr("ii", 0) == 1,
+                    nt = v.intOr("nt", 0) == 1,
                 )
             },
             mt = o["mt"]?.jsonObject?.entries?.associate { (vg, label) -> vg.toInt() to label.jsonPrimitive.content }.orEmpty(),
@@ -244,6 +246,10 @@ data class MoveVariantJson(
     val fd: String? = null,
     /** Su tipo cambia (Poder Oculto, Meteorobola...). */
     val vt: Boolean = false,
+    /** No le afectan las inmunidades de tipo (Sísmico en la Gen 1, Venganza). */
+    val ii: Boolean = false,
+    /** Daño sin tipo: ×1 contra todo (Premonición hasta la Gen 4, Paliza...). */
+    val nt: Boolean = false,
 ) {
     operator fun contains(gen: Int) = gen >= g[0] && gen <= g[1]
 }

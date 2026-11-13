@@ -3,6 +3,7 @@
 package com.pokemetrics.app.ui.moves
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,13 +54,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.data.LearnMethod
 import com.pokemetrics.app.data.Learnsets
 import com.pokemetrics.app.data.MoveVariantJson
+import com.pokemetrics.app.model.Access
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.Learning
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Move
+import com.pokemetrics.app.model.MoveAccess
 import com.pokemetrics.app.model.MoveCategory
 import com.pokemetrics.app.model.MoveLearner
+import com.pokemetrics.app.model.MoveRoute
+import com.pokemetrics.app.model.Phase
+import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.CardBottom
 import com.pokemetrics.app.ui.components.CardTop
@@ -66,6 +74,7 @@ import com.pokemetrics.app.ui.components.CategoryIcon
 import com.pokemetrics.app.ui.components.CategoryLabel
 import com.pokemetrics.app.ui.components.MonRow
 import com.pokemetrics.app.ui.components.Pill
+import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.Segmented
 import com.pokemetrics.app.ui.components.SmallTag
@@ -75,6 +84,7 @@ import com.pokemetrics.app.ui.components.TypeIcon
 import com.pokemetrics.app.ui.components.TypeTag
 import com.pokemetrics.app.ui.components.numberOrDash
 import com.pokemetrics.app.ui.components.priorityText
+import com.pokemetrics.app.ui.theme.phaseColor
 import com.pokemetrics.app.ui.theme.tabular
 import com.pokemetrics.app.ui.theme.typeColor
 
@@ -97,6 +107,7 @@ fun MoveDetailScreen(
     val mons by vm.mons.collectAsStateWithLifecycle()
     val learnsets by vm.learnsets.collectAsStateWithLifecycle()
     val version by vm.version.collectAsStateWithLifecycle()
+    val access by vm.moveAccess.collectAsStateWithLifecycle()
     val d = dex
 
     val ids = remember(id) {
@@ -163,6 +174,8 @@ fun MoveDetailScreen(
             } else {
                 MovePage(
                     move, d, ctx, mons, learnsets, version,
+                    access = if (ctx.game == null) null else (access?.get(move.id) ?: if (access == null) null else MoveAccess.EMPTY),
+                    accessLoading = ctx.game != null && access == null,
                     onVersion = { v -> vm.setVersion(gen, v) },
                     onOpenMon = onOpenMon,
                     onShowInList = { onShowInList(move.id) },
@@ -180,6 +193,8 @@ private fun MovePage(
     mons: List<Mon>,
     learnsets: Learnsets?,
     version: Int?,
+    access: MoveAccess?,
+    accessLoading: Boolean,
     onVersion: (Int) -> Unit,
     onOpenMon: (Int) -> Unit,
     onShowInList: () -> Unit,
@@ -204,6 +219,11 @@ private fun MovePage(
         item { MoveHeader(m, version) }
         item { Spacer(Modifier.height(12.dp)) }
         item { WhatItDoes(m) }
+        val gameName = ctx.game?.let { d.games[it]?.n }
+        if (gameName != null) {
+            item { Spacer(Modifier.height(12.dp)) }
+            item { InGameCard(gameName, access, accessLoading, onOpenMon) }
+        }
         val spans = spans(m)
         if (spans.size > 1) {
             item { Spacer(Modifier.height(12.dp)) }
@@ -266,6 +286,105 @@ private fun learnedHow(l: MoveLearner, method: LearnMethod?, m: Move, version: I
     LearnMethod.LIGHT_BALL -> "Bola Luminosa"
     LearnMethod.EGG -> if (LearnMethod.LIGHT_BALL in l.learner.methods) "Bola Luminosa" else null
     else -> null
+}
+
+/**
+ * Cuándo se puede tener en el juego: lo antes posible por cada forma de
+ * aprenderlo (subiendo de nivel, MT/MO, tutor, huevo), con quién y dónde.
+ * Tocar una forma abre la ficha de ese Pokémon.
+ */
+@Composable
+private fun InGameCard(gameName: String, access: MoveAccess?, loading: Boolean, onOpenMon: (Int) -> Unit) {
+    val best = access?.best
+    Section(
+        "En $gameName",
+        subtitle = when {
+            access == null || access.always -> null
+            best == null || best.phase == Phase.NONE -> "No se consigue en el juego"
+            else -> "Como pronto: ${best.label.replaceFirstChar { it.lowercase() }}"
+        },
+    ) {
+        when {
+            access == null -> Text(
+                if (loading) "Calculando…" else "",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            access.always -> Text("Lo usa cualquier Pokémon que se quede sin PP.", style = MaterialTheme.typography.bodyMedium)
+            access.routes.isEmpty() -> Text(
+                "Ningún Pokémon de este juego lo aprende (sin contar eventos ni Poké Transfer).",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            else -> {
+                LearnWay.entries.mapNotNull { access.routes[it] }.forEachIndexed { i, r ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    RouteRow(r) { onOpenMon(r.mon.id) }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Lo antes posible de cada forma: el Pokémon es el primero que se tiene que lo aprenda así; " +
+                        "las medallas cuentan también la MT, el tutor o la guardería. Sin eventos ni Poké Transfer.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RouteRow(r: MoveRoute, onClick: () -> Unit) {
+    val title = when (r.way) {
+        LearnWay.LEVEL -> "Subiendo de nivel"
+        LearnWay.MACHINE -> r.source?.key ?: "MT/MO"
+        LearnWay.TUTOR -> "Tutor"
+        LearnWay.EGG -> "Huevo"
+    }
+    val main = when (r.way) {
+        LearnWay.LEVEL -> r.mon.displayName + (r.level?.let { if (it <= 1) ", desde que lo tienes" else ", al nivel $it" } ?: ", al cambiar de forma")
+        LearnWay.MACHINE, LearnWay.TUTOR -> r.source?.where ?: r.mon.displayName
+        LearnWay.EGG -> r.mon.displayName + (r.father?.let { ", con un padre ${it.displayName} que lo sepa" } ?: ", de una madre con la Bola Luminosa")
+    }
+    val detail = when (r.way) {
+        LearnWay.MACHINE, LearnWay.TUTOR -> "Lo aprende ${r.mon.displayName}, entre otros"
+        else -> null
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PokeImage(Sprites.icon(r.mon.id, r.mon.gen), Modifier.size(36.dp))
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text(main, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            detail?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        AccessTag(r.access)
+    }
+}
+
+/** Cuándo, en una etiqueta: las medallas o la fase, en su color. */
+@Composable
+private fun AccessTag(a: Access) {
+    val text = when (a.phase) {
+        Phase.PRE -> when (val b = a.badges ?: 0) {
+            0 -> "Ya"
+            1 -> "1 medalla"
+            else -> "$b medallas"
+        }
+        Phase.POST -> "Post"
+        Phase.TRADE -> "Interc."
+        Phase.NONE -> "No está"
+    }
+    SmallTag(text, phaseColor(a.phase))
 }
 
 /** Quién es: su tipo y categoría sobre el color del tipo, y sus números en grande. */

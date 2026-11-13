@@ -47,16 +47,20 @@ object Progress {
      * Las medallas que hacen falta para conseguirlo durante la aventura (0 a 8);
      * null si no se consigue antes de acabar la historia.
      */
-    fun badgesFor(a: Availability): Int? {
-        if (a.phase != Phase.PRE) return null
-        val order = a.order ?: return null
-        return WHITE.indexOfFirst { order <= it }.takeIf { it >= 0 } ?: 8
+    fun badgesFor(a: Availability): Int? = badgesFor(a.phase, a.order)
+
+    fun badgesFor(phase: Phase, order: Int?): Int? {
+        if (phase != Phase.PRE) return null
+        val o = order ?: return null
+        return WHITE.indexOfFirst { o <= it }.takeIf { it >= 0 } ?: 8
     }
 
-    fun reachable(a: Availability, step: Int): Boolean = when {
-        step >= FINISHED -> a.obtainable
-        a.phase != Phase.PRE -> false
-        else -> (a.order ?: Int.MAX_VALUE) <= WHITE[step]
+    fun reachable(a: Availability, step: Int): Boolean = reachable(a.phase, a.order, step)
+
+    fun reachable(phase: Phase, order: Int?, step: Int): Boolean = when {
+        step >= FINISHED -> phase == Phase.PRE || phase == Phase.POST
+        phase != Phase.PRE -> false
+        else -> (order ?: Int.MAX_VALUE) <= WHITE[step]
     }
 }
 

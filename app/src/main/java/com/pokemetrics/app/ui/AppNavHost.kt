@@ -65,6 +65,7 @@ import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
 import com.pokemetrics.app.ui.moves.MoveDetailScreen
+import com.pokemetrics.app.ui.moves.MoveFiltersScreen
 import com.pokemetrics.app.ui.moves.MovesScreen
 import com.pokemetrics.app.ui.types.TypesScreen
 
@@ -158,7 +159,11 @@ fun AppNavHost() {
                 )
             }
             composable(Section.MOVES.route) { entry ->
-                MovesScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("move/$id") })
+                MovesScreen(
+                    vm = vm,
+                    onOpen = { id -> if (entry.isActive()) nav.navigate("move/$id") },
+                    onFilters = { if (entry.isActive()) nav.navigate("moveFilters") },
+                )
             }
             composable(Section.ABILITIES.route) { entry ->
                 AbilitiesScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("ability/$id") })
@@ -171,6 +176,9 @@ fun AppNavHost() {
             }
             composable("filters") { entry ->
                 FiltersScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
+            }
+            composable("moveFilters") { entry ->
+                MoveFiltersScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
             }
             composable("detail/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
                 DetailScreen(

@@ -137,20 +137,65 @@ object StateCodec {
     fun encode(q: MoveQuery): String = buildJsonObject {
         put("sort", q.sort.name)
         put("descending", q.descending)
+        put("progress", q.progress)
+        put("hidePost", q.hidePost)
+        put("hideTrade", q.hideTrade)
+        put("hideMissing", q.hideMissing)
+        put("ways", strings(q.ways.map { it.name }))
         put("types", strings(q.types))
+        put("typesNot", strings(q.typesNot))
         put("categories", strings(q.categories.map { it.name }))
-        put("onlyMachines", q.onlyMachines)
+        // En orden: "contra Agua/Tierra".
+        put("against", JsonArray(q.against.map { JsonPrimitive(it) }))
+        put("hits", strings(q.hits.map { it.name }))
+        put("ranges", JsonObject(q.ranges.entries.associate { (m, b) -> m.name to ints(listOf(b.min, b.max)) }))
+        put("neverMisses", q.neverMisses)
+        put("powerCases", strings(q.powerCases.map { it.name }))
+        put("fixedDamage", strings(q.fixedDamage.map { it.name }))
+        put("variableType", q.variableType)
+        put("effects", strings(q.effects.map { it.name }))
+        put("statDirs", strings(q.statDirs.map { it.name }))
+        put("stats", strings(q.stats.map { it.name }))
+        put("features", strings(q.features.map { it.name }))
+        put("boosts", strings(q.boosts.map { it.name }))
+        put("targets", strings(q.targets.map { it.name }))
+        put("gens", ints(q.gens))
     }.toString()
 
     fun decodeMoveQuery(text: String?): MoveQuery {
         val o = parse(text) ?: return MoveQuery()
         val d = MoveQuery()
+        // Hasta la 0.5.0, "Solo MT/MO" era un interruptor aparte.
+        val ways = o.enumSet<LearnWay>("ways") + if (o.bool("onlyMachines") == true) setOf(LearnWay.MACHINE) else emptySet()
         return MoveQuery(
             sort = o.enumOf("sort", d.sort),
             descending = o.bool("descending") ?: d.descending,
+            progress = o.int("progress")?.coerceIn(0, Progress.FINISHED),
+            hidePost = o.bool("hidePost") ?: d.hidePost,
+            hideTrade = o.bool("hideTrade") ?: d.hideTrade,
+            hideMissing = o.bool("hideMissing") ?: d.hideMissing,
+            ways = ways,
             types = o.stringSet("types"),
+            typesNot = o.stringSet("typesNot"),
             categories = o.enumSet<MoveCategory>("categories"),
-            onlyMachines = o.bool("onlyMachines") ?: d.onlyMachines,
+            against = o.list("against").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct().take(2),
+            hits = o.enumSet<Hit>("hits"),
+            ranges = (o["ranges"] as? JsonObject)?.entries?.mapNotNull { (k, v) ->
+                val m = MoveStat.entries.firstOrNull { it.name == k } ?: return@mapNotNull null
+                val pair = runCatching { v.jsonArray.mapNotNull { it.jsonPrimitive.intOrNull } }.getOrNull()
+                if (pair == null || pair.size != 2) null else m to Bounds(pair[0], pair[1])
+            }?.toMap().orEmpty(),
+            neverMisses = o.bool("neverMisses") ?: d.neverMisses,
+            powerCases = o.enumSet<PowerCase>("powerCases"),
+            fixedDamage = o.enumSet<FixedDamage>("fixedDamage"),
+            variableType = o.bool("variableType") ?: d.variableType,
+            effects = o.enumSet<MoveEffect>("effects"),
+            statDirs = o.enumSet<StatDir>("statDirs"),
+            stats = o.enumSet<StatKey>("stats"),
+            features = o.enumSet<MoveFeature>("features"),
+            boosts = o.enumSet<AbilityBoost>("boosts"),
+            targets = o.enumSet<TargetGroup>("targets"),
+            gens = o.intSet("gens").filter { it in 1..MAX_GEN }.toSet(),
         )
     }
 

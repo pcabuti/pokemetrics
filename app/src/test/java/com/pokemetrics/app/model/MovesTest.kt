@@ -106,15 +106,17 @@ class MoveDataTest {
     @Test
     fun moveQuery() {
         val all = dex.movesIn(5)
-        val byPower = MoveQuery(sort = MoveSort.POWER, descending = true).apply(all, 11)
+        val env = MoveEnv(dex, 11)
+        val byPower = MoveQuery(sort = MoveSort.POWER, descending = true).apply(all, env)
         assertEquals("explosion", byPower.first().key)
-        assertEquals(101, MoveQuery(onlyMachines = true).apply(all, 11).size) // 95 MT y 6 MO
-        val tms = MoveQuery(onlyMachines = true, sort = MoveSort.MACHINE).apply(all, 11)
+        val machines = MoveQuery(ways = setOf(LearnWay.MACHINE))
+        assertEquals(101, machines.apply(all, env).size) // 95 MT y 6 MO
+        val tms = machines.copy(sort = MoveSort.MACHINE).apply(all, env)
         assertEquals("MT01", tms.first().machine(11))
         assertEquals("MO06", tms.last().machine(11))
-        val found = MoveQuery(search = "terre").apply(all, 11).map { it.key }
+        val found = MoveQuery(search = "terre").apply(all, env).map { it.key }
         assertTrue("earthquake" in found)
-        val fire = MoveQuery(types = setOf("fire"), categories = setOf(MoveCategory.SPECIAL)).apply(all, 11)
+        val fire = MoveQuery(types = setOf("fire"), categories = setOf(MoveCategory.SPECIAL)).apply(all, env)
         assertTrue(fire.isNotEmpty() && fire.all { it.type.key == "fire" && it.category == MoveCategory.SPECIAL })
     }
 
@@ -187,10 +189,21 @@ class LearnsetsTest {
 
     @Test
     fun stateCodec() {
-        val q = MoveQuery(sort = MoveSort.POWER, descending = true, types = setOf("fire"),
-            categories = setOf(MoveCategory.SPECIAL), onlyMachines = true)
+        val q = MoveQuery(
+            sort = MoveSort.POWER, descending = true, types = setOf("fire"), typesNot = setOf("normal"),
+            categories = setOf(MoveCategory.SPECIAL), ways = setOf(LearnWay.MACHINE, LearnWay.EGG),
+            progress = 3, hidePost = true, hideTrade = true, hideMissing = true,
+            against = listOf("water", "ground"), hits = setOf(Hit.SUPER),
+            ranges = mapOf(MoveStat.POWER to Bounds(80, 120), MoveStat.PRIORITY to Bounds(1, 5)), neverMisses = true,
+            powerCases = setOf(PowerCase.WEIGHT), fixedDamage = setOf(FixedDamage.LEVEL), variableType = true,
+            effects = setOf(MoveEffect.PARALYSIS), statDirs = setOf(StatDir.UP_SELF), stats = setOf(StatKey.SPEED),
+            features = setOf(MoveFeature.CONTACT), boosts = setOf(AbilityBoost.TECHNICIAN),
+            targets = setOf(TargetGroup.SPREAD), gens = setOf(4, 5),
+        )
         assertEquals(q, StateCodec.decodeMoveQuery(StateCodec.encode(q)))
         assertEquals(MoveQuery(), StateCodec.decodeMoveQuery("{rubbish"))
+        // Lo guardado por la 0.5.0: "Solo MT/MO".
+        assertEquals(setOf(LearnWay.MACHINE), StateCodec.decodeMoveQuery("""{"onlyMachines":true}""").ways)
         val versions = mapOf(4 to 9, 3 to 5)
         assertEquals(versions, StateCodec.decodeVersions(StateCodec.encodeVersions(versions)))
         assertEquals(setOf(57, 89), StateCodec.decodeQuery(StateCodec.encode(Query(moves = setOf(57, 89)))).moves)

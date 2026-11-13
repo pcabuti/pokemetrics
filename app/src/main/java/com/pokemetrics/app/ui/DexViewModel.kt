@@ -17,7 +17,12 @@ import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Learning
 import com.pokemetrics.app.model.Move
 import com.pokemetrics.app.model.MoveIndex
+import com.pokemetrics.app.model.LearnWay
+import com.pokemetrics.app.model.MoveAccess
+import com.pokemetrics.app.model.MoveAccessCalc
+import com.pokemetrics.app.model.MoveEnv
 import com.pokemetrics.app.model.MoveQuery
+import com.pokemetrics.app.model.way
 import com.pokemetrics.app.model.MoveSort
 import com.pokemetrics.app.model.TextSearch
 import com.pokemetrics.app.model.ListLayout
@@ -144,9 +149,29 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val moveResults: StateFlow<List<Move>> = combine(moves, _moveQuery, version) { ms, q, v -> q.apply(ms, v) }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Cómo se aprende cada movimiento en el juego de referencia (para el filtro "Cómo se aprende"). */
+    private val moveWays: StateFlow<Map<Int, Set<LearnWay>>?> = combine(_learnsets, version) { ls, v ->
+        if (ls == null || v == null) null
+        else ls.methodsByMove(v).mapValues { (_, methods) -> methods.map { it.way }.toSet() }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * Con juego (Pokémon Blanco): cuándo se puede tener cada movimiento y cómo
+     * (con quién, la MT, el tutor o la cría). Sin juego, null.
+     */
+    val moveAccess: StateFlow<Map<Int, MoveAccess>?> = combine(_dex.filterNotNull(), _context, mons, _learnsets) { d, c, ms, ls ->
+        val game = c.game?.let { d.games[it] }
+        if (game == null || ls == null || ms.isEmpty()) null else MoveAccessCalc.compute(ls, game, ms)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Todo lo que hace falta para filtrar y ordenar los movimientos. */
+    val moveEnv: StateFlow<MoveEnv?> = combine(_dex.filterNotNull(), version, moveWays, moveAccess) { d, v, w, a ->
+        MoveEnv(d, v, w, a)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val moveResults: StateFlow<List<Move>> = combine(moves, _moveQuery, moveEnv) { ms, q, env ->
+        if (env == null) emptyList() else q.apply(ms, env)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun updateMoveQuery(change: (MoveQuery) -> MoveQuery) {
         val q = change(_moveQuery.value)

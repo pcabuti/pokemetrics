@@ -59,6 +59,21 @@ class Learnsets private constructor(private val byKey: Map<Long, Learnset>) {
 
     fun of(pokemon: Int, version: Int): Learnset? = byKey[key(pokemon, version)]
 
+    /** Lo que aprende cada Pokémon en el juego [version], por id del Pokémon. */
+    fun inVersion(version: Int): Map<Int, Learnset> =
+        byKey.entries.filter { (it.key and 0xFFFF).toInt() == version }.associate { (it.key shr 16).toInt() to it.value }
+
+    /** Cómo se aprende cada movimiento en el juego [version] (de cualquiera que lo aprenda). */
+    fun methodsByMove(version: Int): Map<Int, Set<LearnMethod>> {
+        val out = HashMap<Int, MutableSet<LearnMethod>>()
+        for (l in inVersion(version).values) {
+            for (method in LearnMethod.entries) {
+                for (m in l.moves(method)) out.getOrPut(m) { HashSet() } += method
+            }
+        }
+        return out
+    }
+
     /** Los juegos en los que hay datos de [pokemon]. */
     fun versionsOf(pokemon: Int): List<Int> =
         byKey.keys.filter { (it shr 16).toInt() == pokemon }.map { (it and 0xFFFF).toInt() }.sorted()

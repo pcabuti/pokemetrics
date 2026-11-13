@@ -22,34 +22,33 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,25 +74,29 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pokemetrics.app.model.Access
 import com.pokemetrics.app.model.Dex
+import com.pokemetrics.app.model.Effectiveness
+import com.pokemetrics.app.model.Hit
 import com.pokemetrics.app.model.MAX_GEN
 import com.pokemetrics.app.model.Move
-import com.pokemetrics.app.model.MoveCategory
-import com.pokemetrics.app.model.MoveQuery
+import com.pokemetrics.app.model.MoveFilterChip
 import com.pokemetrics.app.model.MoveSort
+import com.pokemetrics.app.model.Phase
+import com.pokemetrics.app.model.PokeType
+import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.CategoryIcon
 import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.FastScroller
-import com.pokemetrics.app.ui.components.Pill
+import com.pokemetrics.app.ui.components.RemovableChip
 import com.pokemetrics.app.ui.components.SearchField
-import com.pokemetrics.app.ui.components.TypeGrid
-import com.pokemetrics.app.ui.components.TypeMark
 import com.pokemetrics.app.ui.components.TypeTag
-import com.pokemetrics.app.ui.components.categoryColor
+import com.pokemetrics.app.ui.components.hitColor
 import com.pokemetrics.app.ui.components.numberOrDash
 import com.pokemetrics.app.ui.components.priorityText
 import com.pokemetrics.app.ui.list.ContextSheet
+import com.pokemetrics.app.ui.theme.phaseColor
 import com.pokemetrics.app.ui.theme.tabular
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -101,23 +104,28 @@ import kotlinx.coroutines.flow.first
 /**
  * Todos los movimientos del contexto en una tabla, como la de los Pokémon: el
  * nombre fijo a la izquierda y, a la derecha, tipo, categoría, potencia,
- * precisión, PP, prioridad y su MT/MO. Tocar una cabecera ordena por ella.
- * Arriba, buscar y filtrar por categoría, tipo y "solo MT/MO".
+ * precisión, PP, prioridad y su MT/MO (con juego, también las medallas que
+ * hacen falta para tenerlo; con la eficacia filtrada, el multiplicador).
+ * Tocar una cabecera ordena por ella. Arriba, buscar y los filtros (su
+ * pantalla, y los puestos en una línea, que se quitan tocándolos).
  */
 @Composable
-fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
+fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val query by vm.moveQuery.collectAsStateWithLifecycle()
     val all by vm.moves.collectAsStateWithLifecycle()
     val results by vm.moveResults.collectAsStateWithLifecycle()
     val version by vm.version.collectAsStateWithLifecycle()
+    val env by vm.moveEnv.collectAsStateWithLifecycle()
     val lastMove by vm.lastMove.collectAsStateWithLifecycle()
 
     var searching by rememberSaveable { mutableStateOf(query.search.isNotEmpty()) }
     var showContext by remember { mutableStateOf(false) }
-    var showTypes by remember { mutableStateOf(false) }
     val d = dex
+    val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
+    val hasGame = ctx.game != null
+    val chips = if (d != null) query.activeFilters(d, gen, hasGame) else emptyList()
     val listState = rememberLazyListState()
     val keyboard = LocalSoftwareKeyboardController.current
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -129,7 +137,7 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
     BackHandler(enabled = searching) { closeSearch() }
 
     // Al cambiar el orden, los filtros o la búsqueda, arriba del todo (al volver de una ficha, no).
-    val listKey = "${query.sort}|${query.descending}|${query.search}|${query.types}|${query.categories}|${query.onlyMachines}|$ctx|$version"
+    val listKey = "$query|$ctx|$version"
     var lastKey by rememberSaveable { mutableStateOf(listKey) }
     LaunchedEffect(listKey) {
         if (listKey != lastKey) {
@@ -188,6 +196,11 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
                     if (!searching) {
                         IconButton(onClick = { searching = true }) { Icon(Icons.Filled.Search, contentDescription = "Buscar") }
                     }
+                    IconButton(onClick = onFilters) {
+                        BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
+                            Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
                 scrollBehavior = scrollBehavior,
@@ -199,25 +212,39 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
                 .padding(padding)
                 .fillMaxSize(),
         ) {
-            if (d == null || all.isEmpty()) {
+            val e = env
+            if (d == null || all.isEmpty() || e == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 return@Column
             }
-            val versionShort = version?.let { d.version(it)?.short }
-            FilterStrip(d, query, versionShort, onTypes = { showTypes = true }) { change -> vm.updateMoveQuery(change) }
+            if (chips.isNotEmpty()) {
+                MoveChipsBar(
+                    chips = chips,
+                    onRemove = { f -> vm.updateMoveQuery(f.remove) },
+                    onClearAll = { vm.updateMoveQuery { it.cleared() } },
+                )
+            }
+            val against = remember(query.against, gen, d) { query.againstTypes(d, gen) }
             MoveTable(
+                dex = d,
                 results = results,
                 version = version,
-                versionShort = versionShort,
-                sort = query.sort,
+                versionShort = version?.let { d.version(it)?.short },
+                against = against,
+                accessOf = if (e.access != null) {
+                    { m: Move -> e.accessOf(m).let { a -> if (query.ways.isEmpty()) a.best else a.bestOf(query.ways) } }
+                } else {
+                    null
+                },
+                sort = query.effectiveSort(e),
                 descending = query.descending,
                 listState = listState,
                 highlighted = lastMove,
                 onSort = vm::sortMovesBy,
                 onOpen = onOpen,
                 empty = {
-                    EmptyMoves(query.filtered || query.search.isNotEmpty()) {
-                        vm.updateMoveQuery { MoveQuery(sort = it.sort, descending = it.descending) }
+                    EmptyMoves(chips.isNotEmpty() || query.search.isNotEmpty()) {
+                        vm.updateMoveQuery { it.cleared().copy(search = "") }
                         if (searching) closeSearch()
                     }
                 },
@@ -228,24 +255,14 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
     if (showContext && d != null) {
         ContextSheet(dex = d, ctx = ctx, onChange = vm::setContext, onDismiss = { showContext = false })
     }
-    if (showTypes && d != null) {
-        TypeSheet(d, ctx.effectiveGen(d), query.types, onDismiss = { showTypes = false }) { types ->
-            vm.updateMoveQuery { it.copy(types = types) }
-        }
-    }
 }
 
-/**
- * Los filtros, en una línea que se desliza: las tres categorías, el tipo (abre
- * la rejilla) y "solo MT/MO" (del juego de referencia).
- */
+/** Los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay alguno. */
 @Composable
-private fun FilterStrip(
-    d: Dex,
-    q: MoveQuery,
-    versionShort: String?,
-    onTypes: () -> Unit,
-    update: ((MoveQuery) -> MoveQuery) -> Unit,
+private fun MoveChipsBar(
+    chips: List<MoveFilterChip>,
+    onRemove: (MoveFilterChip) -> Unit,
+    onClearAll: () -> Unit,
 ) {
     LazyRow(
         Modifier
@@ -255,68 +272,9 @@ private fun FilterStrip(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item {
-            val types = d.types.filter { it.key in q.types }
-            Pill(
-                text = when {
-                    types.isEmpty() -> "Tipo ▾"
-                    types.size <= 2 -> types.joinToString(" o ") { it.name } + " ▾"
-                    else -> "${types.size} tipos ▾"
-                },
-                selected = types.isNotEmpty(),
-                onClick = onTypes,
-            )
-        }
-        val cats = listOf(MoveCategory.PHYSICAL, MoveCategory.SPECIAL, MoveCategory.STATUS)
-        cats.forEach { c ->
-            item {
-                Pill(c.label, selected = c in q.categories, dot = categoryColor(c)) {
-                    update { it.copy(categories = if (c in it.categories) it.categories - c else it.categories + c) }
-                }
-            }
-        }
-        item {
-            Pill("Solo MT/MO", selected = q.onlyMachines) {
-                update { it.copy(onlyMachines = !it.onlyMachines) }
-            }
-        }
-        if (q.filtered) {
-            item {
-                TextButton(onClick = { update { it.copy(types = emptySet(), categories = emptySet(), onlyMachines = false) } }) {
-                    Text("Quitar")
-                }
-            }
-        }
-    }
-}
-
-/** La rejilla de tipos para filtrar (tocar uno lo marca o lo quita). */
-@Composable
-private fun TypeSheet(d: Dex, gen: Int, selected: Set<String>, onDismiss: () -> Unit, onChange: (Set<String>) -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Tipo del movimiento", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                if (selected.isNotEmpty()) TextButton(onClick = { onChange(emptySet()) }) { Text("Quitar") }
-            }
-            Text(
-                "Los marcados (uno u otro).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            TypeGrid(d.typesIn(gen), mark = { if (it.key in selected) TypeMark.ON else TypeMark.OFF }) { t ->
-                onChange(if (t.key in selected) selected - t.key else selected + t.key)
-            }
+        items(chips, key = { it.label }) { f -> RemovableChip(f.label) { onRemove(f) } }
+        if (chips.size >= 2) {
+            item { TextButton(onClick = onClearAll) { Text("Quitar todos") } }
         }
     }
 }
@@ -331,6 +289,8 @@ private val TableEnd = 8.dp
 /** Una columna de la tabla de movimientos: su orden, su cabecera y su ancho (a letra normal). */
 @Immutable
 private enum class MoveColumn(val sort: MoveSort, val width: Dp, val end: Boolean) {
+    /** El multiplicador contra los tipos elegidos en la eficacia (solo si hay). */
+    EFFECT(MoveSort.EFFECT, 34.dp, true),
     TYPE(MoveSort.TYPE, 40.dp, false),
     CATEGORY(MoveSort.CATEGORY, 34.dp, false),
     POWER(MoveSort.POWER, 38.dp, true),
@@ -338,6 +298,8 @@ private enum class MoveColumn(val sort: MoveSort, val width: Dp, val end: Boolea
     PP(MoveSort.PP, 30.dp, true),
     PRIORITY(MoveSort.PRIORITY, 36.dp, true),
     MACHINE(MoveSort.MACHINE, 44.dp, true),
+    /** Con juego: las medallas que hacen falta para tenerlo ("Post", "Int.", "—"). */
+    ACCESS(MoveSort.ACCESS, 38.dp, true),
 }
 
 @Immutable
@@ -349,9 +311,12 @@ private class MoveTableSizes(fontScale: Float) {
 
 @Composable
 private fun MoveTable(
+    dex: Dex,
     results: List<Move>,
     version: Int?,
     versionShort: String?,
+    against: List<PokeType>,
+    accessOf: ((Move) -> Access)?,
     sort: MoveSort,
     descending: Boolean,
     listState: androidx.compose.foundation.lazy.LazyListState,
@@ -363,7 +328,19 @@ private fun MoveTable(
     val scroll = rememberScrollState()
     val fontScale = LocalDensity.current.fontScale
     val sizes = remember(fontScale) { MoveTableSizes(fontScale) }
-    val columns = remember(version) { MoveColumn.entries.filter { it != MoveColumn.MACHINE || version != null } }
+    val hasAgainst = against.isNotEmpty()
+    val hasAccess = accessOf != null
+    val columns = remember(version, hasAgainst, hasAccess) {
+        MoveColumn.entries.filter {
+            when (it) {
+                MoveColumn.MACHINE -> version != null
+                MoveColumn.EFFECT -> hasAgainst
+                MoveColumn.ACCESS -> hasAccess
+                else -> true
+            }
+        }
+    }
+    val cells = remember(dex, against, accessOf) { MoveCells(dex, against, accessOf) }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -383,13 +360,13 @@ private fun MoveTable(
                 Box(Modifier.fillMaxSize()) {
                     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                         itemsIndexed(results, key = { _, m -> m.id }) { i, m ->
-                            MoveRow(m, columns, widths, sizes, version, sort, i % 2 == 1, m.id == highlighted, scroll) { onOpen(m.id) }
+                            MoveRow(m, columns, widths, sizes, version, cells, sort, i % 2 == 1, m.id == highlighted, scroll) { onOpen(m.id) }
                         }
                     }
                     FastScroller(
                         state = listState,
                         count = results.size,
-                        label = { i -> results.getOrNull(i)?.let { bubble(it, sort, version) } ?: "" },
+                        label = { i -> results.getOrNull(i)?.let { bubble(it, sort, version, cells) } ?: "" },
                         modifier = Modifier.matchParentSize(),
                     )
                 }
@@ -409,7 +386,13 @@ private fun MoveTable(
     }
 }
 
-private fun bubble(m: Move, sort: MoveSort, version: Int?): String = when (sort) {
+/** Lo que se calcula de cada movimiento para sus celdas: la eficacia y cuándo se tiene. */
+private class MoveCells(val dex: Dex, val against: List<PokeType>, val accessOf: ((Move) -> Access)?) {
+    fun effect(m: Move): Int? = if (against.isEmpty()) null else Effectiveness.of(dex, m, against)
+    fun access(m: Move): Access? = accessOf?.invoke(m)
+}
+
+private fun bubble(m: Move, sort: MoveSort, version: Int?, cells: MoveCells): String = when (sort) {
     MoveSort.NAME -> m.name.take(1).uppercase()
     MoveSort.TYPE -> m.type.name
     MoveSort.CATEGORY -> m.category.label
@@ -419,6 +402,8 @@ private fun bubble(m: Move, sort: MoveSort, version: Int?): String = when (sort)
     MoveSort.PRIORITY -> "Prio. ${priorityText(m.priority).ifEmpty { "0" }}"
     MoveSort.MACHINE -> version?.let { m.machine(it) } ?: "—"
     MoveSort.GEN -> "Gen ${m.originGen}"
+    MoveSort.EFFECT -> cells.effect(m)?.let { Effectiveness.label(it) } ?: "—"
+    MoveSort.ACCESS -> cells.access(m)?.label ?: "—"
 }
 
 private val headerStyle: TextStyle
@@ -464,6 +449,8 @@ private fun Header(
                     MoveColumn.PP -> "PP"
                     MoveColumn.PRIORITY -> "Prio."
                     MoveColumn.MACHINE -> "MT"
+                    MoveColumn.EFFECT -> "Efic."
+                    MoveColumn.ACCESS -> "Med."
                 }
                 HeaderLabel(label, sort == c.sort, descending, Modifier.width(widths.getValue(c)), end = c.end) { onSort(c.sort) }
             }
@@ -504,6 +491,7 @@ private fun MoveRow(
     widths: Map<MoveColumn, Dp>,
     sizes: MoveTableSizes,
     version: Int?,
+    cells: MoveCells,
     sort: MoveSort,
     striped: Boolean,
     highlighted: Boolean,
@@ -565,6 +553,8 @@ private fun MoveRow(
                         MoveColumn.PP -> Num(numberOrDash(m.pp), sort == c.sort)
                         MoveColumn.PRIORITY -> Num(priorityText(m.priority), sort == c.sort)
                         MoveColumn.MACHINE -> Num(version?.let { m.machine(it) }.orEmpty(), sort == c.sort, small = true)
+                        MoveColumn.EFFECT -> EffectCell(cells.effect(m))
+                        MoveColumn.ACCESS -> AccessCell(cells.access(m), sort == c.sort)
                     }
                 }
             }
@@ -580,6 +570,33 @@ private fun Num(text: String, strong: Boolean, small: Boolean = false) {
         style = if (small) numberStyle.copy(fontSize = 11.sp) else numberStyle,
         color = if (text == "—") MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
         fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+/** El multiplicador, en el color de cómo le llega ("—" si no tiene sentido: de estado o de tipo que cambia). */
+@Composable
+private fun EffectCell(times: Int?) {
+    Text(
+        times?.let { Effectiveness.label(it) } ?: "—",
+        style = numberStyle,
+        color = times?.let { hitColor(Hit.of(it)) } ?: MaterialTheme.colorScheme.outline,
+        fontWeight = if (times != null && times != 100) FontWeight.Bold else FontWeight.Normal,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+/** Las medallas que hacen falta; si no es durante la aventura, "Post", "Int." o "—", en el color de su fase. */
+@Composable
+private fun AccessCell(a: Access?, strong: Boolean) {
+    val phase = a?.phase ?: Phase.NONE
+    Text(
+        a?.short ?: "—",
+        style = if (phase == Phase.PRE) numberStyle else numberStyle.copy(fontSize = 10.sp),
+        color = if (phase == Phase.PRE) MaterialTheme.colorScheme.onSurface else phaseColor(phase),
+        fontWeight = if (strong || phase != Phase.PRE) FontWeight.Bold else FontWeight.Normal,
         maxLines = 1,
         softWrap = false,
     )

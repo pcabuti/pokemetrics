@@ -25,6 +25,7 @@ for (const m of D.moves.all()){
   if (m.damage) e.damage=m.damage;
   if (m.selfdestruct) e.selfdestruct=m.selfdestruct;
   if (m.willCrit) e.willCrit=true;
+  if (m.ignoreImmunity) e.ii=true;
   // Efectos (para los filtros): estados, cambios de stats, clima, campo, cambios de Pokémon...
   const fx={};
   const add=(k,v)=>{ (fx[k]=fx[k]||[]).push(v); };

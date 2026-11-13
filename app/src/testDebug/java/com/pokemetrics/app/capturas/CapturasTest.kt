@@ -11,11 +11,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.pokemetrics.app.model.AbilityBoost
 import com.pokemetrics.app.model.Bounds
+import com.pokemetrics.app.model.FixedDamage
 import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.Hit
+import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.MoveCategory
+import com.pokemetrics.app.model.MoveFeature
 import com.pokemetrics.app.model.MoveSort
+import com.pokemetrics.app.model.MoveStat
+import com.pokemetrics.app.model.PowerCase
+import com.pokemetrics.app.model.StatDir
+import com.pokemetrics.app.model.StatKey
 import com.pokemetrics.app.ui.AppNavHost
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
@@ -25,6 +34,7 @@ import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
 import com.pokemetrics.app.ui.moves.MoveDetailScreen
+import com.pokemetrics.app.ui.moves.MoveFiltersScreen
 import com.pokemetrics.app.ui.moves.MovesScreen
 import com.pokemetrics.app.ui.theme.PokemetricsTheme
 import com.pokemetrics.app.ui.types.TypesScreen
@@ -259,7 +269,7 @@ class CapturasTest {
     @Config(qualifiers = DARK)
     fun movimientos() {
         val vm = vm()
-        screen { MovesScreen(vm) {} }
+        screen { MovesScreen(vm, {}, {}) }
         shot("50-movimientos")
     }
 
@@ -267,7 +277,7 @@ class CapturasTest {
     @Config(fontScale = 1.3f)
     fun movimientosLetraGrande() {
         val vm = vm()
-        screen { MovesScreen(vm) {} }
+        screen { MovesScreen(vm, {}, {}) }
         shot("51-movimientos-letra-grande")
     }
 
@@ -278,7 +288,7 @@ class CapturasTest {
             it.copy(types = setOf("fire", "water"), categories = setOf(MoveCategory.SPECIAL), sort = MoveSort.POWER, descending = true)
         }
         shadowOf(Looper.getMainLooper()).idle()
-        screen { MovesScreen(vm) {} }
+        screen { MovesScreen(vm, {}, {}) }
         shot("52-movimientos-filtrados")
     }
 
@@ -286,6 +296,7 @@ class CapturasTest {
     @Config(qualifiers = DARK_TALL)
     fun fichaTerremoto() {
         val vm = vm()
+        waitAccess(vm)
         screen { MoveDetailScreen(vm, 89, {}, {}, {}) }
         shot("53-ficha-terremoto")
     }
@@ -385,6 +396,98 @@ class CapturasTest {
         compose.waitForIdle()
         compose.onNodeWithText("Movimientos").performClick()
         shot("06-app-movimientos")
+    }
+
+    // ---- Filtros de movimientos (0.6.0)
+
+    /** Espera a que se sepa cuándo se tiene cada movimiento en el juego. */
+    private fun waitAccess(vm: DexViewModel) {
+        val end = System.currentTimeMillis() + 60_000
+        while (vm.moveAccess.value == null && System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(25)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun withMoveFilters(vm: DexViewModel) {
+        vm.updateMoveQuery {
+            it.copy(
+                progress = 4,
+                against = listOf("dragon"),
+                hits = setOf(Hit.SUPER),
+                powerCases = setOf(PowerCase.WEIGHT, PowerCase.HP),
+                statDirs = setOf(StatDir.UP_SELF),
+                stats = setOf(StatKey.SPEED),
+            )
+        }
+        waitAccess(vm)
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun filtrosDeMovimientos() {
+        val vm = vm()
+        withMoveFilters(vm)
+        screen { MoveFiltersScreen(vm) {} }
+        listOf("En Pokémon Blanco", "Eficacia contra un tipo", "Potencia que cambia", "Efectos").forEach {
+            compose.onNodeWithText(it).performClick()
+        }
+        shot("56-filtros-movimientos")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun filtrosDeMovimientosResto() {
+        val vm = vm()
+        vm.updateMoveQuery {
+            it.copy(
+                ways = setOf(LearnWay.MACHINE),
+                categories = setOf(MoveCategory.PHYSICAL),
+                typesNot = setOf("normal"),
+                ranges = mapOf(MoveStat.POWER to Bounds(60, 120)),
+                features = setOf(MoveFeature.CONTACT),
+                boosts = setOf(AbilityBoost.TECHNICIAN),
+                fixedDamage = setOf(FixedDamage.LEVEL),
+            )
+        }
+        waitAccess(vm)
+        screen { MoveFiltersScreen(vm) {} }
+        listOf("Cómo se aprende", "Tipo y categoría", "Potencia, precisión y PP", "Características", "Generación").forEach {
+            compose.onNodeWithText(it).performClick()
+        }
+        shot("57-filtros-movimientos-resto")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun movimientosEficacia() {
+        val vm = vm()
+        withMoveFilters(vm)
+        vm.updateMoveQuery { it.copy(powerCases = emptySet(), statDirs = emptySet(), stats = emptySet(), sort = MoveSort.EFFECT, descending = true) }
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { MovesScreen(vm, {}, {}) }
+        shot("58-movimientos-eficacia")
+    }
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun movimientosEficaciaLetraGrande() {
+        val vm = vm()
+        withMoveFilters(vm)
+        vm.updateMoveQuery { it.copy(powerCases = emptySet(), statDirs = emptySet(), stats = emptySet(), sort = MoveSort.ACCESS) }
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { MovesScreen(vm, {}, {}) }
+        shot("59-movimientos-eficacia-letra-grande")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaDanzaDragon() {
+        val vm = vm()
+        waitAccess(vm)
+        screen { MoveDetailScreen(vm, 349, {}, {}, {}) }
+        shot("55b-ficha-danza-dragon")
     }
 
     private companion object {

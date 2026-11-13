@@ -215,7 +215,7 @@ private fun sectionIcon(g: FilterGroup): ImageVector = when (g) {
 }
 
 @Composable
-private fun FilterSection(
+internal fun FilterSection(
     icon: ImageVector,
     title: String,
     summary: String?,
@@ -661,7 +661,7 @@ private fun pokedexColor(key: String): Color = when (key) {
 // ---- Piezas
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()

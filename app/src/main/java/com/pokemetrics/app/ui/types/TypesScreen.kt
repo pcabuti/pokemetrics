@@ -61,6 +61,8 @@ import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.Suggestion
 import com.pokemetrics.app.model.best
 import com.pokemetrics.app.ui.DexViewModel
+import com.pokemetrics.app.ui.components.hitColor
+import com.pokemetrics.app.ui.components.hitLabel
 import com.pokemetrics.app.ui.components.FieldLabel
 import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.Section
@@ -166,22 +168,6 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
     }
 }
 
-// ---- Colores de la cobertura (al revés que en la defensa: aquí, superefectivo es bueno)
-
-@Composable
-private fun hitColor(hit: Hit): Color = when (hit) {
-    Hit.SUPER -> Color(0xFF3A9F55)
-    Hit.NEUTRAL -> MaterialTheme.colorScheme.outline
-    Hit.RESISTED -> Color(0xFFE8812F)
-    Hit.IMMUNE -> Color(0xFFD63D35)
-}
-
-private fun hitLabel(hit: Hit): String = when (hit) {
-    Hit.SUPER -> "Superefectivo"
-    Hit.NEUTRAL -> "Normal"
-    Hit.RESISTED -> "Poco eficaz"
-    Hit.IMMUNE -> "No le afecta"
-}
 
 private fun times(x: Int): String = when (x) {
     0 -> "×0"
