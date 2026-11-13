@@ -52,6 +52,7 @@ import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.TypeBadge
 import com.pokemetrics.app.ui.components.TypeBadges
 import com.pokemetrics.app.ui.components.TypeIcon
+import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.theme.tabular
 
 /**
@@ -329,7 +330,7 @@ private fun HoldersCard(
             1 -> "1 de la Gen $gen; abajo, la habilidad que lo cambia, si la tiene"
             else -> "${holders.size} de la Gen $gen; con cada uno, la habilidad que lo cambia, si la tiene"
         },
-        action = { if (holders.isNotEmpty()) TextButton(onClick = onShowInList) { Text("Ver en la lista") } },
+        action = { if (holders.isNotEmpty()) TitleAction("Ver en la lista", onShowInList) },
     ) {
         if (holders.isEmpty()) return@Section
         Spacer(Modifier.height(6.dp))

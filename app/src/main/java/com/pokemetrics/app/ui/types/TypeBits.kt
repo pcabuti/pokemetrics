@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pokemetrics.app.model.ChartDiff
@@ -63,10 +64,13 @@ internal fun MultiplierRows(
     label: (Int) -> String,
     color: @Composable (Int) -> Color,
 ) {
+    // La columna de la izquierda crece con la letra del sistema: así "superefectivo · 1"
+    // no deja la cifra sola en otra línea.
+    val labelWidth = 96.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     groups.forEachIndexed { i, (times, types) ->
         if (i > 0) Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.width(96.dp)) {
+            Column(Modifier.width(labelWidth)) {
                 Text(
                     timesText(times),
                     style = MaterialTheme.typography.titleMedium.tabular(),

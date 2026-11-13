@@ -44,6 +44,7 @@ import com.pokemetrics.app.model.TypeFacts
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.TypeIcon
+import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.theme.tabular
 import com.pokemetrics.app.ui.theme.typeColor
 
@@ -127,7 +128,7 @@ fun TypeScreen(
                 Section(
                     "Al defender",
                     subtitle = "Lo que le hace cada tipo a un Pokémon de solo este tipo",
-                    action = { TextButton(onClick = { onDefense(key) }) { Text("Combinarlo") } },
+                    action = { TitleAction("Combinarlo") { onDefense(key) } },
                 ) {
                     Spacer(Modifier.height(10.dp))
                     MultiplierRows(facts.defense.groups, ::defenseLabel) { defenseColor(it) }
