@@ -63,6 +63,18 @@ data class DexJson(
                         vg = x.intOr("vg", 0),
                         starters = x["starters"]?.stringList().orEmpty(),
                         fossils = x["fossils"]?.stringList().orEmpty(),
+                        moveSources = x["msrc"]?.jsonObject?.entries?.associate { (mid, list) ->
+                            mid.toInt() to list.jsonArray.map { el ->
+                                val m = el.jsonObject
+                                MoveSourceJson(
+                                    key = m.str("k"),
+                                    where = m.str("w"),
+                                    phase = m.str("ph"),
+                                    order = m["ord"]?.jsonPrimitive?.intOrNull,
+                                )
+                            }
+                        }.orEmpty(),
+                        dayCare = x["daycare"]?.jsonObject?.let { PlaceJson(it.str("w"), it.int("ord")) },
                     )
                 },
                 pokemon = o.array("pokemon").map { pokemon(it.jsonObject) },
@@ -99,6 +111,10 @@ data class DexJson(
                     dr = v["dr"]?.intList(),
                     rc = v["rc"]?.intList(),
                     dmg = v["dmg"]?.jsonPrimitive?.content,
+                    ef = v["ef"]?.stringList().orEmpty(),
+                    vp = v["vp"]?.stringList().orEmpty(),
+                    fd = v.strOrNull("fd"),
+                    vt = v.intOr("vt", 0) == 1,
                 )
             },
             mt = o["mt"]?.jsonObject?.entries?.associate { (vg, label) -> vg.toInt() to label.jsonPrimitive.content }.orEmpty(),
@@ -220,6 +236,14 @@ data class MoveVariantJson(
     val dr: List<Int>? = null,
     val rc: List<Int>? = null,
     val dmg: String? = null,
+    /** Efectos: "par", "conf", "up:atk" (sube los suyos), "down:def" (baja los del rival)... */
+    val ef: List<String> = emptyList(),
+    /** Por qué cambia su potencia ("weight", "hp"...). */
+    val vp: List<String> = emptyList(),
+    /** Daño que no sale de la potencia: "fixed", "level", "hp", "counter". */
+    val fd: String? = null,
+    /** Su tipo cambia (Poder Oculto, Meteorobola...). */
+    val vt: Boolean = false,
 ) {
     operator fun contains(gen: Int) = gen >= g[0] && gen <= g[1]
 }
@@ -232,7 +256,16 @@ data class GameJson(
     val vg: Int = 0,
     val starters: List<String> = emptyList(),
     val fossils: List<String> = emptyList(),
+    /** Por movimiento: dónde se consiguen su MT/MO o su tutor en el juego. */
+    val moveSources: Map<Int, List<MoveSourceJson>> = emptyMap(),
+    /** La guardería (para criar). */
+    val dayCare: PlaceJson? = null,
 )
+
+/** Una MT/MO ([key] "MT26") o un tutor ([key] "tutor"): dónde y cuándo (fase y orden de la aventura). */
+data class MoveSourceJson(val key: String, val where: String, val phase: String, val order: Int?)
+
+data class PlaceJson(val where: String, val order: Int)
 
 /** Un Pokémon o una de sus formas (las formas llevan [base]: la especie). */
 data class PokemonJson(

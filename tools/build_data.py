@@ -925,7 +925,116 @@ def move_in(mid, g):
         v['rc'] = fraction(s['recoil'])
     if s.get('damage'):
         v['dmg'] = s['damage']
+    ef = move_effects(ident, g, s)
+    if ef:
+        v['ef'] = ef
+    vp = [grp for grp, moves in VARIABLE_POWER.items() if g >= moves.get(ident, 99)]
+    if g >= 2 and 'minimize' in s['flags'] and 'position' not in vp:
+        vp.append('position')  # doble contra quien usó Reducción (los de Showdown, por generación)
+    if vp:
+        v['vp'] = sorted(vp)
+    for kind, moves in FIXED_DAMAGE.items():
+        if g >= moves.get(ident, 99):
+            v['fd'] = kind
+    if g >= VARIABLE_TYPE.get(ident, 99):
+        v['vt'] = 1
     return v
+
+
+# CURADO: movimientos cuya potencia cambia según algo, agrupados por ese algo, y
+# desde qué generación (Bulbapedia; contrastado con los de Showdown que calculan
+# la potencia: basePowerCallback / onBasePower).
+VARIABLE_POWER = {
+    'weight': {'low-kick': 3, 'grass-knot': 4, 'heavy-slam': 5, 'heat-crash': 5},
+    'hp': {'flail': 2, 'reversal': 2, 'eruption': 3, 'water-spout': 3, 'wring-out': 4, 'crush-grip': 4, 'brine': 4},
+    'speed': {'gyro-ball': 4, 'electro-ball': 5},
+    'boosts': {'stored-power': 5, 'punishment': 4},
+    'weather': {'weather-ball': 3, 'solar-beam': 2},
+    'status': {'facade': 3, 'smelling-salts': 3, 'wake-up-slap': 4, 'hex': 5, 'venoshock': 5},
+    'item': {'acrobatics': 5, 'fling': 4, 'natural-gift': 4},
+    'repeat': {'rollout': 2, 'ice-ball': 3, 'fury-cutter': 2, 'echoed-voice': 5, 'triple-kick': 2, 'spit-up': 3},
+    'ally': {'round': 5, 'water-pledge': 5, 'fire-pledge': 5, 'grass-pledge': 5, 'fusion-flare': 5, 'fusion-bolt': 5},
+    'turn': {'payback': 4, 'revenge': 3, 'avalanche': 4, 'assurance': 4, 'retaliate': 5, 'pursuit': 2},
+    # Contra quien vuela (Vuelo, Bote, Caída Libre), cava, bucea o usó Reducción.
+    'position': {'gust': 2, 'twister': 2, 'earthquake': 2, 'magnitude': 2, 'surf': 3, 'whirlpool': 3},
+    'friendship': {'return': 2, 'frustration': 2},
+    'pp': {'trump-card': 4},
+    'random': {'magnitude': 2, 'present': 2},
+    'ivs': {'hidden-power': 2},
+    'team': {'beat-up': 2},
+}
+# CURADO: daño que no sale de la potencia.
+FIXED_DAMAGE = {
+    'fixed': {'sonic-boom': 1, 'dragon-rage': 1},
+    'level': {'seismic-toss': 1, 'night-shade': 1, 'psywave': 1},
+    'hp': {'super-fang': 1, 'endeavor': 3, 'final-gambit': 5},
+    'counter': {'counter': 1, 'bide': 1, 'mirror-coat': 2, 'metal-burst': 4},
+}
+# CURADO: su tipo cambia (por los IVs, el clima, la baya, la tabla o el disco).
+VARIABLE_TYPE = {'hidden-power': 2, 'weather-ball': 3, 'natural-gift': 4, 'judgment': 4, 'techno-blast': 5}
+
+STATUS_FX = {'par': 'par', 'brn': 'brn', 'psn': 'psn', 'tox': 'psn', 'slp': 'slp', 'frz': 'frz'}
+VOLATILE_FX = {'confusion': 'conf', 'flinch': 'flinch', 'attract': 'attract', 'yawn': 'slp',
+               'partiallytrapped': 'trap', 'leechseed': 'heal',
+               'taunt': 'restrict', 'encore': 'restrict', 'torment': 'restrict', 'disable': 'restrict',
+               'embargo': 'restrict', 'healblock': 'restrict'}
+SCREENS = {'reflect', 'lightscreen', 'safeguard', 'mist', 'luckychant', 'tailwind', 'wideguard', 'quickguard'}
+HAZARDS = {'spikes', 'toxicspikes', 'stealthrock'}
+# CURADO: lo que Showdown hace con código (sin datos) y hay que decir a mano.
+EFFECTS_EXTRA = {
+    'tri-attack': (2, ['par', 'brn', 'frz']),
+    'curse': (2, ['up:atk', 'up:def', 'sdown:spe']),   # el de los que no son Fantasma
+    'belly-drum': (2, ['up:atk']),
+    'acupressure': (4, ['up:any']),                     # una al azar
+    'defog': (4, ['down:evasion']),
+    'mean-look': (1, ['trap']), 'block': (3, ['trap']), 'spider-web': (2, ['trap']),
+    'mud-sport': (3, ['field']), 'water-sport': (3, ['field']),
+    'aqua-ring': (4, ['heal']), 'ingrain': (3, ['heal']),
+}
+EFFECTS_NONE = {'secret-power'}  # depende del terreno
+
+
+def move_effects(ident, g, s):
+    """Los efectos de un movimiento en una generación, en claves cortas para filtrar."""
+    if ident in EFFECTS_NONE:
+        return []
+    fx = s.get('fx', {})
+    out = set()
+    for st in fx.get('status', []):
+        if st in STATUS_FX:
+            out.add(STATUS_FX[st])
+    for vo in fx.get('volatile', []) + fx.get('selfVolatile', []):
+        if vo in VOLATILE_FX and not (vo in ('aquaring', 'ingrain')):
+            out.add(VOLATILE_FX[vo])
+    for b in fx.get('boosts', []):
+        for who, stats in b.items():
+            for stat, n in stats.items():
+                if g == 1 and stat == 'spd':
+                    stat = 'spa'  # en la Gen 1, Especial
+                if who == 'self':
+                    out.add(('up:' if n > 0 else 'sdown:') + stat)
+                else:
+                    out.add(('fup:' if n > 0 else 'down:') + stat)
+    if 'heal' in s['flags'] or fx.get('heal') or s.get('drain'):
+        out.add('heal')
+    if fx.get('weather'):
+        out.add('weather')
+    sc = fx.get('sideCondition')
+    if sc in SCREENS:
+        out.add('screens')
+    elif sc in HAZARDS:
+        out.add('hazards')
+    if fx.get('pseudoWeather'):
+        out.add('field')
+    if fx.get('selfSwitch'):
+        out.add('switch')
+    if fx.get('forceSwitch'):
+        out.add('force')
+    if fx.get('stallingMove'):
+        out.add('protect')
+    if ident in EFFECTS_EXTRA and g >= EFFECTS_EXTRA[ident][0]:
+        out.update(EFFECTS_EXTRA[ident][1])
+    return sorted(out)
 
 
 def ranges(first, fn):
@@ -1043,6 +1152,154 @@ for r in rd('pokemon_moves'):
     learn[(int(r['pokemon_id']), vg)][meth].append((int(r['level'] or 0), int(r['order'] or 0), mid))
 
 
+# ================================================================= movimientos en Blanco
+# CURADO: dónde y cuándo se consigue cada MT/MO y cada tutor en Blanco, con su
+# momento de la aventura (el orden de LOC; lo que te dan al ganar un gimnasio,
+# justo después de su medalla: 51, 81, 101, 151, 191, 231, 251, 285; ciudades
+# sin Pokémon salvajes: Ciudad Mayólica 135, Ciudad Loza 215, Puente Axial 277,
+# Ciudad Caolín 282). Fuentes: PokémonDB y la guía de Smogon (BW TMs), con
+# Bulbapedia para lo dudoso (Terremoto y Comesueños, tras la Liga; Bola Sombra,
+# en la vuelta de la historia al Castillo Ancestral; la Profesora Encina:
+# Bulbapedia dice 25/60/115 vistos y Serebii 30/60/100, así que va con las dos
+# cifras y, para las medallas, al final de la historia). Nombres: WikiDex.
+P, T = PRE, POST
+MARTS = {'mayolica': 'Ciudad Mayólica, en la tienda', 'loza': 'Ciudad Loza, en la tienda',
+         'teja': 'Ciudad Teja, en la tienda', 'r9': 'Centro Comercial R9 (Ruta 9)'}
+METRO = 'Estación Radial del Metro Batalla (Ciudad Mayólica)'
+WHITE_TM = {
+    'MT01': ('Almacenes Frigoríficos: un sabio, tras la Liga', T, 600),
+    'MT02': ('Calle Victoria', P, 300),
+    'MT03': ('Boquete Gigante', T, 600),
+    'MT04': ('Castillo Ancestral: un sabio, tras la Liga', T, 600),
+    'MT05': ('Ruta 10', P, 290),
+    'MT06': ('Ruta 17 (con Surf)', P, 242),
+    'MT07': (MARTS['loza'] + ' (50.000 ₽)', P, 215),
+    'MT08': ('Ruta 14: un sabio, tras la Liga', T, 600),
+    'MT09': ('Ruta 15 (con Fuerza)', T, 600),
+    'MT10': ('Pueblo Arcilla: la Profesora Encina, al haber visto 100-115 Pokémon de Teselia (las guías no coinciden)', P, 310),
+    'MT11': (MARTS['loza'] + ' (50.000 ₽)', P, 215),
+    'MT12': ('Calle Victoria', P, 300),
+    'MT13': ('Boquete Gigante', T, 600),
+    'MT14': (MARTS['teja'] + ' (70.000 ₽)', P, 250),
+    'MT15': (MARTS['r9'] + ' (90.000 ₽)', P, 280),
+    'MT16': (MARTS['mayolica'] + ' (30.000 ₽)', P, 135),
+    'MT17': ('Pueblo Arcilla: la Profesora Encina, al haber visto 60 Pokémon de Teselia', P, 310),
+    'MT18': (MARTS['loza'] + ' (50.000 ₽)', P, 215),
+    'MT19': ('Ruta 18', P, 243),
+    'MT20': (MARTS['mayolica'] + ' (30.000 ₽)', P, 135),
+    'MT21': (MARTS['mayolica'] + ' (10.000 ₽)', P, 135),
+    'MT22': ('Bosque Azulejo', P, 90),
+    'MT23': (METRO + ', 36 PB', P, 135),
+    'MT24': ('Laboratorio P+P (con Surf)', P, 244),
+    'MT25': (MARTS['teja'] + ' (70.000 ₽)', P, 250),
+    'MT26': ('Castillo Ancestral, al fondo del laberinto: tras la Liga', T, 600),
+    'MT27': (MARTS['mayolica'] + ' (10.000 ₽)', P, 135),
+    'MT28': ('Ruta 4: un obrero, en la casa de descanso del norte', P, 110),
+    'MT29': ('Ruta 13 (con Fuerza)', T, 600),
+    'MT30': ('Castillo Ancestral, abajo: al volver en la historia, antes de la 8.ª medalla', P, 262),
+    'MT31': ('Ciudad Teja: una señora, en el Centro Pokémon', P, 250),
+    'MT32': ('Ruta 18: un sabio, tras la Liga', T, 600),
+    'MT33': (MARTS['mayolica'] + ' (30.000 ₽)', P, 135),
+    'MT34': (METRO + ', 48 PB', P, 135),
+    'MT35': ('Santuario Abundancia', T, 600),
+    'MT36': ('Ruta 8', P, 270),
+    'MT37': (MARTS['loza'] + ' (50.000 ₽)', P, 215),
+    'MT38': (MARTS['teja'] + ' (70.000 ₽)', P, 250),
+    'MT39': ('Zona Desierto', P, 120),
+    'MT40': ('Ciudad Loza: en la pista, tras ganar el gimnasio', P, 231),
+    'MT41': ('Ruta 4', P, 110),
+    'MT42': ('Ruta 8: una dama', P, 270),
+    'MT43': ('Puente Axial: una chica', P, 277),
+    'MT44': ('Ciudad Porcelana: un montañero, en un edificio', P, 100),
+    'MT45': ('Ciudad Porcelana: una chica, en un edificio', P, 100),
+    'MT46': ('Cueva Manantial', P, 70),
+    'MT47': ('Cueva Manantial, abajo (con Surf)', P, 241),
+    'MT48': (METRO + ', 36 PB', P, 135),
+    'MT49': ('Ciudad Mayólica: una dama, en el Musical', P, 135),
+    'MT50': ('Ruta 11 (con Cascada)', T, 600),
+    'MT51': (METRO + ', 48 PB', P, 135),
+    'MT52': ('Cueva Manantial, abajo (con Surf)', P, 241),
+    'MT53': ('Ruta 12', T, 600),
+    'MT54': ('Pueblo Arcilla: la Profesora Encina, al haber visto 25-30 Pokémon de Teselia (las guías no coinciden)', P, 310),
+    'MT55': ('Almacenes Frigoríficos', P, 190),
+    'MT56': ('Ruta 9: al salir del Puente Axial', P, 279),
+    'MT57': ('Ruta 7: una chica', P, 220),
+    'MT58': ('Ciudad Loza, en la zona de carga', P, 215),
+    'MT59': (METRO + ', 48 PB', P, 135),
+    'MT60': (METRO + ', 48 PB', P, 135),
+    'MT61': ('Torre de los Cielos', P, 230),
+    'MT62': ('Gimnasio de Ciudad Loza, al ganarlo', P, 231),
+    'MT63': ('Torre Duodraco, por fuera (con Surf)', P, 260),
+    'MT64': (METRO + ', 48 PB', P, 135),
+    'MT65': ('Torre de los Cielos', P, 230),
+    'MT66': ('Ruta 16 (con Fuerza)', P, 140),
+    'MT67': ('Gimnasio de Ciudad Esmalte, al ganarlo', P, 81),
+    'MT68': (MARTS['r9'] + ' (90.000 ₽)', P, 280),
+    'MT69': ('Cueva Electrorroca: un sabio, tras la Liga', T, 600),
+    'MT70': ('Ciudad Porcelana: un hombre, en un callejón', P, 100),
+    'MT71': ('Gruta Superación', T, 600),
+    'MT72': ('Gimnasio de Ciudad Mayólica, al ganarlo', P, 151),
+    'MT73': (MARTS['mayolica'] + ' (10.000 ₽)', P, 135),
+    'MT74': (MARTS['mayolica'] + ' (10.000 ₽)', P, 135),
+    'MT75': ('Solar de los Sueños: un sabio, tras la Liga', T, 600),
+    'MT76': ('Gimnasio de Ciudad Porcelana, al ganarlo', P, 101),
+    'MT77': (METRO + ', 48 PB', P, 135),
+    'MT78': ('Gimnasio de Ciudad Fayenza, al ganarlo', P, 191),
+    'MT79': ('Gimnasio de Ciudad Teja, al ganarlo', P, 251),
+    'MT80': ('Cueva Loza (con Surf y Fuerza)', P, 245),
+    'MT81': ('Ruta 7', P, 220),
+    'MT82': ('Gimnasio de Ciudad Caolín, al ganarlo', P, 285),
+    'MT83': ('Gimnasio de Ciudad Gres, al ganarlo', P, 51),
+    'MT84': ('Ruta 6 (con Surf)', P, 241),
+    'MT85': ('Solar de los Sueños, en el sótano: tras la Liga', T, 600),
+    'MT86': ('Bosque Azulejo', P, 90),
+    'MT87': (METRO + ', 36 PB', P, 135),
+    'MT88': (METRO + ', 36 PB', P, 135),
+    'MT89': ('Ruta 13: una chica, a cambio de tres objetos de la ruta', T, 600),
+    'MT90': ('Monte Tuerca, solo en invierno', P, 240),
+    'MT91': ('Monte Tuerca', P, 240),
+    'MT92': ('Santuario Abundancia (con Surf)', T, 600),
+    'MT93': ('Calle Victoria', P, 300),
+    'MT94': ('Bosque Azulejo: una chica, a la entrada', P, 90),
+    'MT95': ('Ciudad Porcelana: hace falta la Cápsula Candado, que en Blanco no se puede conseguir', NONE, None),
+    'MO01': ('Ciudad Gres, tras ganar el gimnasio', P, 51),
+    'MO02': ('Ciudad Fayenza, tras ganar el gimnasio (un combate al salir)', P, 191),
+    'MO03': ('Monte Tuerca, a la entrada', P, 240),
+    'MO04': ('Ciudad Mayólica: en una casa', P, 135),
+    'MO05': ('Ruta 18', P, 243),
+    'MO06': ('Pueblo Arenisca', T, 600),
+}
+WHITE_TUTOR = {
+    'grass-pledge': ('Ciudad Fayenza: a los iniciales', P, 180),
+    'fire-pledge': ('Ciudad Fayenza: a los iniciales', P, 180),
+    'water-pledge': ('Ciudad Fayenza: a los iniciales', P, 180),
+    'frenzy-plant': ('Ruta 13: a los iniciales del todo evolucionados', T, 600),
+    'blast-burn': ('Ruta 13: a los iniciales del todo evolucionados', T, 600),
+    'hydro-cannon': ('Ruta 13: a los iniciales del todo evolucionados', T, 600),
+    'draco-meteor': ('Ciudad Caolín: a los de tipo Dragón', P, 285),
+    'relic-song': ('Ciudad Porcelana: solo a Meloetta', P, 100),
+    'secret-sword': ('Pantano Teja: solo a Keldeo', P, 275),
+}
+
+
+def white_move_sources():
+    """Por movimiento: cómo se consigue la MT/MO o el tutor en Blanco."""
+    out = defaultdict(list)
+    move_by_ident = {r['identifier']: mid for mid, r in move_rows.items()}
+    seen = set()
+    for mid, labels in machine_of.items():
+        label = labels.get('11')
+        if not label:
+            continue
+        where, ph, od = WHITE_TM[label]
+        out[str(mid)].append({'k': label, 'w': where, 'ph': ph, 'ord': od})
+        seen.add(label)
+    assert seen == set(WHITE_TM), set(WHITE_TM) ^ seen
+    for ident, (where, ph, od) in WHITE_TUTOR.items():
+        out[str(move_by_ident[ident])].append({'k': 'tutor', 'w': where, 'ph': ph, 'ord': od})
+    return dict(out)
+
+
 # ================================================================= salida
 used_abilities = set()
 out_pokemon = []
@@ -1148,7 +1405,8 @@ data = {
     'colors': {colors[k]: color_es[k] for k in colors},
     'games': {
         'white': {'n': 'Pokémon Blanco', 'gen': 5, 'dex': 'unova', 'vg': 11,
-                  'starters': ['snivy', 'tepig', 'oshawott'], 'fossils': ['tirtouga', 'archen']},
+                  'starters': ['snivy', 'tepig', 'oshawott'], 'fossils': ['tirtouga', 'archen'],
+                  'msrc': white_move_sources(), 'daycare': {'w': 'Guardería de la Ruta 3', 'ord': 60}},
     },
     'pokemon': out_pokemon,
 }

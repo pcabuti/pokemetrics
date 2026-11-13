@@ -25,6 +25,28 @@ for (const m of D.moves.all()){
   if (m.damage) e.damage=m.damage;
   if (m.selfdestruct) e.selfdestruct=m.selfdestruct;
   if (m.willCrit) e.willCrit=true;
+  // Efectos (para los filtros): estados, cambios de stats, clima, campo, cambios de Pokémon...
+  const fx={};
+  const add=(k,v)=>{ (fx[k]=fx[k]||[]).push(v); };
+  if (m.status) add('status', m.status);
+  if (m.volatileStatus) add('volatile', m.volatileStatus);
+  if (m.boosts) add('boosts', m.target==='self'||m.target==='allySide'||m.target==='allies'||m.target==='adjacentAllyOrSelf' ? {self:m.boosts} : {target:m.boosts});
+  if (m.self && m.self.boosts) add('boosts', {self:m.self.boosts});
+  if (m.self && m.self.volatileStatus) add('selfVolatile', m.self.volatileStatus);
+  if (m.selfBoost && m.selfBoost.boosts) add('boosts', {self:m.selfBoost.boosts});
+  for (const s of sec){
+    if (s.status) add('status', s.status);
+    if (s.volatileStatus) add('volatile', s.volatileStatus);
+    if (s.boosts) add('boosts', {target:s.boosts});
+    if (s.self && s.self.boosts) add('boosts', {self:s.self.boosts});
+  }
+  for (const k of ['weather','sideCondition','pseudoWeather','slotCondition','selfSwitch','forceSwitch','stallingMove','heal','sleepUsable','breaksProtect','ignoreDefensive','ignoreEvasion','thawsTarget'])
+    if (m[k]) fx[k]=m[k];
+  if (m.basePowerCallback) fx.bpCallback=true;
+  if (m.onBasePower) fx.onBasePower=true;
+  if (m.damageCallback) fx.damageCallback=true;
+  if (m.onModifyType) fx.modifyType=true;
+  if (Object.keys(fx).length) e.fx=fx;
   // ¿Lo fija la generación (mods de Showdown) o viene heredado de los datos de hoy?
   e.own={};
   for (const [k,a,b] of [['type',m.type,c.type],['bp',m.basePower,c.basePower],['acc',m.accuracy,c.accuracy],
