@@ -38,10 +38,33 @@ banco de ideas.
   entran y salen con el eje horizontal de Material (y el gesto de atrás de
   Android). Dos toques rápidos nunca navegan dos veces (`isActive`).
 - SECCIONES (abajo, barra propia de 64 dp, `SectionBar` en `AppNavHost`):
-  Pokémon (la lista) y Tipos (suyo, 0.4.0: "Calculadora de tipus. Hi hauran
-  totes les ajudes pertinents als tipus"). Las demás pantallas (ficha,
-  filtros, columnas) se abren encima, sin la barra. Herramientas nuevas: o
-  una sección nueva abajo, o una pestaña dentro de la suya (Tipos tendrá más).
+  Pokémon (la lista), Movimientos, Habilidades (0.5.0) y Tipos (suyo, 0.4.0:
+  "Calculadora de tipus. Hi hauran totes les ajudes pertinents als tipus").
+  Las demás pantallas (fichas, filtros, columnas) se abren encima, sin la
+  barra. Herramientas nuevas: o una sección nueva abajo, o una pestaña dentro
+  de la suya (Tipos tendrá más).
+- MOVIMIENTOS Y HABILIDADES (suyo, 0.5.0: "Vamos a añadir la totalidad de las
+  habilidades (hasta gen 5), y la totalidad de los movimientos hasta gen 5
+  también. Que tengan su propia página"): los 559 movimientos y las 164
+  habilidades, por generación (ver "Los datos"). Movimientos: una tabla como
+  la de los Pokémon (nombre fijo; tipo, categoría, potencia, precisión, PP,
+  prioridad y MT del juego de referencia; ordenar tocando la cabecera;
+  filtros de tipo, categoría y "solo MT/MO"). Su ficha (`move/{id}`, se pasa
+  deslizando): números en grande, qué hace (descripción y características:
+  contacto, sonido, golpes, absorbe, retroceso, a quién...), cambios entre
+  generaciones (tabla, lo que cambia resaltado), MT/MO por juego y quién lo
+  aprende (por nivel, MT/MO, huevo, tutor; "Ver en la lista" pone el filtro
+  Aprende). Habilidades: lista con descripción y cuántos la tienen; su ficha
+  (`ability/{id}`): qué hace, lo que cambia en la Gen 3-4 si es el contexto, y
+  quién la tiene (normal / oculta). En la ficha del Pokémon, sus habilidades
+  con lo que hacen (tocar abre su ficha) y sus movimientos (tabla corta por
+  forma de aprender). En los filtros, "Movimientos → Aprende todos estos".
+- JUEGO DE REFERENCIA (para lo que se aprende y las MT): con juego, el suyo
+  (Blanco → Negro y Blanco); sin juego, el último de la generación (Amarillo,
+  Cristal, Rojo Fuego/Verde Hoja, HeartGold/SoulSilver, Negro 2/Blanco 2) o
+  el que se elija en las fichas (se guarda por generación). El filtro Aprende
+  sin juego vale en cualquier juego de la generación. Sin eventos: PokeAPI no
+  los tiene.
 - TIPOS → COBERTURA (suyo, 0.4.0: "jo marco un o varis tipus, i la app em diu
   els tipus que tindré superefectivitat, ... normal, ... menys efectivitat o
   immunitat. La app m'ha de recomanar el següent tipus que més millora el
@@ -62,11 +85,14 @@ banco de ideas.
   blanco o casi negro según el contraste (`onTypeColor`). `TypeIcon` pinta
   siempre el círculo de color y encima el símbolo cuando llega.
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
-  Compose: lista (`list`), tipos (`types`), filtros (`filters`), columnas
-  (`columns`), ficha (`detail/{id}`). minSdk 26, targetSdk 35. Sin base de
-  datos: los datos van en `app/src/main/assets/pokedex.json` (solo lectura) y
-  el estado (contexto, filtros, columnas de la lista y tipos de la cobertura)
-  en SharedPreferences (`StateCodec`, que nunca falla con datos viejos).
+  Compose: lista (`list`), movimientos (`moves`), habilidades (`abilities`),
+  tipos (`types`), filtros (`filters`), columnas (`columns`), fichas
+  (`detail/{id}`, `move/{id}`, `ability/{id}`). minSdk 26, targetSdk 35. Sin
+  base de datos: los datos van en `app/src/main/assets/pokedex.json` y
+  `learnsets.txt` (solo lectura; el segundo se lee aparte, después) y el
+  estado (contexto, filtros, columnas, cobertura, filtros de movimientos y
+  juego elegido por generación) en SharedPreferences (`StateCodec`, que nunca
+  falla con datos viejos).
 - En castellano de España (nombres oficiales: tipos, habilidades, lugares de
   Teselia, objetos). Paleta propia: rojo Pokédex sobre grises cálidos; sigue el
   modo oscuro del sistema; sin Material You. Los colores de tipo, los de sus
@@ -183,8 +209,11 @@ banco de ideas.
 
 ## Los datos (`tools/build_data.py`)
 
-- `python3 tools/build_data.py <carpeta CSV de PokeAPI> app/src/main/assets/pokedex.json`
-  (los CSV: `raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/*.csv`).
+- `python3 tools/build_data.py <carpeta CSV de PokeAPI> <carpeta Showdown> app/src/main/assets/pokedex.json`
+  (los CSV: `raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/*.csv`;
+  la de Showdown, los `sd_moves_<gen>.json` de `tools/showdown_moves.js`, con
+  `npm i pokemon-showdown`, una generación por proceso). Escribe también
+  `learnsets.txt` al lado.
 - Por generación con los `*_past` de PokeAPI (su `generation_id` es la ÚLTIMA
   generación con ese valor). Contrastado con Pokémon Showdown
   (`tools/check_showdown.js`, una generación por proceso): 1.969 de 1.973
@@ -205,13 +234,41 @@ banco de ideas.
   Contrastado con la lista de Thonky (Venomoth: Thonky se equivoca; está en la
   hierba oscura del Solar, como dicen Bulbapedia y Serebii), Bulbapedia,
   WikiDex (nombres en castellano) y Serebii.
+- **Movimientos** (0.5.0): nombres y descripción de PokeAPI; los números por
+  generación (potencia, precisión, PP, prioridad) cruzando PokeAPI y Showdown
+  (`pokemon-showdown` de npm, `Dex.mod('genN')`; NO @pkmn/dex, que hereda mal
+  lo que un mod borra): si no coinciden, vale el que lo fija para esa
+  generación (el registro de cambios de PokeAPI o el mod de Showdown); a
+  PokeAPI le faltan cambios de la Gen 9 (PP de Recuperación, Descanso...),
+  Resplandor 70 y prioridades viejas (Protección +3 hasta la 4, Velocidad
+  Extrema y Sorpresa +1, Remolino/Rugido 0 en la Gen 1); a Showdown, los 40 PP
+  de Telépata hasta la 4. A mano (`MOVE_FIX`): Poder Oculto y Castigo, sin
+  potencia fija. Tipo, de PokeAPI ("???" para Maldición en la 2-4); categoría,
+  objetivo (desde la 3), efecto secundario y características, de Showdown;
+  hasta la Gen 3 la categoría va por tipo (Poder Oculto 2-3 y Meteorobola 3,
+  "según el tipo"); Cháchara: hasta 31 % (Gen 4) / 10 % (Gen 5). Las
+  descripciones en castellano empiezan en X/Y: comparadas las inglesas de
+  Negro/Blanco y X/Y, en 11 se ha quitado lo de la Gen 6 (`DESC_GEN5`).
+  MT/MO por juego (`machines.csv`).
+- **Habilidades**: descripción de X/Y igual (3 corregidas, `ABILITY_DESC_GEN5`)
+  y notas de lo que cambió en la Gen 5 para contextos 3-4 (`ABILITY_NOTES`:
+  Hedor, Robustez, Pararrayos, Colector, Más/Menos, Piel Tosca).
+- **Qué aprende cada uno** (`learnsets.txt`): de `pokemon_moves.csv`, por
+  juego (los 12 de las Gen 1-5, sin Colosseum/XD ni Stadium); formas: L nivel,
+  M MT/MO, E huevo, B huevo con Bola Luminosa, T tutor, F al cambiar de forma
+  (Rotom). Contrastado con los learnsets de Showdown por generación: en la 5,
+  idénticos (salvo cómo agrupa las formas); en las demás, solo diferencias
+  explicables (tutores de XD, formas de Deoxys, el Head Smash de Nosepass que
+  está en los datos de HG/SS aunque no se pueda criar).
 - **Orden de la aventura** (`ord`): cada lugar tiene su número (`LOC`); el
   progreso por medallas (`Progress` en `Query.kt`) corta en 50, 80, 100, 150,
   190, 230, 250, 284 y 310 (de 0 a 8 medallas).
 
 ## Mapa del código (`app/src/main/java/com/pokemetrics/app/`)
 
-- `data/DexJson.kt`: el fichero de datos y su lectura.
+- `data/DexJson.kt`: el fichero de datos y su lectura (también movimientos,
+  habilidades y juegos). `data/Learnsets.kt`: `learnsets.txt` (`Learnset`,
+  `LearnMethod`, `Learner`).
 - `model/`: `Dex` (los datos, la tabla de tipos), `GameContext`, `Mon` (un
   Pokémon en un contexto) y `Resolver` (de los datos a los `Mon`; también sus
   evoluciones y las que le quedan), `Metric` (todo lo medible: ordenar y
@@ -220,7 +277,10 @@ banco de ideas.
   `Columns` (`ListColumn`: cada columna posible, su cabecera, ancho, cómo se
   dibuja y qué enseña; `ListLayout`: las elegidas y en qué orden;
   `ColumnPreset`: juegos de un toque; `EvoText`: evoluciones en corto),
-  `StateCodec` (guardar y recuperar).
+  `StateCodec` (guardar y recuperar), `Moves` (`Move`: un movimiento en una
+  generación; `MoveCategory`, `MoveTarget`, `MoveTrait`, `MoveQuery`/`MoveSort`),
+  `Learning` (lo que aprende uno, quién aprende algo, quién tiene una
+  habilidad; `MoveIndex` para el filtro Aprende).
 - `ui/DexViewModel`: el estado de toda la app (un solo ViewModel).
 - `ui/list/`: la lista (`ListScreen`: barra, resumen y fichas de filtros),
   `Table` (la tabla: cabeceras que ordenan, filas, una celda por tipo de dato;
@@ -241,17 +301,31 @@ banco de ideas.
   Sprite/Animado/Arte y ✦ variocolor), stats, cambios entre generaciones,
   debilidades (una fila por multiplicador: ×4 ×2 ×½ ×¼ ×0), habilidades,
   familia evolutiva, en el juego, formas y datos.
+- `ui/moves/`: `MovesScreen` (la tabla de movimientos, filtros en una tira)
+  y `MoveDetailScreen`. `ui/abilities/`: `AbilitiesScreen` y
+  `AbilityDetailScreen`. `ui/detail/MovesCard`: los movimientos en la ficha.
 - `ui/types/`: la sección Tipos: `TypesScreen` (la cobertura: tus ataques en
   una rejilla, contra cada tipo, qué tipo añadir, contra los Pokémon y quién
   te para). Los tipos marcados se guardan (`DexViewModel.coverage`).
 - `ui/components/`: piezas comunes (tipos, fases, secciones con acción en el
   título, fichas; `PokeImage`: una imagen de una lista de direcciones, píxel a
-  píxel; `FastScroller`: la barra rápida, hecha a mano).
+  píxel; `FastScroller`: la barra rápida, hecha a mano; `TopBits`: título de
+  contexto y buscador; `MoveBits`: icono de categoría dibujado, `TypeTag`;
+  `Cards`: tarjeta partida para listas largas en LazyColumn y `MonRow`).
   `ui/theme/`: colores y tema.
 - `PokemetricsApp`: el cargador de imágenes (Coil 2, con GIF).
 
 ## Ahora mismo
 
+- Versión **0.5.0** (`versionCode` 7; MENOR: movimientos y habilidades). Su
+  petición (en castellano): "iteración de base de datos... la totalidad de las
+  habilidades (hasta gen 5), y la totalidad de los movimientos hasta gen 5
+  también. Que tengan su propia página" (ver "MOVIMIENTOS Y HABILIDADES" y
+  "Los datos"). De Claude: dos secciones nuevas abajo; ficha de movimiento con
+  cambios por generación, MT/MO por juego y quién lo aprende; habilidades
+  descritas y tocables en la ficha del Pokémon; sus movimientos en la ficha;
+  filtro Aprende (del banco) y "Ver en la lista"; juego a elegir sin juego en
+  el contexto. Espera que la pruebe.
 - Versión **0.4.0** (`versionCode` 6; MENOR: la sección Tipos). Su petición
   (en catalán): la calculadora de tipos, de momento la cobertura (ver
   "TIPOS → COBERTURA") con iconos y colores de tipo de una web (ver "ICONOS Y
@@ -308,12 +382,18 @@ banco de ideas.
 
 Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 
-- MOVIMIENTOS (suyo, aparcado): aprendizaje por nivel/MT/MO/tutor/huevo por
-  generación; filtros "aprende la MT/MO X", "nº de MO que aprende", ordenar por
-  ello. Fuente: PokeAPI `pokemon_moves` + Showdown para contrastar.
+- MOVIMIENTOS, lo que falta (suyo): columna y filtro "nº de MO que aprende",
+  ordenar por ello; columnas de movimientos en la lista (aprende X: sí/no).
+- Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
+- Movimientos que solo aprende la preevolución (p. ej. criarlo sin evolucionar).
+- Dónde se consigue cada MT en Blanco (y los tutores de N2/B2).
+- Efectos de las habilidades fuera de combate (Sincronía, Intimidación,
+  Imán, Cuerpo Llama para eclosionar...).
+- Cómo funcionan distinto los movimientos en generaciones viejas (más allá de
+  los números): Showdown tiene textos por generación (en inglés).
 - Más juegos de contexto: Verde Hoja, Zafiro, Perla, SoulSilver (los suyos).
 - Poké Transfer: qué se puede traer de sus juegos de la Gen 4 a Blanco.
-- Descripción de cada habilidad (en castellano) y filtro por efecto.
+- Filtrar habilidades por efecto (clima, inmunidades, stats...).
 - Comparar dos o tres Pokémon lado a lado.
 - Calculadora de stats a un nivel (con IVs, EVs y naturaleza), y de IVs a
   partir de los stats (él cría y anota EVs).
@@ -323,7 +403,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   ve en la lista (icono o sprite) y su tamaño.
 - Vistas guardadas con nombre (sus propios juegos de columnas, además de los
   de un toque), y que cada vista recuerde su orden y filtros.
-- Columnas de movimientos cuando lleguen (aprende la MT/MO X, nº de MO).
 - Elegir el ancho de las columnas de texto (Dónde, Habilidades...).
 - Capturas también de las hojas (ordenar, juego): salen en otra ventana y
   PixelCopy de la actividad no las ve.
@@ -353,3 +432,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   generaciones en tabla; capturas de pantalla del robot para revisar.
 - 0.4.0 — sección Tipos con la calculadora de cobertura (y qué tipo añadir);
   barra de secciones abajo; iconos y colores de tipo de los juegos de ahora.
+- 0.5.0 — movimientos y habilidades (559 y 164 hasta la Gen 5) con su tabla,
+  su ficha y quién los aprende/tiene; los movimientos y habilidades en la
+  ficha del Pokémon; filtro Aprende.

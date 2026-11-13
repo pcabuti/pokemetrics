@@ -356,7 +356,12 @@ class CapturasTest {
     fun fichaLaprasGen3() {
         val vm = vm()
         vm.setContext(GameContext(game = null, gen = 3))
-        shadowOf(Looper.getMainLooper()).idle()
+        vm.updateQuery { it.copy(search = "lapras") } // una sola página (si no, la de al lado también tiene "MT/MO")
+        val end = System.currentTimeMillis() + 30_000
+        while (vm.results.value.map { it.id } != listOf(131) && System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(25)
+        }
         screen { DetailScreen(vm, 131, {}, {}) }
         compose.onNodeWithText("MT/MO", substring = true).performClick()
         shot("24-ficha-lapras-gen3-mt")

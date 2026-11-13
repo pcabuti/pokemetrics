@@ -74,6 +74,25 @@ fun CardRow(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, conten
     )
 }
 
+/**
+ * Una acción en el título de una tarjeta ("Ver en la lista"): solo el texto,
+ * en el color de la app, sin los 40 dp de alto de un botón (que no caben).
+ */
+@Composable
+fun TitleAction(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+    )
+}
+
 /** El final de la tarjeta (con [text] si hace falta decir algo, p. ej. que está vacía). */
 @Composable
 fun CardBottom(text: String? = null) {

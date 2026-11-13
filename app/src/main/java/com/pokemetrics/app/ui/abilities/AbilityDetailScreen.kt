@@ -51,6 +51,7 @@ import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.CardBottom
 import com.pokemetrics.app.ui.components.CardTop
 import com.pokemetrics.app.ui.components.MonRow
+import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.theme.tabular
 
 /**
@@ -209,7 +210,7 @@ private fun AbilityPage(a: AbilityJson, gen: Int, mons: List<Mon>, onOpenMon: (I
             CardTop(
                 "Quién la tiene",
                 subtitle = "${normal.size} como habilidad normal" + if (gen >= 5) " · ${hidden.size} como oculta" else "",
-                action = { if (holders.isNotEmpty()) TextButton(onClick = onShowInList) { Text("Ver en la lista") } },
+                action = { if (holders.isNotEmpty()) TitleAction("Ver en la lista", onShowInList) },
             )
         }
         items(normal, key = { "n" + it.mon.id }) { h -> MonRow(h.mon, trailing = null) { onOpenMon(h.mon.id) } }

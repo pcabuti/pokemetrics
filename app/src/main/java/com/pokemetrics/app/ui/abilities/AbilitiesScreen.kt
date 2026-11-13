@@ -131,8 +131,8 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
                         ContextTitle(
                             label = "Habilidades",
                             count = if (d == null) null else buildString {
-                                append(if (results.size != total) "${results.size} de $total" else "$total")
-                                append(" · ").append(ctx.label(d))
+                                if (total > 0) append(if (results.size != total) "${results.size} de $total" else "$total").append(" · ")
+                                append(ctx.label(d))
                             },
                             filtered = results.size != total,
                         ) { showContext = true }

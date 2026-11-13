@@ -69,6 +69,7 @@ import com.pokemetrics.app.ui.components.Pill
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.Segmented
 import com.pokemetrics.app.ui.components.SmallTag
+import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.components.TypeBadge
 import com.pokemetrics.app.ui.components.TypeIcon
 import com.pokemetrics.app.ui.components.TypeTag
@@ -223,7 +224,7 @@ private fun MovePage(
                     else -> null
                 },
                 action = {
-                    if (!learners.isNullOrEmpty()) TextButton(onClick = onShowInList) { Text("Ver en la lista") }
+                    if (!learners.isNullOrEmpty()) TitleAction("Ver en la lista", onShowInList)
                 },
             ) {
                 if (choices.size > 1 && version != null) {
@@ -320,7 +321,7 @@ private fun MoveHeader(m: Move, version: Int?) {
                 )
                 Tile("PP", numberOrDash(m.pp), m.maxPp?.let { "máx. $it" })
                 Tile("Prioridad", priorityText(m.priority).ifEmpty { "0" }, null)
-                m.chance?.let { ch -> Tile("Efecto", "${if (m.chanceUpTo) "≤" else ""}$ch%", "probabilidad") }
+                m.chance?.let { ch -> Tile("Efecto", "${if (m.chanceUpTo) "≤" else ""}$ch%", null) }
             }
         }
     }
