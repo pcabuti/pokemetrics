@@ -93,23 +93,23 @@
  },
  "178a808c8fe7": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Bide, Swift, and Transform. If the user is fully paralyzed on the second turn, it continues avoiding attacks until it switches out or successfully executes the second turn of this move or Dig.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Venganza, Meteoros y Transformación. Si en el segundo turno queda totalmente paralizado, sigue esquivando ataques hasta que se retire o complete el segundo turno de este movimiento o de Excavar."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Venganza, Meteoros y Transformación. Si en el segundo turno queda totalmente paralizado, sigue esquivando ataques hasta que se retire o complete el segundo turno de este movimiento o de Excavar."
  },
  "3b438595d6a8": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Gust, Thunder, Twister, and Whirlwind, and Gust and Twister have doubled power when used against it.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Tornado, Trueno, Ciclón y Remolino; Tornado y Ciclón le hacen el doble de potencia."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Tornado, Trueno, Ciclón y Remolino; Tornado y Ciclón le hacen el doble de potencia."
  },
  "257b5100322f": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Gust, Sky Uppercut, Thunder, and Twister, and Gust and Twister have doubled power when used against it.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Tornado, Gancho Alto, Trueno y Ciclón; Tornado y Ciclón le hacen el doble de potencia."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Tornado, Gancho Alto, Trueno y Ciclón; Tornado y Ciclón le hacen el doble de potencia."
  },
  "e6b534bcbb99": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Gust, Sky Uppercut, Thunder, and Twister, and Gust and Twister have doubled power when used against it. If the user is holding a Power Herb, the move completes in one turn.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Tornado, Gancho Alto, Trueno y Ciclón; Tornado y Ciclón le hacen el doble de potencia. Si el usuario lleva una Hierba Única, lo hace todo en un turno."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Tornado, Gancho Alto, Trueno y Ciclón; Tornado y Ciclón le hacen el doble de potencia. Si el usuario lleva una Hierba Única, lo hace todo en un turno."
  },
  "635700b2e3df": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Gust, Hurricane, Sky Uppercut, Smack Down, Thunder, and Twister, and Gust and Twister have doubled power when used against it. If the user is holding a Power Herb, the move completes in one turn.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Tornado, Vendaval, Gancho Alto, Antiaéreo, Trueno y Ciclón; Tornado y Ciclón le hacen el doble de potencia. Si el usuario lleva una Hierba Única, lo hace todo en un turno."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Tornado, Vendaval, Gancho Alto, Antiaéreo, Trueno y Ciclón; Tornado y Ciclón le hacen el doble de potencia. Si el usuario lleva una Hierba Única, lo hace todo en un turno."
  },
  "46a6f2f69522": {
   "en": "The user spends two to five turns using this move. Has a 3/8 chance to last two or three turns, and a 1/8 chance to last four or five turns. The damage calculated for the first turn is used for every other turn. The user cannot select a move and the target cannot execute a move during the effect, but both may switch out. If the user switches out, the target remains unable to execute a move during that turn. If the target switches out, the user uses this move again automatically, and if it had 0 PP at the time, it becomes 63. If the user or the target switch out, or the user is prevented from moving, the effect ends. This move can prevent the target from moving even if it has type immunity, but will not deal damage.",
@@ -501,23 +501,23 @@
  },
  "7f101c80bf73": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Bide, Swift, and Transform. If the user is fully paralyzed on the second turn, it continues avoiding attacks until it switches out or successfully executes the second turn of this move or Fly.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Venganza, Meteoros y Transformación. Si en el segundo turno queda totalmente paralizado, sigue esquivando ataques hasta que se retire o complete el segundo turno de este movimiento o de Vuelo."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Venganza, Meteoros y Transformación. Si en el segundo turno queda totalmente paralizado, sigue esquivando ataques hasta que se retire o complete el segundo turno de este movimiento o de Vuelo."
  },
  "3247417fb482": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Earthquake, Fissure, and Magnitude, the user is unaffected by weather, and Earthquake and Magnitude have doubled power when used against the user.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Terremoto, Fisura y Magnitud, no le afecta el clima, y Terremoto y Magnitud le hacen el doble de potencia."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Terremoto, Fisura y Magnitud, no le afecta el clima, y Terremoto y Magnitud le hacen el doble de potencia."
  },
  "f8a1053818cf": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Earthquake and Magnitude, which have doubled power when used against it, and is also unaffected by weather.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Terremoto y Magnitud, que le hacen el doble de potencia, y no le afecta el clima."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Terremoto y Magnitud, que le hacen el doble de potencia, y no le afecta el clima."
  },
  "ca0bd82fd76b": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Earthquake and Magnitude, which have doubled power when used against it, and is also unaffected by weather. If the user is holding a Power Herb, the move completes in one turn.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Terremoto y Magnitud, que le hacen el doble de potencia, y no le afecta el clima. Si el usuario lleva una Hierba Única, lo hace todo en un turno."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Terremoto y Magnitud, que le hacen el doble de potencia, y no le afecta el clima. Si el usuario lleva una Hierba Única, lo hace todo en un turno."
  },
  "3d419fd7f945": {
   "en": "This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks other than Earthquake and Magnitude but takes double damage from them, and is also unaffected by weather. If the user is holding a Power Herb, the move completes in one turn.",
-  "es": "Se prepara en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Terremoto y Magnitud, que le hacen el doble de daño, y no le afecta el clima. Si el usuario lleva una Hierba Única, lo hace todo en un turno."
+  "es": "Se carga en el primer turno y ataca en el segundo. En el primer turno, el usuario esquiva todos los ataques salvo Terremoto y Magnitud, que le hacen el doble de daño, y no le afecta el clima. Si el usuario lleva una Hierba Única, lo hace todo en un turno."
  },
  "3fece837864d": {
   "en": "Badly poisons the target.",

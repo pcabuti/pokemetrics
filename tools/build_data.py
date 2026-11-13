@@ -1073,6 +1073,9 @@ HOW_FIX = {
 HOW_EXTRA = {
     'spikes': [(4, 5, 'A los que tienen la habilidad Muro Mágico no les quita PS.')],
     'stealth-rock': [(4, 5, 'A los que tienen la habilidad Muro Mágico no les quita PS.')],
+    # Showdown: thawsTarget (Bulbapedia: desde la Gen 5).
+    'scald': [(5, 5, 'Si el usuario está congelado, se descongela y lo usa; si el objetivo está congelado, lo '
+                     'descongela.')],
 }
 
 
