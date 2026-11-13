@@ -315,12 +315,13 @@ fun MoveQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean, learnerName: S
     fun <E : Enum<E>> byOrdinal() = compareBy<E> { it.ordinal }
     val typeOrder = compareBy<String> { k -> dex.types.indexOfFirst { it.key == k } }
     fun typeName(k: String) = dex.types.firstOrNull { it.key == k }?.name ?: k
-    fun lower(s: String) = s.replaceFirstChar { it.lowercase() }
+    // En minúscula, salvo las siglas ("MT/MO").
+    fun lower(s: String) = if (s.length > 1 && s[1].isUpperCase()) s else s.replaceFirstChar { it.lowercase() }
 
     if (hasGame) {
         progress?.let { add(MoveFilterGroup.GAME, "Con ${Progress.label(it).lowercase()}") { q -> q.copy(progress = null) } }
-        chips(MoveFilterGroup.GAME, phases, { it.filterLabel().lowercase() }, "Solo ", "Sin los ", order = byOrdinal()) { q, f ->
-            q.copy(phases = f(q.phases))
+        pickChips(phases, Phase::chipYes, "Solo ", "Sin ", "o", "ni", byOrdinal(), { q: MoveQuery, f -> q.copy(phases = f(q.phases)) }, Phase::chipNo) { text, remove ->
+            add(MoveFilterGroup.GAME, text, remove)
         }
     }
     chips(MoveFilterGroup.LEARN, ways, { it.word }, "Por ", "No por ", order = byOrdinal()) { q, f -> q.copy(ways = f(q.ways)) }

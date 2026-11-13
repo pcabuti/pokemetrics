@@ -308,7 +308,10 @@ private fun LearnerFilters(
         val needle = TextSearch.normalize(text)
         if (needle.isNotEmpty()) {
             val number = text.trim().toIntOrNull()
-            val found = mons.filter { TextSearch.matches(it, needle, number) }.take(8)
+            // Primero los que empiezan así (Gabite antes que Kangaskhan).
+            val found = mons.filter { TextSearch.matches(it, needle, number) }
+                .sortedBy { if (TextSearch.normalize(it.displayName).startsWith(needle)) 0 else 1 }
+                .take(8)
             Spacer(Modifier.height(6.dp))
             if (found.isEmpty()) {
                 Hint("Ninguno se llama así.")

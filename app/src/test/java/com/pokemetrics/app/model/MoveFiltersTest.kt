@@ -173,6 +173,10 @@ class MoveFiltersTest {
             ),
             labels,
         )
+        val raichu = MoveQuery(learner = LearnerFilter(26, ways = Pick(setOf(MonLearnWay.EGG), setOf(MonLearnWay.MACHINE))))
+        assertEquals("Lo aprende Raichu: huevo; no MT/MO", raichu.activeFilters(dex, 5, false, "Raichu").single().label)
+        val phases = MoveQuery(phases = Pick(setOf(Phase.POST), setOf(Phase.TRADE, Phase.NONE))).activeFilters(dex, 5, true)
+        assertEquals(listOf("Solo tras la historia", "Sin los de intercambio ni los que no se consiguen"), phases.map { it.label })
         val q = MoveQuery(types = Pick.of("fire"), against = listOf("water"))
         val chip = q.activeFilters(dex, 5, false).first { it.group == MoveFilterGroup.EFFECTIVENESS }
         assertEquals(MoveQuery(types = Pick.of("fire")), chip.remove(q))

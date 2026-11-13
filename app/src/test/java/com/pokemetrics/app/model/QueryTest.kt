@@ -116,7 +116,7 @@ class QueryTest {
         )
         val chips = q.activeFilters(TestDex.dex, 5, hasGame = true)
         assertEquals(
-            listOf("Sin los tras la historia", "Tipo Fuego", "Sin tipo Normal ni Agua", "Peso 10,0–50,0 kg"),
+            listOf("Sin los de después de la historia", "Tipo Fuego", "Sin tipo Normal ni Agua", "Peso 10,0–50,0 kg"),
             chips.map { it.label },
         )
         var cleared = q

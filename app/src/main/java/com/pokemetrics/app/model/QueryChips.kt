@@ -24,15 +24,17 @@ internal fun <Q, T> pickChips(
     noJoin: String = "ni",
     order: Comparator<T>? = null,
     update: (Q, (Pick<T>) -> Pick<T>) -> Q,
+    noLabel: (T) -> String = label,
     add: (String, (Q) -> Q) -> Unit,
 ) {
-    fun words(values: Set<T>) = (if (order != null) values.sortedWith(order) else values.toList()).map(label)
+    fun sorted(values: Set<T>) = if (order != null) values.sortedWith(order) else values.toList()
+    fun words(values: Set<T>) = sorted(values).map(label)
     fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
     if (pick.yes.isNotEmpty()) {
         add(cap(yesPrefix + joinWords(words(pick.yes), yesJoin))) { q -> update(q) { Pick(emptySet(), it.no) } }
     }
     if (pick.no.isNotEmpty()) {
-        add(cap(noPrefix + joinWords(words(pick.no), noJoin))) { q -> update(q) { Pick(it.yes, emptySet()) } }
+        add(cap(noPrefix + joinWords(sorted(pick.no).map(noLabel), noJoin))) { q -> update(q) { Pick(it.yes, emptySet()) } }
     }
 }
 
@@ -57,7 +59,9 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
 
     if (hasGame) {
         progress?.let { add(FilterGroup.GAME, "Con ${Progress.label(it).lowercase()}") { q -> q.copy(progress = null) } }
-        chips(FilterGroup.GAME, phases, { it.filterLabel().lowercase() }, "Solo ", "Sin los ", order = byOrdinal()) { q, f -> q.copy(phases = f(q.phases)) }
+        pickChips(phases, Phase::chipYes, "Solo ", "Sin ", "o", "ni", byOrdinal(), { q: Query, f -> q.copy(phases = f(q.phases)) }, Phase::chipNo) { text, remove ->
+            add(FilterGroup.GAME, text, remove)
+        }
         regional?.let {
             add(FilterGroup.GAME, if (it) "Solo Pokédex regional" else "Fuera de la Pokédex regional") { q -> q.copy(regional = null) }
         }

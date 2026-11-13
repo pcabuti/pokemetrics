@@ -72,6 +72,22 @@ fun Phase.filterLabel(): String = when (this) {
     Phase.NONE -> "No se consiguen"
 }
 
+/** En las fichas de los filtros: "Solo tras la historia"... */
+fun Phase.chipYes(): String = when (this) {
+    Phase.PRE -> "durante la aventura"
+    Phase.POST -> "tras la historia"
+    Phase.TRADE -> "intercambiando"
+    Phase.NONE -> "los que no se consiguen"
+}
+
+/** ... y "Sin los de intercambio ni los que no se consiguen". */
+fun Phase.chipNo(): String = when (this) {
+    Phase.PRE -> "los de la aventura"
+    Phase.POST -> "los de después de la historia"
+    Phase.TRADE -> "los de intercambio"
+    Phase.NONE -> "los que no se consiguen"
+}
+
 /**
  * Todo lo que se ha elegido en la lista: búsqueda, orden y filtros. Casi
  * todos los filtros son [Pick]: lo que se pide y lo que se excluye; los de sí
