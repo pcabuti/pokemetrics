@@ -48,6 +48,7 @@ data class DexJson(
                         k = x.strOrNull("k") ?: "",
                         d = x.strOrNull("d") ?: "",
                         notes = x["notes"]?.let(::notes).orEmpty(),
+                        effects = x["ef"]?.jsonObject?.mapValues { it.value.jsonPrimitive.int }.orEmpty(),
                     )
                 },
                 eggGroups = o.obj("eggGroups").strings(),
@@ -210,6 +211,8 @@ data class AbilityJson(
     val k: String = "",
     val d: String = "",
     val notes: List<NoteJson> = emptyList(),
+    /** Qué hace, para filtrar (claves de [com.pokemetrics.app.model.AbilityEffect]) y desde qué generación. */
+    val effects: Map<String, Int> = emptyMap(),
 )
 
 /** Una nota que vale para las generaciones [from] a [to]. */

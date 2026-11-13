@@ -12,6 +12,9 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.pokemetrics.app.data.AbilityJson
 import com.pokemetrics.app.data.Learnsets
+import com.pokemetrics.app.model.AbilityIndex
+import com.pokemetrics.app.model.AbilityInfo
+import com.pokemetrics.app.model.AbilityQuery
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Learning
@@ -221,13 +224,28 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         _abilitySearch.value = s
     }
 
-    /** Las habilidades del contexto (ninguna antes de la Gen 3), por nombre y buscadas. */
+    private val _abilityQuery = MutableStateFlow(StateCodec.decodeAbilityQuery(prefs.getString(KEY_ABILITY_QUERY, null)))
+    val abilityQuery: StateFlow<AbilityQuery> = _abilityQuery.asStateFlow()
+
+    fun updateAbilityQuery(change: (AbilityQuery) -> AbilityQuery) {
+        val q = change(_abilityQuery.value)
+        _abilityQuery.value = q
+        prefs.edit().putString(KEY_ABILITY_QUERY, StateCodec.encode(q)).apply()
+    }
+
+    /** Cada habilidad del contexto: quién la tiene, qué hace y, con juego, cuándo se consigue. */
+    val abilityIndex: StateFlow<Map<Int, AbilityInfo>> = combine(_dex.filterNotNull(), _context, mons) { d, c, ms ->
+        if (ms.isEmpty()) emptyMap() else AbilityIndex.build(d, c.effectiveGen(d), ms, c.game != null)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Las habilidades del contexto (ninguna antes de la Gen 3), por nombre, buscadas y filtradas. */
     val abilityResults: StateFlow<List<AbilityJson>> =
-        combine(_dex.filterNotNull(), _context, _abilitySearch) { d, c, s ->
+        combine(_dex.filterNotNull(), _context, _abilitySearch, _abilityQuery, abilityIndex) { d, c, s, q, index ->
             val needle = TextSearch.normalize(s)
-            d.abilitiesIn(c.effectiveGen(d)).filter { a ->
+            val found = d.abilitiesIn(c.effectiveGen(d)).filter { a ->
                 needle.isEmpty() || needle.split(' ').all { it in TextSearch.normalize(a.n) }
             }
+            if (index.isEmpty()) found else q.apply(found, index)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _lastAbility = MutableStateFlow<Int?>(null)
@@ -368,5 +386,6 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_COVERAGE = "coverage"
         const val KEY_VERSIONS = "versions"
         const val KEY_MOVE_QUERY = "moveQuery"
+        const val KEY_ABILITY_QUERY = "abilityQuery"
     }
 }

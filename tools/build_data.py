@@ -1360,6 +1360,85 @@ for a, r in sorted(abilities.items()):
     if r['identifier'] in ABILITY_NOTES:
         e['notes'] = ABILITY_NOTES[r['identifier']]
     out_abilities[str(a)] = e
+# CURADO (0.8.0, para filtrar las habilidades por lo que hacen): qué hace cada una,
+# en grupos, y desde qué generación si no es desde que existe (Bulbapedia;
+# Pararrayos y Colector dan inmunidad y suben el At. Esp. desde la Gen 5;
+# antes solo atraían los ataques en los dobles; Hedor hace retroceder desde la
+# Gen 5, antes solo tenía efecto fuera de combate, como Iluminación, Fuga y
+# Recogemiel ahora). Claves: las de AbilityEffect en model/AbilityQuery.kt.
+ABILITY_EFFECTS = {
+    'stench': [('status_cause', 5)], 'drizzle': ['weather_set', 'on_entry'],
+    'speed-boost': ['stats', 'speed', 'end_turn'], 'battle-armor': ['crit'], 'sturdy': ['defense'],
+    'damp': ['block'], 'limber': ['status_guard'], 'sand-veil': ['accuracy', 'weather_use'],
+    'static': ['status_cause', 'on_contact'], 'volt-absorb': ['immune', 'heal', 'on_hit'],
+    'water-absorb': ['immune', 'heal', 'on_hit'], 'oblivious': ['status_guard'], 'cloud-nine': ['weather_block'],
+    'compound-eyes': ['accuracy'], 'insomnia': ['status_guard'], 'color-change': ['form', 'on_hit'],
+    'immunity': ['status_guard'], 'flash-fire': ['immune', 'offense', 'on_hit'], 'shield-dust': ['block'],
+    'own-tempo': ['status_guard'], 'suction-cups': ['block'], 'intimidate': ['stats', 'on_entry'],
+    'shadow-tag': ['trap'], 'rough-skin': ['damage', 'on_contact'], 'wonder-guard': ['immune', 'defense'],
+    'levitate': ['immune'], 'effect-spore': ['status_cause', 'on_contact'], 'synchronize': ['status_cause'],
+    'clear-body': ['stat_guard'], 'natural-cure': ['status_guard', 'on_switch'],
+    'lightning-rod': ['doubles', ('immune', 5), ('stats', 5), ('on_hit', 5)], 'serene-grace': ['offense'],
+    'swift-swim': ['speed', 'weather_use'], 'chlorophyll': ['speed', 'weather_use'], 'trace': ['form', 'on_entry'],
+    'huge-power': ['offense'], 'poison-point': ['status_cause', 'on_contact'], 'inner-focus': ['status_guard'],
+    'magma-armor': ['status_guard'], 'water-veil': ['status_guard'], 'magnet-pull': ['trap'],
+    'soundproof': ['block'], 'rain-dish': ['heal', 'weather_use', 'end_turn'],
+    'sand-stream': ['weather_set', 'on_entry'], 'pressure': ['on_hit'], 'thick-fat': ['defense'],
+    'early-bird': ['status_guard'], 'flame-body': ['status_cause', 'on_contact'], 'keen-eye': ['stat_guard', 'accuracy'],
+    'hyper-cutter': ['stat_guard'], 'pickup': ['items'], 'truant': ['drawback'], 'hustle': ['offense', 'accuracy'],
+    'cute-charm': ['status_cause', 'on_contact'], 'plus': ['offense', 'doubles'], 'minus': ['offense', 'doubles'],
+    'forecast': ['form', 'weather_use'], 'sticky-hold': ['items'], 'shed-skin': ['status_guard', 'end_turn'],
+    'guts': ['offense', 'status_use'], 'marvel-scale': ['defense', 'status_use'], 'liquid-ooze': ['damage'],
+    'overgrow': ['offense', 'low_hp'], 'blaze': ['offense', 'low_hp'], 'torrent': ['offense', 'low_hp'],
+    'swarm': ['offense', 'low_hp'], 'rock-head': ['defense'], 'drought': ['weather_set', 'on_entry'],
+    'arena-trap': ['trap'], 'vital-spirit': ['status_guard'], 'white-smoke': ['stat_guard'], 'pure-power': ['offense'],
+    'shell-armor': ['crit'], 'air-lock': ['weather_block'], 'tangled-feet': ['accuracy'],
+    'motor-drive': ['immune', 'stats', 'speed', 'on_hit'], 'rivalry': ['offense'],
+    'steadfast': ['stats', 'speed', 'on_hit'], 'snow-cloak': ['accuracy', 'weather_use'], 'gluttony': ['items', 'low_hp'],
+    'anger-point': ['stats', 'crit', 'on_hit'], 'unburden': ['speed', 'items'], 'heatproof': ['defense'],
+    'simple': ['stats'], 'dry-skin': ['immune', 'heal', 'weather_use', 'end_turn'], 'download': ['stats', 'on_entry'],
+    'iron-fist': ['offense'], 'poison-heal': ['heal', 'status_use', 'end_turn'], 'adaptability': ['offense'],
+    'skill-link': ['offense'], 'hydration': ['status_guard', 'weather_use', 'end_turn'],
+    'solar-power': ['offense', 'weather_use', 'drawback', 'end_turn'], 'quick-feet': ['speed', 'status_use'],
+    'normalize': ['drawback'], 'sniper': ['offense', 'crit'], 'magic-guard': ['defense'], 'no-guard': ['accuracy'],
+    'stall': ['speed', 'drawback'], 'technician': ['offense'], 'leaf-guard': ['status_guard', 'weather_use'],
+    'klutz': ['items', 'drawback'], 'mold-breaker': ['bypass', 'on_entry'], 'super-luck': ['crit'],
+    'aftermath': ['damage'], 'anticipation': ['info', 'on_entry'], 'forewarn': ['info', 'on_entry'],
+    'unaware': ['bypass'], 'tinted-lens': ['offense'], 'filter': ['defense'], 'slow-start': ['drawback', 'on_entry'],
+    'scrappy': ['bypass'], 'storm-drain': ['doubles', ('immune', 5), ('stats', 5), ('on_hit', 5)],
+    'ice-body': ['heal', 'weather_use', 'end_turn'], 'solid-rock': ['defense'], 'snow-warning': ['weather_set', 'on_entry'],
+    'honey-gather': ['items'], 'frisk': ['info', 'items', 'on_entry'], 'reckless': ['offense'], 'multitype': ['form'],
+    'flower-gift': ['form', 'weather_use', 'doubles'], 'bad-dreams': ['damage', 'end_turn'],
+    'pickpocket': ['items', 'on_contact'], 'sheer-force': ['offense'], 'contrary': ['stats'],
+    'unnerve': ['items', 'on_entry'], 'defiant': ['stats', 'on_hit'], 'defeatist': ['drawback', 'low_hp'],
+    'cursed-body': ['block', 'on_hit'], 'healer': ['status_guard', 'doubles', 'end_turn'],
+    'friend-guard': ['defense', 'doubles'], 'weak-armor': ['stats', 'speed', 'on_hit'], 'multiscale': ['defense'],
+    'toxic-boost': ['offense', 'status_use'], 'flare-boost': ['offense', 'status_use'], 'harvest': ['items', 'end_turn'],
+    'telepathy': ['block', 'doubles'], 'moody': ['stats', 'end_turn'], 'overcoat': ['weather_block'],
+    'poison-touch': ['status_cause', 'on_contact'], 'regenerator': ['heal', 'on_switch'], 'big-pecks': ['stat_guard'],
+    'sand-rush': ['speed', 'weather_use'], 'wonder-skin': ['block'], 'analytic': ['offense'],
+    'illusion': ['form', 'on_entry'], 'imposter': ['form', 'on_entry'], 'infiltrator': ['bypass'],
+    'mummy': ['form', 'on_contact'], 'moxie': ['stats'], 'justified': ['stats', 'on_hit'],
+    'rattled': ['stats', 'speed', 'on_hit'], 'magic-bounce': ['block'], 'sap-sipper': ['immune', 'stats', 'on_hit'],
+    'prankster': ['speed'], 'sand-force': ['offense', 'weather_use'], 'iron-barbs': ['damage', 'on_contact'],
+    'zen-mode': ['form', 'low_hp'], 'victory-star': ['accuracy', 'doubles'], 'turboblaze': ['bypass', 'on_entry'],
+    'teravolt': ['bypass', 'on_entry'],
+    # Sin efecto en combate en estas generaciones: Iluminación, Fuga, y Metal Pesado y Liviano solo cambian el peso.
+    'illuminate': [], 'run-away': [], 'heavy-metal': [], 'light-metal': [],
+}
+ABILITY_EFFECT_KEYS = {
+    'offense', 'defense', 'immune', 'status_guard', 'status_cause', 'status_use', 'stats', 'stat_guard', 'accuracy',
+    'speed', 'heal', 'damage', 'crit', 'bypass', 'trap', 'items', 'info', 'block', 'form', 'drawback',
+    'weather_set', 'weather_use', 'weather_block', 'on_entry', 'on_contact', 'on_hit', 'end_turn', 'on_switch',
+    'low_hp', 'doubles',
+}
+for _ident, _tags in ABILITY_EFFECTS.items():
+    assert all((t if isinstance(t, str) else t[0]) in ABILITY_EFFECT_KEYS for t in _tags), _ident
+for _a in out_abilities.values():
+    _tags = ABILITY_EFFECTS[_a['k']]  # todas las habilidades, sin olvidar ninguna
+    if _tags:
+        _a['ef'] = {(t if isinstance(t, str) else t[0]): max(_a['g'], 0 if isinstance(t, str) else t[1]) for t in _tags}
+
 for ident in list(DESC_GEN5) + list(ABILITY_DESC_GEN5) + list(ABILITY_NOTES):
     assert ident in {m['k'] for m in out_moves} or ident in {e['k'] for e in out_abilities.values()}, ident
 

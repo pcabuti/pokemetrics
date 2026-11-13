@@ -229,6 +229,35 @@ object StateCodec {
         )
     }
 
+    fun encode(q: AbilityQuery): String = buildJsonObject {
+        put("progress", q.progress)
+        pickEnums("phases", q.phases)
+        pickEnums("slots", q.slots)
+        pickStrings("types", q.types)
+        q.count?.let { put("count", ints(listOf(it.min, it.max))) }
+        tri("oneFamilyState", q.oneFamily)
+        pickStrings("effects", Pick(q.effects.yes.map { it.key }.toSet(), q.effects.no.map { it.key }.toSet()))
+        pickInts("gens", q.gens)
+    }.toString()
+
+    fun decodeAbilityQuery(text: String?): AbilityQuery {
+        val o = parse(text) ?: return AbilityQuery()
+        val effects = o.pickStrings("effects")
+        return AbilityQuery(
+            progress = o.int("progress")?.coerceIn(0, Progress.FINISHED),
+            phases = o.pickEnums<Phase>("phases").normalized(),
+            slots = o.pickEnums("slots"),
+            types = o.pickStrings("types"),
+            count = o.list("count").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.takeIf { it.size == 2 }?.let { Bounds(it[0], it[1]) },
+            oneFamily = o.tri("oneFamilyState"),
+            effects = Pick(
+                effects.yes.mapNotNull(AbilityEffect::of).toSet(),
+                effects.no.mapNotNull(AbilityEffect::of).toSet(),
+            ),
+            gens = o.pickInts("gens").filter { it in 3..MAX_GEN },
+        )
+    }
+
     /** El juego elegido para ver lo que se aprende, por generación ({"4": 10}). */
     fun encodeVersions(map: Map<Int, Int>): String =
         JsonObject(map.entries.associate { (g, v) -> g.toString() to JsonPrimitive(v) }).toString()

@@ -99,6 +99,16 @@ banco de ideas.
   de los que depende y "Tocar el suelo", explicados para la generación:
   `MECHANICS`) y "En otras generaciones" (cómo funciona en las demás, por
   tramos). Ver "Los datos".
+- FILTROS DE HABILIDADES (suyo, 0.8.0: "Añade filtro también como con los
+  movimientos, para las habilidades"): icono en la barra de la lista de
+  habilidades, pantalla `abilityFilters` como la de los movimientos, fichas de
+  lo puesto sobre la lista (`model/AbilityQuery.kt`). Secciones: En el juego
+  (medallas, "Se consigue en el juego", cuándo: lo antes que se consigue un
+  Pokémon que la tenga como habilidad NORMAL; las ocultas no cuentan, en
+  Blanco solo del Dream World o eventos; Modo Daruma, por su forma), Quién la
+  tiene (como normal / oculta, de qué tipos, cuántos, de una sola familia),
+  Qué hace (30 opciones curadas en tres grupos: qué hace, clima, cuándo
+  actúa; al marcar, la lista de las que entran) y Generación.
 - CUÁNDO SE TIENE UN MOVIMIENTO EN BLANCO (`model/MoveAccess.kt`, de Claude,
   0.6.0): con quién lo aprende (su `availability`) y cómo: nivel (o forma de
   Rotom), MT/MO o tutor (y dónde están: `games.white.msrc`), o huevo (una
@@ -357,6 +367,12 @@ banco de ideas.
   afecta a los del tipo del ataque) y, fuera de combate, Bulbapedia (veneno:
   hasta la Gen 3 debilita, en la 4 se cura a 1 PS, en la 5 no hace nada; el
   grave pasa a normal al acabar el combate en la 1-2 y la 5, en la 3-4 no).
+- **Qué hace cada habilidad** (0.8.0, `ef` de cada habilidad: {clave: desde
+  qué generación}): `ABILITY_EFFECTS`, curado a mano para las 164 (la
+  construcción para si falta una), con lo que cambió (Pararrayos y Colector:
+  inmunidad y At. Esp. desde la Gen 5, antes solo atraían en los dobles; Hedor
+  hace retroceder desde la 5). Sin nada en combate: Iluminación, Fuga, Metal
+  Pesado y Metal Liviano.
 - **Habilidades**: descripción de X/Y igual (3 corregidas, `ABILITY_DESC_GEN5`)
   y notas de lo que cambió en la Gen 5 para contextos 3-4 (`ABILITY_NOTES`:
   Hedor, Robustez, Pararrayos, Colector, Más/Menos, Piel Tosca).
@@ -394,7 +410,9 @@ banco de ideas.
   con/sin y `Mark`), `MoveQuery` (`MoveQuery`, `LearnerFilter`,
   `MoveSort`, `MoveEnv`: el juego de referencia, cómo se aprende cada uno y
   cuándo se tiene; `MoveFilterGroup` y sus fichas), `MoveAccess` (`Access`,
-  `MoveRoute`, `MoveAccessCalc`).
+  `MoveRoute`, `MoveAccessCalc`), `AbilityQuery` (`AbilityEffect`,
+  `AbilitySlot`, `AbilityIndex`/`AbilityInfo`: quién tiene cada habilidad y
+  cuándo se consigue; `AbilityFilterGroup` y sus fichas).
 - `ui/DexViewModel`: el estado de toda la app (un solo ViewModel).
 - `ui/list/`: la lista (`ListScreen`: barra, resumen y fichas de filtros),
   `Table` (la tabla: cabeceras que ordenan, filas, una celda por tipo de dato;
@@ -418,8 +436,8 @@ banco de ideas.
 - `ui/moves/`: `MovesScreen` (la tabla de movimientos; los filtros puestos en
   fichas; columnas "Efic." y "Med." cuando tocan), `MoveFiltersScreen` (sus
   filtros, con `FilterSection` y `SwitchRow` de `ui/filters/`) y
-  `MoveDetailScreen` (con la tarjeta "En Pokémon Blanco"). `ui/abilities/`: `AbilitiesScreen` y
-  `AbilityDetailScreen`. `ui/detail/MovesCard`: los movimientos en la ficha.
+  `MoveDetailScreen` (con la tarjeta "En Pokémon Blanco"). `ui/abilities/`: `AbilitiesScreen` (con las fichas de
+  los filtros), `AbilityFiltersScreen` y `AbilityDetailScreen`. `ui/detail/MovesCard`: los movimientos en la ficha.
 - `ui/types/`: la sección Tipos: `TypesScreen` (la cobertura: tus ataques en
   una rejilla, contra cada tipo, qué tipo añadir, contra los Pokémon y quién
   te para). Los tipos marcados se guardan (`DexViewModel.coverage`).
@@ -433,11 +451,12 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.8.0** (`versionCode` 10; MENOR: cómo funciona cada movimiento).
-  Su lista (en castellano): las explicaciones de los movimientos, "toda la
-  información relacionada con su efecto" (ver "CÓMO FUNCIONA CADA
-  MOVIMIENTO"), y, a media ronda, todos los filtros en positivo (ver "TODO
-  FILTRO EN POSITIVO"). De Claude: "Conceptos" (los estados y tocar el suelo,
+- Versión **0.8.0** (`versionCode` 11; se publicó antes como 10 y se rehízo al
+  ampliar la ronda; MENOR: cómo funciona cada movimiento). Su lista (en
+  castellano): las explicaciones de los movimientos, "toda la información
+  relacionada con su efecto" (ver "CÓMO FUNCIONA CADA MOVIMIENTO"), y, a media
+  ronda, todos los filtros en positivo (ver "TODO FILTRO EN POSITIVO") y los
+  filtros de las habilidades (ver "FILTROS DE HABILIDADES"). De Claude: "Conceptos" (los estados y tocar el suelo,
   por generación), "En otras generaciones", Muro Mágico en las trampas, los
   textos curados (Salpicadura, Remolino y Rugido en la Gen 1, Poder Oculto en
   la 2) y "Lo aprende" que se puede dejar sin marcar. Espera que la pruebe.
@@ -546,8 +565,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   Imán, Cuerpo Llama para eclosionar...).
 - Más juegos de contexto: Verde Hoja, Zafiro, Perla, SoulSilver (los suyos).
 - Poké Transfer: qué se puede traer de sus juegos de la Gen 4 a Blanco.
-- Filtrar habilidades por efecto (clima, inmunidades, stats...), como los
-  movimientos.
+- Habilidades: ordenar la lista (por cuántos la tienen, por medallas) y la
+  columna "Med."; en la ficha de la habilidad, sus "qué hace" como fichas que
+  abren la lista filtrada.
 - Comparar dos o tres Pokémon lado a lado.
 - Calculadora de stats a un nivel (con IVs, EVs y naturaleza), y de IVs a
   partir de los stats (él cría y anota EVs).
@@ -593,9 +613,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   (agrupada), efectos, números, características, habilidades que los
   potencian, cómo se aprenden y cuándo se tienen en Blanco (medallas; ficha
   "En Pokémon Blanco").
-- 0.8.0 — cómo funciona cada movimiento, con todo detalle y por generación
-  (Showdown, traducido); conceptos (estados, tocar el suelo); en otras
-  generaciones; todos los filtros en positivo.
 - 0.7.0 — filtros con/sin en toda la app (pedir o excluir cada opción); filtrar
   movimientos por los que aprende un Pokémon y cómo (también antes de
   evolucionar); movimientos huevo heredados por las evoluciones.
+- 0.8.0 — cómo funciona cada movimiento, con todo detalle y por generación
+  (Showdown, traducido); conceptos (estados, tocar el suelo); en otras
+  generaciones; todos los filtros en positivo; filtros de las habilidades.

@@ -19,13 +19,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -55,10 +60,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pokemetrics.app.model.AbilityFilterChip
 import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.FastScroller
+import com.pokemetrics.app.ui.components.RemovableChip
 import com.pokemetrics.app.ui.components.SearchField
 import com.pokemetrics.app.ui.list.ContextSheet
 import com.pokemetrics.app.ui.theme.tabular
@@ -68,15 +76,18 @@ import kotlinx.coroutines.flow.first
 /**
  * Todas las habilidades del contexto, por nombre: cada una con su descripción
  * y cuántos Pokémon la tienen (contando las ocultas). Antes de la Gen 3 no hay.
+ * Se filtran como los movimientos (0.8.0): los puestos, en fichas arriba.
  */
 @Composable
-fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
+fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
     val results by vm.abilityResults.collectAsStateWithLifecycle()
     val search by vm.abilitySearch.collectAsStateWithLifecycle()
     val lastAbility by vm.lastAbility.collectAsStateWithLifecycle()
+    val query by vm.abilityQuery.collectAsStateWithLifecycle()
+    val index by vm.abilityIndex.collectAsStateWithLifecycle()
     var searching by rememberSaveable { mutableStateOf(search.isNotEmpty()) }
     var showContext by remember { mutableStateOf(false) }
     val d = dex
@@ -84,19 +95,9 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
-    // Cuántas especies la tienen (las formas, si su especie no la tiene).
-    val counts = remember(mons) {
-        val out = HashMap<Int, Int>()
-        val bySpecies = mons.filter { !it.isForm }.associateBy { it.number }
-        for (m in mons) {
-            for (a in m.abilities) {
-                if (m.isForm && bySpecies[m.number]?.abilities?.any { it.id == a.id } == true) continue
-                out[a.id] = (out[a.id] ?: 0) + 1
-            }
-        }
-        out
-    }
     val total = if (d != null) d.abilitiesIn(ctx.effectiveGen(d)).size else 0
+    val gen = if (d != null) ctx.effectiveGen(d) else 5
+    val chips = if (d != null) query.activeFilters(d, gen, ctx.game != null) else emptyList()
 
     fun closeSearch() {
         searching = false
@@ -149,68 +150,88 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
                     if (!searching && total > 0) {
                         IconButton(onClick = { searching = true }) { Icon(Icons.Filled.Search, contentDescription = "Buscar") }
                     }
+                    if (total > 0) {
+                        IconButton(onClick = onFilters) {
+                            BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
+                                Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
+                            }
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
                 scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
-        Box(
+        Column(
             Modifier
                 .padding(padding)
                 .fillMaxSize(),
         ) {
-            when {
-                d == null || mons.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                total == 0 -> NoAbilities(ctx) { showContext = true }
-                results.isEmpty() -> Message("Ninguna habilidad se llama así.", "Borrar la búsqueda") { vm.setAbilitySearch("") }
-                else -> {
-                    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-                        itemsIndexed(results, key = { _, a -> a.id }) { i, a ->
-                            val highlighted = a.id == lastAbility
-                            val base = if (i % 2 == 1) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
-                            val background by animateColorAsState(
-                                if (highlighted) MaterialTheme.colorScheme.primaryContainer else base,
-                                tween(if (highlighted) 150 else 900),
-                                label = "row",
-                            )
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .drawBehind { drawRect(background) }
-                                    .clickable { onOpen(a.id) }
-                                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(a.n, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        a.d,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        (counts[a.id] ?: 0).toString(),
-                                        style = MaterialTheme.typography.titleMedium.tabular(),
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text("Pokémon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                        }
+            if (chips.isNotEmpty() && total > 0) {
+                AbilityChipsBar(
+                    chips = chips,
+                    onRemove = { f -> vm.updateAbilityQuery(f.remove) },
+                    onClearAll = { vm.updateAbilityQuery { it.cleared() } },
+                )
+            }
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    d == null || mons.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    total == 0 -> NoAbilities(ctx) { showContext = true }
+                    results.isEmpty() && chips.isNotEmpty() -> Message("Ninguna habilidad cumple todo.", "Quitar los filtros", Icons.Filled.SearchOff) {
+                        vm.updateAbilityQuery { it.cleared() }
+                        vm.setAbilitySearch("")
                     }
-                    FastScroller(
-                        state = listState,
-                        count = results.size,
-                        label = { i -> results.getOrNull(i)?.n?.take(1)?.uppercase() ?: "" },
-                        modifier = Modifier.matchParentSize(),
-                    )
+                    results.isEmpty() -> Message("Ninguna habilidad se llama así.", "Borrar la búsqueda", Icons.Filled.SearchOff) { vm.setAbilitySearch("") }
+                    else -> {
+                        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+                            itemsIndexed(results, key = { _, a -> a.id }) { i, a ->
+                                val highlighted = a.id == lastAbility
+                                val base = if (i % 2 == 1) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+                                val background by animateColorAsState(
+                                    if (highlighted) MaterialTheme.colorScheme.primaryContainer else base,
+                                    tween(if (highlighted) 150 else 900),
+                                    label = "row",
+                                )
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .drawBehind { drawRect(background) }
+                                        .clickable { onOpen(a.id) }
+                                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(a.n, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            a.d,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            (index[a.id]?.count ?: 0).toString(),
+                                            style = MaterialTheme.typography.titleMedium.tabular(),
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text("Pokémon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            }
+                        }
+                        FastScroller(
+                            state = listState,
+                            count = results.size,
+                            label = { i -> results.getOrNull(i)?.n?.take(1)?.uppercase() ?: "" },
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                 }
             }
         }
@@ -220,17 +241,40 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit) {
     }
 }
 
+/** Los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay alguno. */
+@Composable
+private fun AbilityChipsBar(
+    chips: List<AbilityFilterChip>,
+    onRemove: (AbilityFilterChip) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    LazyRow(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(chips, key = { it.label }) { f -> RemovableChip(f.label) { onRemove(f) } }
+        if (chips.size >= 2) {
+            item { TextButton(onClick = onClearAll) { Text("Quitar todos") } }
+        }
+    }
+}
+
 @Composable
 private fun NoAbilities(ctx: GameContext, onChange: () -> Unit) {
     Message(
         "En la Gen ${ctx.gen} no hay habilidades: llegaron en la Gen 3 (Rubí y Zafiro).",
         "Cambiar de generación",
+        Icons.Filled.Psychology,
         onChange,
     )
 }
 
 @Composable
-private fun Message(text: String, button: String, onClick: () -> Unit) {
+private fun Message(text: String, button: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -239,7 +283,7 @@ private fun Message(text: String, button: String, onClick: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            if (button.startsWith("Borrar")) Icons.Filled.SearchOff else Icons.Filled.Psychology,
+            icon,
             contentDescription = null,
             modifier = Modifier.size(48.dp),
             tint = MaterialTheme.colorScheme.outline,

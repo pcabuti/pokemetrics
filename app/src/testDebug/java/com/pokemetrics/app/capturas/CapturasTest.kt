@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.pokemetrics.app.model.AbilityBoost
+import com.pokemetrics.app.model.AbilityEffect
+import com.pokemetrics.app.model.AbilitySlot
 import com.pokemetrics.app.model.AttackStyle
 import com.pokemetrics.app.model.Category
 import com.pokemetrics.app.model.EvoCat
@@ -41,6 +43,7 @@ import com.pokemetrics.app.ui.AppNavHost
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
+import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
@@ -339,7 +342,7 @@ class CapturasTest {
     @Config(qualifiers = DARK)
     fun habilidades() {
         val vm = vm()
-        screen { AbilitiesScreen(vm) {} }
+        screen { AbilitiesScreen(vm, {}, {}) }
         shot("60-habilidades")
     }
 
@@ -366,7 +369,7 @@ class CapturasTest {
         val vm = vm()
         vm.setContext(GameContext(game = null, gen = 2))
         shadowOf(Looper.getMainLooper()).idle()
-        screen { AbilitiesScreen(vm) {} }
+        screen { AbilitiesScreen(vm, {}, {}) }
         shot("63-habilidades-gen2")
     }
 
@@ -590,6 +593,55 @@ class CapturasTest {
         screen { MoveFiltersScreen(vm) {} }
         listOf("En Pokémon Blanco", "Lo aprende un Pokémon").forEach { compose.onNodeWithText(it).performClick() }
         shot("64-filtros-movimientos-sin-marcar")
+    }
+
+    private fun withAbilityFilters(vm: DexViewModel) {
+        vm.updateAbilityQuery {
+            it.copy(
+                phases = Pick(no = setOf(Phase.NONE)),
+                slots = Pick(no = setOf(AbilitySlot.HIDDEN)),
+                types = Pick(no = setOf("normal")),
+                effects = Pick(setOf(AbilityEffect.IMMUNE, AbilityEffect.WEATHER_USE), setOf(AbilityEffect.DRAWBACK)),
+            )
+        }
+        val end = System.currentTimeMillis() + 30_000
+        while (vm.abilityIndex.value.isEmpty() && System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(25)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun filtrosDeHabilidades() {
+        val vm = vm()
+        withAbilityFilters(vm)
+        screen { AbilityFiltersScreen(vm) {} }
+        listOf("En Pokémon Blanco", "Quién la tiene", "Qué hace").forEach { compose.onNodeWithText(it).performClick() }
+        shot("65-filtros-habilidades")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun habilidadesFiltradas() {
+        val vm = vm()
+        withAbilityFilters(vm)
+        screen { AbilitiesScreen(vm, {}, {}) }
+        shot("66-habilidades-filtradas")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL, fontScale = 1.3f)
+    fun filtrosDeHabilidadesLetraGrande() {
+        val vm = vm()
+        vm.setContext(GameContext(game = null, gen = 4))
+        shadowOf(Looper.getMainLooper()).idle()
+        vm.updateAbilityQuery { it.copy(effects = Pick.of(AbilityEffect.ON_ENTRY), gens = Pick.of(4)) }
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { AbilityFiltersScreen(vm) {} }
+        listOf("Qué hace", "Generación").forEach { compose.onNodeWithText(it).performClick() }
+        shot("67-filtros-habilidades-gen4-letra-grande")
     }
 
     private companion object {

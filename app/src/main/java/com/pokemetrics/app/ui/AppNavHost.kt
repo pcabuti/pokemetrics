@@ -62,6 +62,7 @@ import com.pokemetrics.app.model.LearnerFilter
 import com.pokemetrics.app.model.Pick
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
+import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
@@ -170,7 +171,11 @@ fun AppNavHost() {
                 )
             }
             composable(Section.ABILITIES.route) { entry ->
-                AbilitiesScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("ability/$id") })
+                AbilitiesScreen(
+                    vm = vm,
+                    onOpen = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
+                    onFilters = { if (entry.isActive()) nav.navigate("abilityFilters") },
+                )
             }
             composable(Section.TYPES.route) { entry ->
                 TypesScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") })
@@ -183,6 +188,9 @@ fun AppNavHost() {
             }
             composable("moveFilters") { entry ->
                 MoveFiltersScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
+            }
+            composable("abilityFilters") { entry ->
+                AbilityFiltersScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
             }
             composable("detail/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
                 DetailScreen(
