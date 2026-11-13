@@ -329,7 +329,7 @@ private fun HoldersCard(
             1 -> "1 de la Gen $gen; abajo, la habilidad que lo cambia, si la tiene"
             else -> "${holders.size} de la Gen $gen; con cada uno, la habilidad que lo cambia, si la tiene"
         },
-        action = if (holders.isEmpty()) null else @Composable { TextButton(onClick = onShowInList) { Text("Ver en la lista") } },
+        action = { if (holders.isNotEmpty()) TextButton(onClick = onShowInList) { Text("Ver en la lista") } },
     ) {
         if (holders.isEmpty()) return@Section
         Spacer(Modifier.height(6.dp))
