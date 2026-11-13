@@ -159,7 +159,7 @@ fun AbilityFiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                     when (g) {
                         AbilityFilterGroup.GAME -> GameFilters(query, update)
                         AbilityFilterGroup.HOLDERS -> HolderFilters(d, gen, infos, query, update)
-                        AbilityFilterGroup.EFFECTS -> EffectFilters(infos, query, update)
+                        AbilityFilterGroup.EFFECTS -> EffectFilters(gen, infos, query, update)
                         AbilityFilterGroup.ORIGIN -> OriginFilters(gen, query, update)
                     }
                 }
@@ -227,7 +227,7 @@ private fun HolderFilters(d: Dex, gen: Int, infos: List<AbilityInfo>, q: Ability
 
 /** Lo que hacen, en tres grupos; debajo, las que entran en cada opción marcada. */
 @Composable
-private fun EffectFilters(infos: List<AbilityInfo>, q: AbilityQuery, update: AbilityUpdate) {
+private fun EffectFilters(gen: Int, infos: List<AbilityInfo>, q: AbilityQuery, update: AbilityUpdate) {
     Hint("Salen las que hagan alguna de las pedidas y ninguna de las tachadas.")
     val present = remember(infos) { infos.flatMap { it.effects }.toSet() }
     AbilityEffectGroup.entries.forEach { group ->
@@ -237,13 +237,13 @@ private fun EffectFilters(infos: List<AbilityInfo>, q: AbilityQuery, update: Abi
         TriPills(
             options = options,
             mark = { q.effects.markOf(it) },
-            label = { it.label },
+            label = { it.labelIn(gen) },
             onTap = { e -> update { it.copy(effects = it.effects.cycle(e)) } },
         )
         val marked = options.filter { it in q.effects.yes || it in q.effects.no }
         if (marked.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
-            marked.forEach { e -> Examples(e.label, infos.filter { e in it.effects }.map { it.ability.n }) }
+            marked.forEach { e -> Examples(e.labelIn(gen), infos.filter { e in it.effects }.map { it.ability.n }) }
         }
     }
 }

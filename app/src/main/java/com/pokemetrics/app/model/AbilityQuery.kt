@@ -49,6 +49,9 @@ enum class AbilityEffect(val key: String, val label: String, val group: AbilityE
     LOW_HP("low_hp", "Con pocos PS", AbilityEffectGroup.WHEN),
     DOUBLES("doubles", "En combates dobles y triples", AbilityEffectGroup.WHEN);
 
+    /** Los triples llegan en la Gen 5. */
+    fun labelIn(gen: Int): String = if (this == DOUBLES && gen < 5) "En combates dobles" else label
+
     companion object {
         fun of(key: String): AbilityEffect? = entries.firstOrNull { it.key == key }
     }
@@ -207,7 +210,7 @@ fun AbilityQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<Abili
     }
     oneFamily?.let { add(AbilityFilterGroup.HOLDERS, if (it) "De una sola familia" else "De varias familias") { q -> q.copy(oneFamily = null) } }
     pickChips(
-        effects, { it.label.lowercase() }, "", "No: ", "o", "ni", byOrdinal(), { q: AbilityQuery, f -> q.copy(effects = f(q.effects)) },
+        effects, { it.labelIn(gen).lowercase() }, "", "No: ", "o", "ni", byOrdinal(), { q: AbilityQuery, f -> q.copy(effects = f(q.effects)) },
     ) { text, remove -> add(AbilityFilterGroup.EFFECTS, text, remove) }
     pickChips(gens, { it.toString() }, "Gen ", "Sin la Gen ", "o", "ni", naturalOrder(), { q: AbilityQuery, f -> q.copy(gens = f(q.gens)) }) { text, remove ->
         add(AbilityFilterGroup.ORIGIN, text, remove)
