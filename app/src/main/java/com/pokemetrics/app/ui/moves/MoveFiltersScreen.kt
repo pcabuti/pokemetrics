@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CatchingPokemon
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
@@ -224,6 +225,7 @@ private class Present(moves: List<Move>, gen: Int) {
 private fun sectionIcon(g: MoveFilterGroup): ImageVector = when (g) {
     MoveFilterGroup.GAME -> Icons.Filled.VideogameAsset
     MoveFilterGroup.LEARN -> Icons.Filled.School
+    MoveFilterGroup.LEARNER -> Icons.Filled.CatchingPokemon
     MoveFilterGroup.TYPE -> Icons.Filled.Palette
     MoveFilterGroup.EFFECTIVENESS -> Icons.Filled.TrackChanges
     MoveFilterGroup.NUMBERS -> Icons.Filled.Tune
