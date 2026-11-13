@@ -214,3 +214,26 @@ class FilterGroupTest {
     }
 }
 
+
+/** "Se consigue en el juego" (0.8.0, los filtros en positivo). */
+class ObtainableTest {
+    @Test
+    fun cycle() {
+        var p = Pick<Phase>()
+        assertEquals(Mark.OFF, p.obtainable())
+        p = p.cycleObtainable()
+        assertEquals(Mark.ON, p.obtainable())
+        assertEquals(Pick(no = setOf(Phase.NONE)), p)
+        p = p.cyclePhase(Phase.PRE)
+        assertEquals(Pick(setOf(Phase.PRE), setOf(Phase.NONE)), p)
+        // Tachado: solo los que no se consiguen; lo de "Cuándo" ya no cuenta.
+        p = p.cycleObtainable()
+        assertEquals(Mark.OUT, p.obtainable())
+        assertEquals(Pick(setOf(Phase.NONE)), p)
+        // Tocar una fase de "Cuándo" quita lo de que no se consiga.
+        assertEquals(Pick(setOf(Phase.POST)), p.cyclePhase(Phase.POST))
+        assertEquals(Pick<Phase>(), p.cycleObtainable())
+        // Lo guardado antes: "no se consiguen" pedido junto con otras.
+        assertEquals(Pick(setOf(Phase.PRE)), Pick(setOf(Phase.PRE, Phase.NONE)).normalized())
+    }
+}

@@ -12,6 +12,7 @@ const out={};
 for (const m of D.moves.all()){
   if (m.isNonstandard && m.isNonstandard!=='Past' && m.isNonstandard!=='Unobtainable') continue;
   if (m.num<=0 || m.num>559 || m.gen>g || m.isZ || m.isMax) continue;
+  if (m.num===237 && m.name!=='Hidden Power') continue;  // Poder Oculto de cada tipo: solo el general
   const c=CUR.moves.get(m.id);
   const sec=m.secondary?[m.secondary]:(m.secondaries||[]);
   const e={id:m.id, type:m.type, cat:m.category, bp:m.basePower, acc:m.accuracy, pp:m.pp, pri:m.priority, target:m.target,
@@ -26,6 +27,8 @@ for (const m of D.moves.all()){
   if (m.selfdestruct) e.selfdestruct=m.selfdestruct;
   if (m.willCrit) e.willCrit=true;
   if (m.ignoreImmunity) e.ii=true;
+  // Cómo funciona, en inglés, en esta generación (Showdown elige el texto de cada una; MIT).
+  e.desc=m.desc||m.shortDesc;
   // Efectos (para los filtros): estados, cambios de stats, clima, campo, cambios de Pokémon...
   const fx={};
   const add=(k,v)=>{ (fx[k]=fx[k]||[]).push(v); };

@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.data.LearnMethod
 import com.pokemetrics.app.data.Learnsets
 import com.pokemetrics.app.data.MoveVariantJson
+import com.pokemetrics.app.data.NoteJson
 import com.pokemetrics.app.model.Access
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
@@ -219,6 +220,11 @@ private fun MovePage(
         item { MoveHeader(m, version) }
         item { Spacer(Modifier.height(12.dp)) }
         item { WhatItDoes(m) }
+        val concepts = m.mechanicKeys.mapNotNull { d.mechanic(it, m.gen) }
+        if (concepts.isNotEmpty()) {
+            item { Spacer(Modifier.height(12.dp)) }
+            item { ConceptsCard(concepts, m.gen) }
+        }
         val gameName = ctx.game?.let { d.games[it]?.n }
         if (gameName != null) {
             item { Spacer(Modifier.height(12.dp)) }
@@ -228,6 +234,11 @@ private fun MovePage(
         if (spans.size > 1) {
             item { Spacer(Modifier.height(12.dp)) }
             item { ChangesCard(m, spans, d) }
+        }
+        val elsewhere = m.howElsewhere
+        if (elsewhere.isNotEmpty()) {
+            item { Spacer(Modifier.height(12.dp)) }
+            item { ElsewhereCard(elsewhere) }
         }
         if (m.json.mt.isNotEmpty()) {
             item { Spacer(Modifier.height(12.dp)) }
@@ -468,17 +479,66 @@ private fun androidx.compose.foundation.layout.RowScope.Tile(label: String, valu
     }
 }
 
-/** La descripción de los juegos y lo demás que se sabe de él. */
+/**
+ * Qué hace: la descripción de los juegos, cómo funciona con todo detalle en
+ * la generación del contexto (suyo, 0.8.0: "Quiero toda la información
+ * relacionada con su efecto en sus fichas") y sus características.
+ */
 @Composable
 private fun WhatItDoes(m: Move) {
     Section("Qué hace") {
         Text(m.description, style = MaterialTheme.typography.bodyLarge)
+        m.how?.let { how ->
+            Spacer(Modifier.height(14.dp))
+            Overline("Cómo funciona · Gen ${m.gen}")
+            Spacer(Modifier.height(4.dp))
+            Text(how, style = MaterialTheme.typography.bodyMedium)
+        }
         val features = m.features()
         val target = m.target?.labelIn(m.gen)
         if (features.isNotEmpty() || target != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
+            Overline("Características")
+            Spacer(Modifier.height(2.dp))
             target?.let { Bullet("A quién: ${it.replaceFirstChar { c -> c.lowercase() }}") }
             features.forEach { Bullet(it) }
+        }
+    }
+}
+
+/** Un rótulo pequeño en versalitas, en el color de la app, encima de un bloque de texto. */
+@Composable
+private fun Overline(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/** Lo que causa o de lo que depende (la parálisis, tocar el suelo...), explicado para esta generación. */
+@Composable
+private fun ConceptsCard(concepts: List<Pair<String, String>>, gen: Int) {
+    Section("Conceptos", subtitle = "Cómo funcionan en la Gen $gen") {
+        concepts.forEachIndexed { i, (name, text) ->
+            Spacer(Modifier.height(if (i == 0) 10.dp else 14.dp))
+            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Cómo funciona en las demás generaciones, por tramos (lo de la del contexto está en "Qué hace"). */
+@Composable
+private fun ElsewhereCard(notes: List<NoteJson>) {
+    Section("En otras generaciones", subtitle = "Cómo funciona en cada una (en esta, arriba)") {
+        notes.forEachIndexed { i, n ->
+            Spacer(Modifier.height(if (i == 0) 10.dp else 14.dp))
+            SmallTag(n.gens, MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(4.dp))
+            Text(n.text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

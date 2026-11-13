@@ -2,6 +2,7 @@ package com.pokemetrics.app.model
 
 import com.pokemetrics.app.data.MoveJson
 import com.pokemetrics.app.data.MoveVariantJson
+import com.pokemetrics.app.data.NoteJson
 
 /** Físico, especial o de estado (hasta la Gen 3, los que hacen daño, según su tipo). */
 enum class MoveCategory(val key: String, val label: String, val short: String) {
@@ -75,6 +76,15 @@ class Move(
     val originGen: Int get() = json.g
     /** La descripción de los juegos (la de la Gen 5). */
     val description: String get() = json.d
+
+    /** Cómo funciona en esta generación, con todo detalle. */
+    val how: String? get() = json.how.firstOrNull { gen in it }?.text
+
+    /** Cómo funciona en las demás generaciones en que existe, si es distinto (por tramos). */
+    val howElsewhere: List<NoteJson> get() = json.how.filter { gen !in it }
+
+    /** Los conceptos que se explican en su ficha ("par", "tox", "ground"...), en orden. */
+    val mechanicKeys: List<String> get() = v.nb
 
     val category: MoveCategory = MoveCategory.of(v.c)
     /** null: sin potencia fija (daño fijo, variable o de estado). */
@@ -161,7 +171,7 @@ class Move(
             if (t in traits) out += t.label
         }
         // Protección para casi todo lo que va contra otro: se dice solo lo raro.
-        if (bypassesProtect) out += "No lo para Protección"
+        if (bypassesProtect) out += "Atraviesa Protección"
         return out
     }
 

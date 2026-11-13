@@ -17,6 +17,8 @@ import com.pokemetrics.app.model.AbilityBoost
 import com.pokemetrics.app.model.AttackStyle
 import com.pokemetrics.app.model.Category
 import com.pokemetrics.app.model.EvoCat
+import com.pokemetrics.app.model.EvoState
+import com.pokemetrics.app.model.GenderKind
 import com.pokemetrics.app.model.LearnerFilter
 import com.pokemetrics.app.model.MonLearnWay
 import com.pokemetrics.app.model.MoveEffect
@@ -182,6 +184,7 @@ class CapturasTest {
                 phases = Pick(no = setOf(Phase.POST, Phase.NONE)), styles = Pick(no = setOf(AttackStyle.MIXED)),
                 categories = Pick(no = setOf(Category.LEGENDARY, Category.MYTHICAL)),
                 reachedBy = Pick(no = setOf(EvoCat.TRADE)), evStats = Pick(setOf(1), setOf(0)),
+                evoStates = Pick(setOf(EvoState.FINAL), setOf(EvoState.ALONE)), genders = Pick(no = setOf(GenderKind.GENDERLESS)),
             )
         }
         shadowOf(Looper.getMainLooper()).idle()
@@ -433,7 +436,7 @@ class CapturasTest {
                 statDirs = Pick(setOf(StatDir.UP_SELF), setOf(StatDir.DOWN_SELF)),
                 stats = Pick.of(StatKey.SPEED),
                 effects = Pick(no = setOf(MoveEffect.FLINCH)),
-                phases = Pick(no = setOf(Phase.POST)),
+                phases = Pick(no = setOf(Phase.POST, Phase.NONE)),
             )
         }
         waitAccess(vm)
@@ -539,6 +542,54 @@ class CapturasTest {
         waitAccess(vm)
         screen { MoveDetailScreen(vm, 349, {}, {}, {}) }
         shot("55b-ficha-danza-dragon")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaPuas() {
+        val vm = vm()
+        waitAccess(vm)
+        screen { MoveDetailScreen(vm, 191, {}, {}, {}) }
+        shot("60-ficha-puas")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun fichaPuasToxicas() {
+        val vm = vm()
+        waitAccess(vm)
+        screen { MoveDetailScreen(vm, 390, {}, {}, {}) }
+        shot("61-ficha-puas-toxicas")
+    }
+
+    @Test
+    @Config(qualifiers = TALL, fontScale = 1.3f)
+    fun fichaSustitutoLetraGrande() {
+        val vm = vm()
+        waitAccess(vm)
+        screen { MoveDetailScreen(vm, 164, {}, {}, {}) }
+        shot("62-ficha-sustituto-letra-grande")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaTrueno1Gen() {
+        val vm = vm()
+        vm.setContext(GameContext(game = null, gen = 1))
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { MoveDetailScreen(vm, 87, {}, {}, {}) }
+        shot("63-ficha-trueno-gen1")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun filtrosDeMovimientosNoLoAprende() {
+        val vm = vm()
+        vm.updateMoveQuery { it.copy(learner = LearnerFilter(445, learns = null), phases = Pick(setOf(Phase.NONE))) }
+        waitAccess(vm)
+        screen { MoveFiltersScreen(vm) {} }
+        listOf("En Pokémon Blanco", "Lo aprende un Pokémon").forEach { compose.onNodeWithText(it).performClick() }
+        shot("64-filtros-movimientos-sin-marcar")
     }
 
     private companion object {

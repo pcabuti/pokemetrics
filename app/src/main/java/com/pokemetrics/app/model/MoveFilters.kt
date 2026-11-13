@@ -87,7 +87,7 @@ enum class MoveEffect(val key: String, val label: String, val group: EffectGroup
     PROTECT("protect", "Protege", EffectGroup.OTHER),
     SWITCH("switch", "El usuario se cambia", EffectGroup.OTHER),
     FORCE("force", "Obliga al rival a cambiar", EffectGroup.OTHER),
-    TRAP("trap", "No deja huir ni cambiar", EffectGroup.OTHER),
+    TRAP("trap", "Atrapa al rival", EffectGroup.OTHER),
     RESTRICT("restrict", "Limita sus movimientos", EffectGroup.OTHER),
     WEATHER("weather", "Cambia el clima", EffectGroup.OTHER),
     SCREENS("screens", "Refuerza su lado del campo", EffectGroup.OTHER),
@@ -149,7 +149,7 @@ enum class MoveFeature(val label: String, val sinceGen: Int = 1) {
     CHARGE("Carga un turno antes"),
     RECHARGE("Descansa un turno después"),
     FAINT("Debilita al usuario"),
-    BYPASS_PROTECT("No lo para Protección", 2),
+    BYPASS_PROTECT("Atraviesa Protección", 2),
     REFLECTABLE("Lo devuelve Capa Mágica", 3),
     SNATCH("Lo roba Robo", 3),
     DEFROST("Descongela al usuario", 2);

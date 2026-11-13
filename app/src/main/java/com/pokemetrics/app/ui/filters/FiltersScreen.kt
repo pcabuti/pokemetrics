@@ -82,6 +82,11 @@ import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.Pick
 import com.pokemetrics.app.model.cycle
 import com.pokemetrics.app.model.filterLabel
+import com.pokemetrics.app.model.Mark
+import com.pokemetrics.app.model.WHEN_PHASES
+import com.pokemetrics.app.model.cycleObtainable
+import com.pokemetrics.app.model.cyclePhase
+import com.pokemetrics.app.model.obtainable
 import com.pokemetrics.app.model.toMark
 import com.pokemetrics.app.model.Progress
 import com.pokemetrics.app.model.Query
@@ -310,13 +315,17 @@ private fun GameFilters(q: Query, update: Update) {
         },
     )
     MedalTrack(q.progress, Progress.FINISHED) { p -> update { it.copy(progress = p) } }
-    FieldLabel("Cuándo se consiguen")
-    TriPills(
-        options = Phase.entries,
-        mark = { q.phases.markOf(it) },
-        label = { it.filterLabel() },
-        onTap = { ph -> update { it.copy(phases = it.phases.cycle(ph)) } },
-    )
+    FieldLabel("Disponibilidad", hint = "Tachado: solo los que no se consiguen (Poké Transfer o evento).")
+    TriPill(Phase.NONE.filterLabel(), q.phases.obtainable()) { update { it.copy(phases = it.phases.cycleObtainable()) } }
+    if (q.phases.obtainable() != Mark.OUT) {
+        FieldLabel("Cuándo se consiguen")
+        TriPills(
+            options = WHEN_PHASES,
+            mark = { q.phases.markOf(it) },
+            label = { it.filterLabel() },
+            onTap = { ph -> update { it.copy(phases = it.phases.cyclePhase(ph)) } },
+        )
+    }
     FieldLabel("Pokédex")
     TriPill("En la Pokédex regional", q.regional.toMark()) { update { it.copy(regional = it.regional.cycle()) } }
 }
@@ -419,15 +428,15 @@ private fun EvolutionFilters(q: Query, update: Update) {
         listOf(1 to "Básico", 2 to "1.ª evolución", 3 to "2.ª evolución"),
         mark = { q.stages.markOf(it) },
     ) { s -> update { it.copy(stages = it.stages.cycle(s)) } }
-    FieldLabel("Estado")
+    FieldLabel("Estado", hint = "Etapa final: ya no evoluciona (también los solitarios). Solitario: ni evoluciona ni viene de otro.")
     TriPills(
         options = EvoState.entries,
         mark = { q.evoStates.markOf(it) },
         label = {
             when (it) {
-                EvoState.FINAL -> "Ya no evoluciona"
+                EvoState.FINAL -> "Etapa final"
                 EvoState.CAN_EVOLVE -> "Puede evolucionar"
-                EvoState.ALONE -> "Sin familia"
+                EvoState.ALONE -> "Solitario"
             }
         },
         onTap = { s -> update { it.copy(evoStates = it.evoStates.cycle(s)) } },

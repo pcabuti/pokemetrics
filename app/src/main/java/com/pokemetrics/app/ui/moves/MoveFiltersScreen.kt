@@ -75,6 +75,10 @@ import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.TextSearch
 import com.pokemetrics.app.model.cycle
 import com.pokemetrics.app.model.filterLabel
+import com.pokemetrics.app.model.WHEN_PHASES
+import com.pokemetrics.app.model.cycleObtainable
+import com.pokemetrics.app.model.cyclePhase
+import com.pokemetrics.app.model.obtainable
 import com.pokemetrics.app.model.toMark
 import com.pokemetrics.app.model.MoveCategory
 import com.pokemetrics.app.model.MoveEffect
@@ -95,7 +99,6 @@ import com.pokemetrics.app.ui.components.MedalTrack
 import com.pokemetrics.app.ui.components.RangeBar
 import com.pokemetrics.app.ui.components.TypeGrid
 import com.pokemetrics.app.ui.components.PokeImage
-import com.pokemetrics.app.ui.components.Segmented
 import com.pokemetrics.app.ui.components.TriLegend
 import com.pokemetrics.app.ui.components.TriPill
 import com.pokemetrics.app.ui.components.TriPills
@@ -249,13 +252,17 @@ private fun GameFilters(q: MoveQuery, loading: Boolean, update: MoveUpdate) {
         },
     )
     MedalTrack(q.progress, Progress.FINISHED) { s -> update { it.copy(progress = s) } }
-    FieldLabel("Cuándo se tienen")
-    TriPills(
-        options = Phase.entries,
-        mark = { q.phases.markOf(it) },
-        label = { it.filterLabel() },
-        onTap = { ph -> update { it.copy(phases = it.phases.cycle(ph)) } },
-    )
+    FieldLabel("Disponibilidad", hint = "Tachado: solo los que no se consiguen (hace falta un evento o el Poké Transfer).")
+    TriPill(Phase.NONE.filterLabel(), q.phases.obtainable()) { update { it.copy(phases = it.phases.cycleObtainable()) } }
+    if (q.phases.obtainable() != Mark.OUT) {
+        FieldLabel("Cuándo se tienen")
+        TriPills(
+            options = WHEN_PHASES,
+            mark = { q.phases.markOf(it) },
+            label = { it.filterLabel() },
+            onTap = { ph -> update { it.copy(phases = it.phases.cyclePhase(ph)) } },
+        )
+    }
     Hint(
         "Un movimiento se tiene cuando tienes a alguien que lo aprende y, si hace falta, la MT o MO, el tutor " +
             "o la guardería y un padre que lo sepa. " +
@@ -354,12 +361,11 @@ private fun LearnerFilters(
         return
     }
     Spacer(Modifier.height(8.dp))
-    Segmented(
-        listOf(true to "Lo aprende", false to "No lo aprende"),
-        l.learns,
-        Modifier.fillMaxWidth(),
-    ) { v -> update { it.copy(learner = it.learner?.copy(learns = v)) } }
-    if (l.learns) {
+    TriPill("Lo aprende", l.learns.toMark()) {
+        update { mq -> mq.copy(learner = mq.learner?.let { f -> f.copy(learns = f.learns.cycle()) }) }
+    }
+    if (l.learns == null) Hint("Marcado: los que aprende. Tachado: los que no.")
+    if (l.learns == true) {
         val counts = remember(env, l.mon) {
             val byMove = env?.learnerWays?.invoke(l.mon).orEmpty()
             MonLearnWay.entries.associateWith { w -> byMove.count { w in it.value } }
@@ -462,7 +468,7 @@ private fun NumberFilters(moves: List<Move>, q: MoveQuery, update: MoveUpdate) {
         ) { b -> update { if (b == null) it.copy(ranges = it.ranges - stat) else it.copy(ranges = it.ranges + (stat to b)) } }
     }
     Spacer(Modifier.height(8.dp))
-    TriPill("No falla nunca", q.neverMisses.toMark()) { update { it.copy(neverMisses = it.neverMisses.cycle()) } }
+    TriPill("Acierta siempre", q.neverMisses.toMark()) { update { it.copy(neverMisses = it.neverMisses.cycle()) } }
     Hint(
         "Sin precisión, contra otro: Rapidez, Golpe Aéreo, Esfera Aural... Tachado: los que pueden fallar. " +
             "La probabilidad es la de su efecto (si es seguro, 100 %).",

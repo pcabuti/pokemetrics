@@ -89,6 +89,16 @@ banco de ideas.
   y en el filtro "Aprende" de los Pokémon, que cuenta además lo de antes de
   evolucionar). En la ficha del Pokémon, "Filtrarlos" en sus movimientos abre
   la sección Movimientos con este filtro.
+- CÓMO FUNCIONA CADA MOVIMIENTO (suyo, 0.8.0: "Tienes que mejorar las
+  explicaciones de los movimientos... Mucho... Púas tiene muchísimos detalles
+  de cómo funciona y no hay ni uno en la ficha. Quiero toda la información
+  relacionada con su efecto en sus fichas"): en "Qué hace", bajo el texto del
+  juego, "Cómo funciona · Gen N" con todo detalle (capas, fracciones,
+  redondeos, quién se libra, qué lo quita, con qué falla...), y sus
+  características. De Claude: la tarjeta "Conceptos" (los estados que causa o
+  de los que depende y "Tocar el suelo", explicados para la generación:
+  `MECHANICS`) y "En otras generaciones" (cómo funciona en las demás, por
+  tramos). Ver "Los datos".
 - CUÁNDO SE TIENE UN MOVIMIENTO EN BLANCO (`model/MoveAccess.kt`, de Claude,
   0.6.0): con quién lo aprende (su `availability`) y cómo: nivel (o forma de
   Rotom), MT/MO o tutor (y dónde están: `games.white.msrc`), o huevo (una
@@ -187,6 +197,16 @@ banco de ideas.
   pantallas de filtros. Se guardan en dos listas ("x" y "xNot"), así lo viejo
   se lee igual. Lo que no tiene sentido así: rangos, medallas, tipos de la
   eficacia, cuántos tipos, incluir formas.
+- TODO FILTRO EN POSITIVO (suyo, 0.8.0: "se me hace raro deseleccionar algo
+  negativo... prefiero habilitar un filtro de 'conseguibles en el juego' que
+  deshabilitar un 'no conseguibles'. Todo en positivo"): cada opción dice lo
+  que se pide ("Se consigue en el juego", "Acierta siempre", "Atraviesa
+  Protección", "Atrapa al rival", "Etapa final", "Solitario", "Sexo
+  desconocido", "Lo aprende"); lo negativo sale solo al tacharla. Las fases:
+  "Se consigue en el juego" (con = sin `Phase.NONE`; tachado = solo esos, y
+  "Cuándo" se esconde) y "Cuándo" con las otras tres (`WHEN_PHASES`,
+  `obtainable`, `cycleObtainable`, `cyclePhase` en `Query.kt`). "Lo aprende un
+  Pokémon": `learns` con, tachado o sin marcar (elegido pero sin filtrar).
 - Juega a Pokémon Blanco (Metro Batalla, cría, EVs): la precisión de los datos
   importa más que la cantidad. Nunca un dato inventado: si no está claro, se
   busca y se contrasta.
@@ -318,6 +338,25 @@ banco de ideas.
   coinciden": Bulbapedia 25/60/115, Serebii 30/60/100; se toma lo más
   tardío); la MT95 necesita la Cápsula Candado (no se consigue en Blanco).
   Guardería: Ruta 3 (orden 60).
+- **Cómo funciona** (0.8.0, `how` de cada movimiento: [[desde, hasta, texto]]):
+  los `desc` de Pokémon Showdown por generación (MIT; `tools/showdown_moves.js`
+  los saca; Poder Oculto, solo el general, no los de cada tipo) traducidos A
+  MANO en `tools/move_mechanics_es.json` (646 textos; clave: 12 primeros del
+  SHA-1 del inglés; si Showdown cambia uno, la construcción para y hay que
+  traducirlo). Convenciones: "el usuario"/"el objetivo", "Sube/Baja N
+  nivel(es)", "N % de probabilidades de...", "redondeando hacia abajo / al más
+  cercano (en caso de empate, hacia abajo)", el clima como "con lluvia / sol
+  intenso / tormenta de arena / granizo", nombres oficiales (glosario de
+  PokeAPI en/es: ojo, Inner Focus es Fuerza Mental). A mano (`HOW_FIX`):
+  Salpicadura, Remolino/Rugido en la Gen 1 (salvajes), Poder Oculto en la Gen 2
+  (DV, 31-70); añadido (`HOW_EXTRA`): Muro Mágico en Púas y Trampa Rocas.
+  Conceptos (`MECHANICS`, en `mechanics` del JSON; `nb` de cada variante):
+  parálisis, quemadura, veneno, veneno grave, sueño, congelación, confusión,
+  retroceder y tocar el suelo, por generación, comprobados en el código de
+  Showdown (conditions y mods/genN; en la Gen 1-2 el efecto secundario no
+  afecta a los del tipo del ataque) y, fuera de combate, Bulbapedia (veneno:
+  hasta la Gen 3 debilita, en la 4 se cura a 1 PS, en la 5 no hace nada; el
+  grave pasa a normal al acabar el combate en la 1-2 y la 5, en la 3-4 no).
 - **Habilidades**: descripción de X/Y igual (3 corregidas, `ABILITY_DESC_GEN5`)
   y notas de lo que cambió en la Gen 5 para contextos 3-4 (`ABILITY_NOTES`:
   Hedor, Robustez, Pararrayos, Colector, Más/Menos, Piel Tosca).
@@ -394,6 +433,14 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.8.0** (`versionCode` 10; MENOR: cómo funciona cada movimiento).
+  Su lista (en castellano): las explicaciones de los movimientos, "toda la
+  información relacionada con su efecto" (ver "CÓMO FUNCIONA CADA
+  MOVIMIENTO"), y, a media ronda, todos los filtros en positivo (ver "TODO
+  FILTRO EN POSITIVO"). De Claude: "Conceptos" (los estados y tocar el suelo,
+  por generación), "En otras generaciones", Muro Mágico en las trampas, los
+  textos curados (Salpicadura, Remolino y Rugido en la Gen 1, Poder Oculto en
+  la 2) y "Lo aprende" que se puede dejar sin marcar. Espera que la pruebe.
 - Versión **0.7.0** (`versionCode` 9; MENOR: los filtros con/sin en toda la
   app). Su lista (en castellano): filtrar movimientos por los que aprende un
   Pokémon, por cada forma (ver "LO APRENDE UN POKÉMON"), y que todo filtro se
@@ -477,6 +524,14 @@ banco de ideas.
 
 Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 
+- Efectos de los movimientos fuera de combate (MO, Teletransporte, Excavar
+  como Cuerda Huida, Dulce Aroma, Ovocuración/Batido para dar PS...) y lo de
+  Ladrón/Antojo con los objetos de los salvajes.
+- Las habilidades con el mismo detalle que los movimientos (Showdown también
+  tiene sus textos por generación) y sus conceptos.
+- Tocar un concepto o un movimiento nombrado en un texto ("Giro Rápido") y
+  abrir su ficha.
+
 - MOVIMIENTOS, lo que falta (suyo): columna y filtro "nº de MO que aprende",
   ordenar por ello; columnas de movimientos en la lista (aprende X: sí/no).
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
@@ -489,8 +544,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - En la ficha del Pokémon, filtrar sus movimientos con los mismos filtros.
 - Efectos de las habilidades fuera de combate (Sincronía, Intimidación,
   Imán, Cuerpo Llama para eclosionar...).
-- Cómo funcionan distinto los movimientos en generaciones viejas (más allá de
-  los números): Showdown tiene textos por generación (en inglés).
 - Más juegos de contexto: Verde Hoja, Zafiro, Perla, SoulSilver (los suyos).
 - Poké Transfer: qué se puede traer de sus juegos de la Gen 4 a Blanco.
 - Filtrar habilidades por efecto (clima, inmunidades, stats...), como los
@@ -540,6 +593,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   (agrupada), efectos, números, características, habilidades que los
   potencian, cómo se aprenden y cuándo se tienen en Blanco (medallas; ficha
   "En Pokémon Blanco").
+- 0.8.0 — cómo funciona cada movimiento, con todo detalle y por generación
+  (Showdown, traducido); conceptos (estados, tocar el suelo); en otras
+  generaciones; todos los filtros en positivo.
 - 0.7.0 — filtros con/sin en toda la app (pedir o excluir cada opción); filtrar
   movimientos por los que aprende un Pokémon y cómo (también antes de
   evolucionar); movimientos huevo heredados por las evoluciones.

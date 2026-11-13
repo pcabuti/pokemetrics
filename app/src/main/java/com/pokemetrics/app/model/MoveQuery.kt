@@ -38,11 +38,12 @@ class MoveEnv(
 
 /**
  * El filtro "Lo aprende un Pokémon": [mon] (su id), si lo aprende o no
- * ([learns]) y, si lo aprende, de qué formas sí y de cuáles no ([ways]).
+ * ([learns]: con, tachado o, null, da igual: el Pokémon queda elegido pero no
+ * filtra) y, si lo aprende, de qué formas sí y de cuáles no ([ways]).
  */
 data class LearnerFilter(
     val mon: Int,
-    val learns: Boolean = true,
+    val learns: Boolean? = true,
     val ways: Pick<MonLearnWay> = Pick(),
 )
 
@@ -117,10 +118,10 @@ data class MoveQuery(
             if (index != null) {
                 val byMove = index(l.mon) ?: return false
                 val how = byMove[m.id].orEmpty()
-                if (l.learns) {
-                    if (how.isEmpty() || !l.ways.admitsAny(how)) return false
-                } else if (how.isNotEmpty()) {
-                    return false
+                when (l.learns) {
+                    true -> if (how.isEmpty() || !l.ways.admitsAny(how)) return false
+                    false -> if (how.isNotEmpty()) return false
+                    null -> Unit
                 }
             }
         }
@@ -320,15 +321,13 @@ fun MoveQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean, learnerName: S
 
     if (hasGame) {
         progress?.let { add(MoveFilterGroup.GAME, "Con ${Progress.label(it).lowercase()}") { q -> q.copy(progress = null) } }
-        pickChips(phases, Phase::chipYes, "Solo ", "Sin ", "o", "ni", byOrdinal(), { q: MoveQuery, f -> q.copy(phases = f(q.phases)) }, Phase::chipNo) { text, remove ->
-            add(MoveFilterGroup.GAME, text, remove)
-        }
+        phaseChips(phases, { q: MoveQuery, f -> q.copy(phases = f(q.phases)) }) { text, remove -> add(MoveFilterGroup.GAME, text, remove) }
     }
     chips(MoveFilterGroup.LEARN, ways, { it.word }, "Por ", "No por ", order = byOrdinal()) { q, f -> q.copy(ways = f(q.ways)) }
-    learner?.let { l ->
+    learner?.takeIf { it.learns != null }?.let { l ->
         val name = learnerName ?: "un Pokémon"
         val text = when {
-            !l.learns -> "No lo aprende $name"
+            l.learns == false -> "No lo aprende $name"
             l.ways.isEmpty -> "Lo aprende $name"
             else -> buildString {
                 append("Lo aprende ").append(name)
@@ -354,7 +353,7 @@ fun MoveQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean, learnerName: S
         val text = if (b.min == b.max) "${stat.label} ${stat.format(b.min)}" else "${stat.label} ${stat.format(b.min)}–${stat.format(b.max)}"
         add(MoveFilterGroup.NUMBERS, text) { it.copy(ranges = it.ranges - stat) }
     }
-    neverMisses?.let { add(MoveFilterGroup.NUMBERS, if (it) "No fallan nunca" else "Pueden fallar") { q -> q.copy(neverMisses = null) } }
+    neverMisses?.let { add(MoveFilterGroup.NUMBERS, if (it) "Aciertan siempre" else "Pueden fallar") { q -> q.copy(neverMisses = null) } }
     chips(MoveFilterGroup.POWER, powerCases, { it.label }, "Potencia según ", "Potencia no según ", order = byOrdinal()) { q, f ->
         q.copy(powerCases = f(q.powerCases))
     }

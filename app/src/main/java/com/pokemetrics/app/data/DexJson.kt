@@ -29,6 +29,8 @@ data class DexJson(
     val pokemon: List<PokemonJson>,
     val moves: List<MoveJson> = emptyList(),
     val versions: List<VersionJson> = emptyList(),
+    /** Conceptos que se explican en las fichas de los movimientos (la parálisis, tocar el suelo...), por clave. */
+    val mechanics: Map<String, MechanicJson> = emptyMap(),
 ) {
     companion object {
         fun parse(text: String): DexJson {
@@ -45,10 +47,7 @@ data class DexJson(
                         g = x.int("g"),
                         k = x.strOrNull("k") ?: "",
                         d = x.strOrNull("d") ?: "",
-                        notes = x["notes"]?.jsonArray?.map { el ->
-                            val n = el.jsonArray
-                            NoteJson(n[0].jsonPrimitive.int, n[1].jsonPrimitive.int, n[2].jsonPrimitive.content)
-                        }.orEmpty(),
+                        notes = x["notes"]?.let(::notes).orEmpty(),
                     )
                 },
                 eggGroups = o.obj("eggGroups").strings(),
@@ -83,7 +82,17 @@ data class DexJson(
                     val v = el.jsonObject
                     VersionJson(v.int("id"), v.str("n"), v.str("s"), v.int("g"))
                 }.orEmpty(),
+                mechanics = o["mechanics"]?.jsonObject?.mapValues { (_, m) ->
+                    val x = m.jsonObject
+                    MechanicJson(x.str("n"), notes(x.getValue("t")))
+                }.orEmpty(),
             )
+        }
+
+        /** [[desde, hasta, texto], ...] */
+        private fun notes(el: JsonElement): List<NoteJson> = el.jsonArray.map { item ->
+            val n = item.jsonArray
+            NoteJson(n[0].jsonPrimitive.int, n[1].jsonPrimitive.int, n[2].jsonPrimitive.content)
         }
 
         private fun move(o: JsonObject) = MoveJson(
@@ -92,6 +101,7 @@ data class DexJson(
             n = o.str("n"),
             g = o.int("g"),
             d = o.str("d"),
+            how = o["how"]?.let(::notes).orEmpty(),
             variants = o.array("var").map { el ->
                 val v = el.jsonObject
                 MoveVariantJson(
@@ -117,6 +127,7 @@ data class DexJson(
                     vt = v.intOr("vt", 0) == 1,
                     ii = v.intOr("ii", 0) == 1,
                     nt = v.intOr("nt", 0) == 1,
+                    nb = v["nb"]?.stringList().orEmpty(),
                 )
             },
             mt = o["mt"]?.jsonObject?.entries?.associate { (vg, label) -> vg.toInt() to label.jsonPrimitive.content }.orEmpty(),
@@ -204,7 +215,13 @@ data class AbilityJson(
 /** Una nota que vale para las generaciones [from] a [to]. */
 data class NoteJson(val from: Int, val to: Int, val text: String) {
     operator fun contains(gen: Int) = gen in from..to
+
+    /** "Gen 3" o "Gen 3–5". */
+    val gens: String get() = if (from == to) "Gen $from" else "Gen $from–$to"
 }
+
+/** Un concepto de combate ("La parálisis") y lo que es en cada tramo de generaciones. */
+data class MechanicJson(val n: String, val t: List<NoteJson>)
 
 /** Un juego (de los de PokeAPI: "version group"), p. ej. Negro y Blanco. */
 data class VersionJson(val id: Int, val n: String, val short: String, val gen: Int)
@@ -218,6 +235,8 @@ data class MoveJson(
     val d: String,
     val variants: List<MoveVariantJson>,
     val mt: Map<Int, String> = emptyMap(),
+    /** Cómo funciona, en detalle, por tramos de generaciones (de Showdown, traducido). */
+    val how: List<NoteJson> = emptyList(),
 )
 
 /** Los datos de combate de un movimiento en un tramo de generaciones [g]. */
@@ -250,6 +269,8 @@ data class MoveVariantJson(
     val ii: Boolean = false,
     /** Daño sin tipo: ×1 contra todo (Premonición hasta la Gen 4, Paliza...). */
     val nt: Boolean = false,
+    /** Los conceptos que se explican en su ficha ("par", "tox", "ground"...). */
+    val nb: List<String> = emptyList(),
 ) {
     operator fun contains(gen: Int) = gen >= g[0] && gen <= g[1]
 }

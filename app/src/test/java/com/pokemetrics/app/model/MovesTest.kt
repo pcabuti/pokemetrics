@@ -98,8 +98,8 @@ class MoveDataTest {
         assertTrue("Recupera la mitad del daño que hace" in move("giga-drain", 5).features())
         assertTrue("Hace contacto" in move("tackle", 5).features())
         assertTrue("Es un puñetazo" in move("thunder-punch", 5).features())
-        assertTrue("No lo para Protección" in move("feint", 5).features())
-        assertFalse("No lo para Protección" in move("tackle", 5).features())
+        assertTrue("Atraviesa Protección" in move("feint", 5).features())
+        assertFalse("Atraviesa Protección" in move("tackle", 5).features())
         assertTrue("Quita tantos PS como el nivel del usuario" in move("seismic-toss", 5).features())
     }
 
@@ -227,5 +227,72 @@ class LearnsetsTest {
         val versions = mapOf(4 to 9, 3 to 5)
         assertEquals(versions, StateCodec.decodeVersions(StateCodec.encodeVersions(versions)))
         assertEquals(Pick.of(57, 89), StateCodec.decodeQuery(StateCodec.encode(Query(moves = Pick.of(57, 89)))).moves)
+    }
+}
+
+/** Cómo funciona cada movimiento en cada generación y los conceptos de su ficha (0.8.0). */
+class MoveHowTest {
+    private val dex = TestDex.dex
+    private fun move(key: String, gen: Int) = dex.movesIn(gen).first { it.key == key }
+
+    @Test
+    fun everyMoveHasItsTextInEveryGeneration() {
+        for (m in dex.json.moves) {
+            for (g in m.g..5) {
+                val how = dex.move(m.id, g)!!.how
+                assertTrue("${m.k} gen $g", !how.isNullOrBlank())
+                // En castellano: sin las palabras de Showdown en inglés.
+                assertFalse("${m.k} gen $g: $how", Regex("\\b(the|user|target|Pokemon|turn)\\b").containsMatchIn(how!!))
+            }
+            // Los tramos, seguidos y sin huecos desde que existe.
+            assertEquals(m.g, m.how.first().from)
+            assertEquals(5, m.how.last().to)
+            m.how.zipWithNext().forEach { (a, b) -> assertEquals(m.k, a.to + 1, b.from) }
+        }
+    }
+
+    @Test
+    fun spikesByGeneration() {
+        val g5 = move("spikes", 5)
+        assertTrue(g5.how!!.contains("1/8") && g5.how!!.contains("1/6") && g5.how!!.contains("1/4"))
+        assertTrue(g5.how!!.contains("Despejar") && g5.how!!.contains("Muro Mágico"))
+        assertFalse(move("spikes", 3).how!!.contains("Despejar")) // Despejar es de la Gen 4
+        assertTrue(move("spikes", 2).how!!.contains("Volador") && !move("spikes", 2).how!!.contains("Levitación"))
+        // En la Gen 5, las demás generaciones aparte: la 2 y la 3 (la 4 es igual que la 5).
+        assertEquals(listOf("Gen 2", "Gen 3"), g5.howElsewhere.map { it.gens })
+        assertEquals(listOf("ground"), g5.mechanicKeys)
+        val ground = dex.mechanic("ground", 5)!!
+        assertEquals("Tocar el suelo", ground.first)
+        assertTrue(ground.second.contains("Globo Helio") && ground.second.contains("Antiaéreo"))
+        assertFalse(dex.mechanic("ground", 4)!!.second.contains("Globo Helio"))
+        assertEquals(null, dex.mechanic("ground", 2)) // antes de la Gen 3, nada que explicar
+    }
+
+    @Test
+    fun conceptsOfEachMove() {
+        assertEquals(listOf("par"), move("thunderbolt", 5).mechanicKeys)
+        assertEquals(listOf("tox"), move("toxic", 5).mechanicKeys)
+        assertEquals(listOf("tox"), move("poison-fang", 5).mechanicKeys)
+        assertEquals(listOf("psn"), move("poison-sting", 5).mechanicKeys)
+        assertEquals(setOf("par", "brn", "frz"), move("tri-attack", 5).mechanicKeys.toSet())
+        assertEquals(listOf("psn", "tox", "ground"), move("toxic-spikes", 5).mechanicKeys)
+        assertEquals(listOf("ground"), move("earthquake", 5).mechanicKeys)
+        assertTrue(move("earthquake", 2).mechanicKeys.isEmpty())
+        assertEquals(listOf("slp"), move("dream-eater", 5).mechanicKeys)
+        assertTrue(move("tackle", 5).mechanicKeys.isEmpty())
+        // Lo de cada generación: el sueño de la Gen 5 se reinicia al cambiar; la quemadura de la Gen 1, 1/16.
+        assertTrue(dex.mechanic("slp", 5)!!.second.contains("1 a 3 turnos"))
+        assertTrue(dex.mechanic("slp", 4)!!.second.contains("1 a 4 turnos"))
+        assertTrue(dex.mechanic("brn", 1)!!.second.contains("1/16"))
+        assertTrue(dex.mechanic("brn", 5)!!.second.contains("1/8"))
+        assertTrue(dex.mechanic("psn", 5)!!.second.contains("Fuera de combate no pierde PS"))
+    }
+
+    @Test
+    fun curatedTexts() {
+        assertEquals("No hace nada.", move("splash", 5).how)
+        assertTrue(move("roar", 1).how!!.contains("Pokémon salvaje"))
+        assertTrue(move("hidden-power", 2).how!!.contains("31 a 70"))
+        assertTrue(move("hidden-power", 5).how!!.contains("30 a 70"))
     }
 }

@@ -85,7 +85,7 @@ object StateCodec {
             if (o.bool("hideTrade") == true) add(Phase.TRADE)
             if (o.bool("hideMissing") == true) add(Phase.NONE)
         }
-        val phases = o.pickEnums<Phase>("phases").let { Pick(it.yes, it.no + oldNo) }
+        val phases = o.pickEnums<Phase>("phases").let { Pick(it.yes, it.no + oldNo).normalized() }
         return Query(
             sort = o.enumOf("sort", d.sort),
             descending = o.bool("descending") ?: d.descending,
@@ -196,13 +196,14 @@ object StateCodec {
             if ("NO_CONTACT" in o.stringSet("features")) Pick(it.yes - MoveFeature.CONTACT, it.no + MoveFeature.CONTACT) else it
         }
         val learner = (o["learner"] as? JsonObject)?.let { l ->
-            l.int("mon")?.let { LearnerFilter(it, l.bool("learns") ?: true, l.pickEnums("ways")) }
+            // "learns" nulo: elegido, pero sin filtrar (desde la 0.8.0); sin la clave, lo aprende.
+            l.int("mon")?.let { LearnerFilter(it, if ("learns" in l) l.bool("learns") else true, l.pickEnums("ways")) }
         }
         return MoveQuery(
             sort = o.enumOf("sort", d.sort),
             descending = o.bool("descending") ?: d.descending,
             progress = o.int("progress")?.coerceIn(0, Progress.FINISHED),
-            phases = o.pickEnums<Phase>("phases").let { Pick(it.yes, it.no + oldNo) },
+            phases = o.pickEnums<Phase>("phases").let { Pick(it.yes, it.no + oldNo).normalized() },
             ways = ways,
             learner = learner,
             types = o.pickStrings("types"),

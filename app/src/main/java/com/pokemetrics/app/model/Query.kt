@@ -4,10 +4,13 @@ import java.text.Normalizer
 
 data class Bounds(val min: Int, val max: Int)
 
+/** Todos en positivo (suyo, 0.8.0): lo que se pide se dice; tachado, se excluye. */
 enum class EvoState(val label: String) {
-    FINAL("Totalmente evolucionados (o sin evolución)"),
+    /** Ya no evoluciona (también los solitarios). */
+    FINAL("Etapa final"),
     CAN_EVOLVE("Pueden evolucionar"),
-    ALONE("Sin familia evolutiva"),
+    /** Ni evoluciona ni viene de otro. */
+    ALONE("Solitarios"),
 }
 
 enum class AttackStyle(val label: String, val short: String) {
@@ -20,7 +23,7 @@ enum class GenderKind(val label: String) {
     BOTH("Macho y hembra"),
     MALE_ONLY("Solo macho"),
     FEMALE_ONLY("Solo hembra"),
-    GENDERLESS("Sin sexo"),
+    GENDERLESS("Sexo desconocido"),
 }
 
 enum class Category(val label: String) {
@@ -64,13 +67,43 @@ object Progress {
     }
 }
 
-/** Las fases de la disponibilidad, como se dicen en los filtros ("con"/"sin"). */
+/**
+ * Los filtros, en positivo (suyo, 0.8.0: "prefiero habilitar un filtro de
+ * 'conseguibles en el juego' que deshabilitar un 'no conseguibles'"): "Se
+ * consigue en el juego" es una opción propia (con: sin los de [Phase.NONE];
+ * tachada: solo esos) y "Cuándo" elige entre las demás fases ([WHEN_PHASES]).
+ * Por dentro sigue siendo un [Pick] de fases: NONE excluida = se consigue.
+ */
+val WHEN_PHASES = listOf(Phase.PRE, Phase.POST, Phase.TRADE)
+
+/** Las fases de "Cuándo", como se dicen en los filtros. */
 fun Phase.filterLabel(): String = when (this) {
     Phase.PRE -> "Durante la aventura"
     Phase.POST -> "Tras la historia"
     Phase.TRADE -> "Solo intercambiando"
-    Phase.NONE -> "No se consiguen"
+    Phase.NONE -> "Se consigue en el juego"
 }
+
+/** "Se consigue en el juego": con (NONE excluida), tachado (solo NONE) o da igual. */
+fun Pick<Phase>.obtainable(): Mark = when (Phase.NONE) {
+    in no -> Mark.ON
+    in yes -> Mark.OUT
+    else -> Mark.OFF
+}
+
+/** Un toque más en "Se consigue en el juego". Tachado, lo de "Cuándo" ya no cuenta. */
+fun Pick<Phase>.cycleObtainable(): Pick<Phase> = when (obtainable()) {
+    Mark.OFF -> Pick(yes - Phase.NONE, no + Phase.NONE)
+    Mark.ON -> Pick(setOf(Phase.NONE), emptySet())
+    Mark.OUT -> Pick(yes - Phase.NONE, no - Phase.NONE)
+}
+
+/** Un toque en una fase de "Cuándo": si estaba pedido que no se consiga, eso se quita. */
+fun Pick<Phase>.cyclePhase(p: Phase): Pick<Phase> =
+    (if (Phase.NONE in yes) Pick(yes - Phase.NONE, no) else this).cycle(p)
+
+/** Lo guardado antes de la 0.8.0 podía pedir "no se consiguen" junto con otras fases. */
+fun Pick<Phase>.normalized(): Pick<Phase> = if (Phase.NONE in yes && yes.size > 1) Pick(yes - Phase.NONE, no) else this
 
 /** En las fichas de los filtros: "Solo tras la historia"... */
 fun Phase.chipYes(): String = when (this) {
@@ -80,12 +113,41 @@ fun Phase.chipYes(): String = when (this) {
     Phase.NONE -> "los que no se consiguen"
 }
 
-/** ... y "Sin los de intercambio ni los que no se consiguen". */
+/** ... y "Sin los de intercambio". */
 fun Phase.chipNo(): String = when (this) {
     Phase.PRE -> "los de la aventura"
     Phase.POST -> "los de después de la historia"
     Phase.TRADE -> "los de intercambio"
     Phase.NONE -> "los que no se consiguen"
+}
+
+/** Las fichas de las fases: "Se consiguen en el juego" y luego las de "Cuándo". */
+fun <Q> phaseChips(
+    phases: Pick<Phase>,
+    update: (Q, (Pick<Phase>) -> Pick<Phase>) -> Q,
+    add: (String, (Q) -> Q) -> Unit,
+) {
+    when (phases.obtainable()) {
+        Mark.ON -> add("Se consiguen en el juego") { q -> update(q) { it.without(Phase.NONE) } }
+        Mark.OUT -> add("No se consiguen en el juego") { q -> update(q) { it.without(Phase.NONE) } }
+        Mark.OFF -> Unit
+    }
+    val rest = Pick(phases.yes - Phase.NONE, phases.no - Phase.NONE)
+    pickChips(
+        rest, Phase::chipYes, "Solo ", "Sin ", "o", "ni", compareBy<Phase> { it.ordinal },
+        { q: Q, f ->
+            update(q) { p ->
+                val none = p.markOf(Phase.NONE)
+                val r = f(Pick(p.yes - Phase.NONE, p.no - Phase.NONE))
+                when (none) {
+                    Mark.ON -> Pick(r.yes + Phase.NONE, r.no)
+                    Mark.OUT -> Pick(r.yes, r.no + Phase.NONE)
+                    Mark.OFF -> r
+                }
+            }
+        },
+        Phase::chipNo, add,
+    )
 }
 
 /**

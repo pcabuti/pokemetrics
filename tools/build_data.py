@@ -23,6 +23,7 @@ Fuentes:
   de la Liga), el Bosque Blanco, las apariciones masivas, los eventos, etc.
 """
 import csv
+import hashlib
 import json
 import os
 import sys
@@ -943,6 +944,9 @@ def move_in(mid, g):
             v['fd'] = kind
     if g >= VARIABLE_TYPE.get(ident, 99):
         v['vt'] = 1
+    nb = mechanic_keys(ident, g, s, v)
+    if nb:
+        v['nb'] = nb
     return v
 
 
@@ -1048,6 +1052,216 @@ def move_effects(ident, g, s):
     return sorted(out)
 
 
+# ---- Cómo funciona (0.8.0; suyo: "Quiero toda la información relacionada con su
+# efecto en sus fichas"). Lo que hace cada movimiento en cada generación: los
+# textos de Pokémon Showdown (MIT; `desc` de Dex.mod('genN')), traducidos a mano
+# al castellano en tools/move_mechanics_es.json (clave: los 12 primeros del
+# SHA-1 del texto en inglés; si Showdown cambia un texto, la construcción para).
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'move_mechanics_es.json'), encoding='utf-8') as f:
+    MECH_ES = json.load(f)
+# CURADO: lo que Showdown dice pensando en combates entre jugadores (Bulbapedia).
+HOW_FIX = {
+    'splash': {g: 'No hace nada.' for g in range(1, 6)},
+    'whirlwind': {1: 'Contra un Pokémon salvaje, acaba el combate; contra un entrenador, falla.'},
+    'roar': {1: 'Contra un Pokémon salvaje, acaba el combate; contra un entrenador, falla.'},
+    # En la Gen 2 son los DV, y la potencia va de 31 a 70 (Bulbapedia; Showdown dice 30).
+    'hidden-power': {2: 'El tipo y la potencia dependen de los valores individuales (DV) del usuario. La potencia '
+                        'va de 31 a 70, y el tipo puede ser cualquiera menos Normal.'},
+}
+# CURADO (Showdown: Muro Mágico no deja perder PS por nada que no sea un ataque):
+# lo que su texto no dice.
+HOW_EXTRA = {
+    'spikes': [(4, 5, 'A los que tienen la habilidad Muro Mágico no les quita PS.')],
+    'stealth-rock': [(4, 5, 'A los que tienen la habilidad Muro Mágico no les quita PS.')],
+}
+
+
+def how_of(mid, first):
+    """[[desde, hasta, texto]]: cómo funciona en cada tramo de generaciones."""
+    ident = move_rows[mid]['identifier']
+    out = []
+    for g in range(first, MAX_GEN + 1):
+        en = SD[g][str(mid)]['desc']
+        es = HOW_FIX.get(ident, {}).get(g)
+        if es is None:
+            tr = MECH_ES.get(hashlib.sha1(en.encode()).hexdigest()[:12])
+            if tr is None or tr['en'] != en:
+                raise SystemExit(f'Sin traducir (tools/move_mechanics_es.json): {ident} gen {g}: {en}')
+            es = tr['es']
+        for lo, hi, extra in HOW_EXTRA.get(ident, []):
+            if lo <= g <= hi:
+                es += ' ' + extra
+        if out and out[-1][2] == es and out[-1][1] == g - 1:
+            out[-1][1] = g
+        else:
+            out.append([g, g, es])
+    return out
+
+
+# CURADO: los conceptos que salen en la ficha de los movimientos que los causan
+# (o que dependen de ellos), por generación. Comprobado con el código de
+# Showdown (data/conditions.ts y los de cada generación, mods/genN; el tipo
+# del ataque y el del objetivo en los efectos secundarios de la Gen 1-2,
+# mods/gen1|gen2/scripts.ts; isGrounded en sim/pokemon.ts) y, fuera de
+# combate, con Bulbapedia.
+MECHANICS = {
+    'par': ('La parálisis', [
+        (1, 1, 'Su Velocidad baja a la cuarta parte y, cada vez que va a actuar, tiene un 25 % de probabilidades '
+               '(63/256) de no poder moverse. Un ataque que paraliza como efecto secundario no paraliza a los de '
+               'su mismo tipo (Golpe Cuerpo no paraliza a los de tipo Normal). Sigue paralizado después del combate, '
+               'hasta que se cure.'),
+        (2, 2, 'Su Velocidad baja a la cuarta parte y, cada vez que va a actuar, tiene un 25 % de probabilidades '
+               '(63/256) de no poder moverse. Sigue paralizado después del combate, hasta que se cure.'),
+        (3, 3, 'Su Velocidad baja a la cuarta parte y, cada vez que va a actuar, tiene un 25 % de probabilidades de '
+               'no poder moverse. No afecta a los que tienen la habilidad Flexibilidad. Sigue paralizado después '
+               'del combate, hasta que se cure.'),
+        (4, 4, 'Su Velocidad baja a la cuarta parte (salvo con la habilidad Pies Rápidos, que en cambio se la sube) '
+               'y, cada vez que va a actuar, tiene un 25 % de probabilidades de no poder moverse (nunca con la '
+               'habilidad Muro Mágico). No afecta a los que tienen la habilidad Flexibilidad. Sigue paralizado '
+               'después del combate, hasta que se cure.'),
+        (5, 5, 'Su Velocidad baja a la cuarta parte (salvo con la habilidad Pies Rápidos, que en cambio se la sube) '
+               'y, cada vez que va a actuar, tiene un 25 % de probabilidades de no poder moverse. No afecta a los '
+               'que tienen la habilidad Flexibilidad; los de tipo Eléctrico sí se pueden paralizar. Sigue '
+               'paralizado después del combate, hasta que se cure.'),
+    ]),
+    'brn': ('La quemadura', [
+        (1, 1, 'Pierde 1/16 de sus PS máximos después de cada uno de sus turnos y su Ataque cuenta la mitad. Los '
+               'ataques de tipo Fuego no queman a los de tipo Fuego. Sigue quemado después del combate, hasta que '
+               'se cure.'),
+        (2, 2, 'Pierde 1/8 de sus PS máximos después de cada uno de sus turnos y su Ataque cuenta la mitad. Los '
+               'ataques de tipo Fuego no queman a los de tipo Fuego (Triataque, que es de tipo Normal, sí). Sigue '
+               'quemado después del combate, hasta que se cure.'),
+        (3, 3, 'Pierde 1/8 de sus PS máximos al final de cada turno y sus ataques físicos hacen la mitad de daño '
+               '(salvo con la habilidad Agallas, que en cambio le sube el Ataque). No afecta a los de tipo Fuego ni '
+               'a los que tienen la habilidad Velo Agua. Sigue quemado después del combate, hasta que se cure.'),
+        (4, 5, 'Pierde 1/8 de sus PS máximos al final de cada turno (la mitad con la habilidad Ignífugo; nada con '
+               'Muro Mágico) y sus ataques físicos hacen la mitad de daño (salvo con la habilidad Agallas, que en '
+               'cambio le sube el Ataque). No afecta a los de tipo Fuego ni a los que tienen la habilidad Velo '
+               'Agua. Sigue quemado después del combate, hasta que se cure.'),
+    ]),
+    'psn': ('El envenenamiento', [
+        (1, 1, 'Pierde 1/16 de sus PS máximos después de cada uno de sus turnos. No afecta a los de tipo Veneno. '
+               'Fuera de combate, pierde 1 PS cada 4 pasos y puede llegar a debilitarse. Sigue envenenado después '
+               'del combate, hasta que se cure.'),
+        (2, 2, 'Pierde 1/8 de sus PS máximos después de cada uno de sus turnos. No afecta a los de tipo Veneno; a '
+               'los de tipo Acero no les dan los movimientos de tipo Veneno, pero Doble Ataque sí puede '
+               'envenenarlos. Fuera de combate, pierde 1 PS cada 4 pasos y puede llegar a debilitarse. Sigue '
+               'envenenado después del combate, hasta que se cure.'),
+        (3, 3, 'Pierde 1/8 de sus PS máximos al final de cada turno. No afecta a los de tipo Veneno o Acero ni a los '
+               'que tienen la habilidad Inmunidad. Fuera de combate, pierde 1 PS cada 4 pasos y puede llegar a '
+               'debilitarse. Sigue envenenado después del combate, hasta que se cure.'),
+        (4, 4, 'Pierde 1/8 de sus PS máximos al final de cada turno (con la habilidad Antídoto, los recupera; con '
+               'Muro Mágico, nada). No afecta a los de tipo Veneno o Acero ni a los que tienen la habilidad '
+               'Inmunidad. Fuera de combate, pierde 1 PS cada 4 pasos; al quedarse con 1 PS, se cura. Sigue '
+               'envenenado después del combate, hasta que se cure.'),
+        (5, 5, 'Pierde 1/8 de sus PS máximos al final de cada turno (con la habilidad Antídoto, los recupera; con '
+               'Muro Mágico, nada). No afecta a los de tipo Veneno o Acero ni a los que tienen la habilidad '
+               'Inmunidad. Fuera de combate no pierde PS. Sigue envenenado después del combate, hasta que se cure.'),
+    ]),
+    'tox': ('El envenenamiento grave', [
+        (1, 1, 'Pierde 1/16 de sus PS máximos la primera vez, 2/16 la segunda, 3/16 la tercera, y así cada vez '
+               'más, después de cada uno de sus turnos. Al cambiarlo o acabar el combate, pasa a ser un '
+               'envenenamiento normal. No afecta a los de tipo Veneno.'),
+        (2, 2, 'Pierde 1/16 de sus PS máximos la primera vez, 2/16 la segunda, 3/16 la tercera, y así cada vez '
+               'más, después de cada uno de sus turnos. Al cambiarlo o acabar el combate, pasa a ser un '
+               'envenenamiento normal. No afecta a los de tipo Veneno ni de tipo Acero.'),
+        (3, 3, 'Pierde 1/16 de sus PS máximos al final del primer turno, 2/16 al del segundo, 3/16 al del tercero, '
+               'y así hasta 15/16. Al cambiarlo, la cuenta vuelve a empezar, pero sigue gravemente envenenado, '
+               'también después del combate. No afecta a los de tipo Veneno o Acero ni a los que tienen la '
+               'habilidad Inmunidad.'),
+        (4, 4, 'Pierde 1/16 de sus PS máximos al final del primer turno, 2/16 al del segundo, 3/16 al del tercero, '
+               'y así hasta 15/16 (con la habilidad Antídoto, en cambio, recupera 1/8 cada turno; con Muro Mágico, '
+               'nada). Al cambiarlo, la cuenta vuelve a empezar, pero sigue gravemente envenenado, también después '
+               'del combate. No afecta a los de tipo Veneno o Acero ni a los que tienen la habilidad Inmunidad.'),
+        (5, 5, 'Pierde 1/16 de sus PS máximos al final del primer turno, 2/16 al del segundo, 3/16 al del tercero, '
+               'y así hasta 15/16 (con la habilidad Antídoto, en cambio, recupera 1/8 cada turno; con Muro Mágico, '
+               'nada). Al cambiarlo, la cuenta vuelve a empezar; al acabar el combate, pasa a ser un envenenamiento '
+               'normal. No afecta a los de tipo Veneno o Acero ni a los que tienen la habilidad Inmunidad.'),
+    ]),
+    'slp': ('El sueño', [
+        (1, 1, 'No puede actuar durante 1 a 7 turnos, al azar; el turno en que se despierta también lo pierde. '
+               'Sigue dormido después del combate, hasta que se despierte o se cure.'),
+        (2, 2, 'No puede actuar durante 1 a 6 turnos, al azar; el turno en que se despierta ya actúa. Dormido, '
+               'puede usar Sonámbulo y Ronquido. Sigue dormido después del combate, hasta que se despierte o se '
+               'cure.'),
+        (3, 4, 'No puede actuar durante 1 a 4 turnos, al azar; el turno en que se despierta ya actúa. Con la '
+               'habilidad Madrugar, se despierta el doble de rápido. No afecta a los que tienen la habilidad '
+               'Insomnio o Espíritu Vital. Dormido, puede usar Sonámbulo y Ronquido. Sigue dormido después del '
+               'combate, hasta que se despierte o se cure.'),
+        (5, 5, 'No puede actuar durante 1 a 3 turnos, al azar; el turno en que se despierta ya actúa. Si se cambia, '
+               'la cuenta vuelve a empezar cuando sale otra vez. Con la habilidad Madrugar, se despierta el doble '
+               'de rápido. No afecta a los que tienen la habilidad Insomnio o Espíritu Vital. Dormido, puede usar '
+               'Sonámbulo y Ronquido. Sigue dormido después del combate, hasta que se despierte o se cure.'),
+    ]),
+    'frz': ('La congelación', [
+        (1, 1, 'No puede actuar y no se descongela solo: solo lo descongela recibir un ataque de tipo Fuego que '
+               'pueda quemar, o que otro Pokémon use Niebla. Los ataques de tipo Hielo no congelan a los de tipo '
+               'Hielo.'),
+        (2, 2, 'No puede actuar. Al final de cada turno tiene un 10 % de probabilidades (25/256) de descongelarse; '
+               'también lo descongela recibir un ataque de los que pueden quemar, o usar Rueda Fuego o Fuego '
+               'Sagrado. Los ataques de tipo Hielo no congelan a los de tipo Hielo (Triataque, que es de tipo '
+               'Normal, sí).'),
+        (3, 5, 'No puede actuar, pero cada vez que va a hacerlo tiene un 20 % de probabilidades de descongelarse (y '
+               'entonces actúa). También lo descongela recibir un ataque de tipo Fuego o usar uno de los '
+               'movimientos que descongelan al usuario (Rueda Fuego, Fuego Sagrado...). No afecta a los de tipo '
+               'Hielo ni a los que tienen la habilidad Escudo Magma, y con sol intenso nadie se congela.'),
+    ]),
+    'conf': ('La confusión', [
+        (1, 2, 'Dura de 1 a 4 de sus turnos. Cada vez que va a actuar, la mitad de las veces se golpea a sí mismo en '
+               'vez de hacerlo: un ataque de potencia 40, sin tipo, con su propio Ataque y su propia Defensa. Se '
+               'le pasa al cambiarlo.'),
+        (3, 5, 'Dura de 1 a 4 de sus turnos. Cada vez que va a actuar, la mitad de las veces se golpea a sí mismo en '
+               'vez de hacerlo: un ataque de potencia 40, sin tipo, con su propio Ataque y su propia Defensa. Se '
+               'le pasa al cambiarlo. No afecta a los que tienen la habilidad Ritmo Propio.'),
+    ]),
+    'flinch': ('Hacer retroceder', [
+        (1, 2, 'Si el usuario actúa antes que el objetivo en ese turno, el objetivo pierde su turno. Si el objetivo '
+               'ya ha actuado, no hace nada.'),
+        (3, 3, 'Si el usuario actúa antes que el objetivo en ese turno, el objetivo pierde su turno. Si el objetivo '
+               'ya ha actuado, no hace nada. No afecta a los que tienen la habilidad Fuerza Mental.'),
+        (4, 5, 'Si el usuario actúa antes que el objetivo en ese turno, el objetivo pierde su turno. Si el objetivo '
+               'ya ha actuado, no hace nada. No afecta a los que tienen la habilidad Fuerza Mental; con la '
+               'habilidad Impasible, al retroceder le sube 1 nivel la Velocidad.'),
+    ]),
+    'ground': ('Tocar el suelo', [
+        (3, 3, 'No tocan el suelo, y se libran, los de tipo Volador y los que tienen la habilidad Levitación.'),
+        (4, 4, 'No tocan el suelo, y se libran, los de tipo Volador, los que tienen la habilidad Levitación y los '
+               'que están bajo Levitón. Sí lo tocan, aunque sean así, si hay Gravedad, si llevan una Bola Férrea o '
+               'si han usado Arraigo; y uno de tipo Volador que usa Respiro deja de serlo hasta el final del turno.'),
+        (5, 5, 'No tocan el suelo, y se libran, los de tipo Volador, los que tienen la habilidad Levitación, los que '
+               'llevan un Globo Helio y los que están bajo Levitón o Telequinesis. Sí lo tocan, aunque sean así, si '
+               'hay Gravedad, si llevan una Bola Férrea, si han usado Arraigo o si les ha dado Antiaéreo; y uno de '
+               'tipo Volador que usa Respiro deja de serlo hasta el final del turno.'),
+    ]),
+}
+for _k, (_t, _rs) in MECHANICS.items():  # cada concepto, sin huecos ni solapes desde que existe
+    assert all(_rs[i][1] + 1 == _rs[i + 1][0] for i in range(len(_rs) - 1)) and _rs[-1][1] == MAX_GEN, _k
+# Los que no lo causan pero dependen de él.
+MECH_RELATED = {
+    'dream-eater': ['slp'], 'nightmare': ['slp'], 'sleep-talk': ['slp'], 'snore': ['slp'],
+    'wake-up-slap': ['slp'], 'smelling-salts': ['par'], 'venoshock': ['psn'],
+    'toxic-spikes': ['psn', 'tox'],
+}
+MECH_STATUS = ('par', 'brn', 'psn', 'slp', 'frz', 'conf', 'flinch')
+
+
+def mechanic_keys(ident, g, s, v):
+    """Los conceptos de MECHANICS que salen en su ficha en la generación [g]."""
+    keys = [k for k in MECH_STATUS if k in v.get('ef', [])] + MECH_RELATED.get(ident, [])
+    status = s.get('fx', {}).get('status', [])
+    if 'tox' in status:  # el grave: el suyo, y el normal solo si también lo causa
+        keys.append('tox')
+        if 'psn' not in status and ident not in MECH_RELATED and 'psn' in keys:
+            keys.remove('psn')
+    if g >= 3 and (ident in ('spikes', 'toxic-spikes') or (v['t'] == 'ground' and v['c'] != 'st')):
+        keys.append('ground')
+    out = []
+    for k in keys:
+        if k not in out and any(lo <= g <= hi for lo, hi, _ in MECHANICS[k][1]):
+            out.append(k)
+    return out
+
+
 def ranges(first, fn):
     """[{g: [desde, hasta], ...valores}] juntando las generaciones iguales."""
     out = []
@@ -1108,7 +1322,7 @@ for mid in sorted(move_rows):
     ident = r['identifier']
     m = {'id': mid, 'k': ident, 'n': move_es[mid], 'g': first,
          'var': ranges(first, lambda g: move_in(mid, g)),
-         'd': DESC_GEN5.get(ident, move_desc[mid])}
+         'd': DESC_GEN5.get(ident, move_desc[mid]), 'how': how_of(mid, first)}
     if machine_of.get(mid):
         m['mt'] = machine_of[mid]
     out_moves.append(m)
@@ -1410,6 +1624,7 @@ data = {
     'chart': chart,
     'abilities': out_abilities,
     'moves': out_moves,
+    'mechanics': {k: {'n': t, 't': [list(r) for r in rs]} for k, (t, rs) in MECHANICS.items()},
     'versions': [{'id': vg, 'n': VG_INFO[vg][0], 's': VG_INFO[vg][1], 'g': vg_gen[vg]} for vg in VGS],
     'eggGroups': {egg_groups[k]: egg_es[k] for k in egg_groups if k in egg_es},
     'growth': {k: GROWTH_ES[k] for k in GROWTH_ES},

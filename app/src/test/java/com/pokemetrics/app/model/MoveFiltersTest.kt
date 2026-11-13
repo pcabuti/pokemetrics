@@ -176,7 +176,14 @@ class MoveFiltersTest {
         val raichu = MoveQuery(learner = LearnerFilter(26, ways = Pick(setOf(MonLearnWay.EGG), setOf(MonLearnWay.MACHINE))))
         assertEquals("Lo aprende Raichu: huevo; no MT/MO", raichu.activeFilters(dex, 5, false, "Raichu").single().label)
         val phases = MoveQuery(phases = Pick(setOf(Phase.POST), setOf(Phase.TRADE, Phase.NONE))).activeFilters(dex, 5, true)
-        assertEquals(listOf("Solo tras la historia", "Sin los de intercambio ni los que no se consiguen"), phases.map { it.label })
+        assertEquals(listOf("Se consiguen en el juego", "Solo tras la historia", "Sin los de intercambio"), phases.map { it.label })
+        // Quitar la ficha de "Cuándo" no toca "Se consigue en el juego", y al revés.
+        val withPhases = MoveQuery(phases = Pick(setOf(Phase.POST), setOf(Phase.TRADE, Phase.NONE)))
+        val chips = withPhases.activeFilters(dex, 5, true)
+        assertEquals(Pick(setOf(Phase.POST), setOf(Phase.TRADE)), chips[0].remove(withPhases).phases)
+        assertEquals(Pick(emptySet(), setOf(Phase.TRADE, Phase.NONE)), chips[1].remove(withPhases).phases)
+        // "Lo aprende" sin marcar: el Pokémon queda elegido, pero no filtra ni sale ficha.
+        assertTrue(MoveQuery(learner = LearnerFilter(445, learns = null)).activeFilters(dex, 5, false).isEmpty())
         val q = MoveQuery(types = Pick.of("fire"), against = listOf("water"))
         val chip = q.activeFilters(dex, 5, false).first { it.group == MoveFilterGroup.EFFECTIVENESS }
         assertEquals(MoveQuery(types = Pick.of("fire")), chip.remove(q))

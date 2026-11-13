@@ -59,9 +59,7 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
 
     if (hasGame) {
         progress?.let { add(FilterGroup.GAME, "Con ${Progress.label(it).lowercase()}") { q -> q.copy(progress = null) } }
-        pickChips(phases, Phase::chipYes, "Solo ", "Sin ", "o", "ni", byOrdinal(), { q: Query, f -> q.copy(phases = f(q.phases)) }, Phase::chipNo) { text, remove ->
-            add(FilterGroup.GAME, text, remove)
-        }
+        phaseChips(phases, { q: Query, f -> q.copy(phases = f(q.phases)) }) { text, remove -> add(FilterGroup.GAME, text, remove) }
         regional?.let {
             add(FilterGroup.GAME, if (it) "Solo Pokédex regional" else "Fuera de la Pokédex regional") { q -> q.copy(regional = null) }
         }
@@ -76,7 +74,16 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
     chips(FilterGroup.EVOLUTION, stages, { STAGE_NAMES.getOrElse(it - 1) { "Etapa $it" } }, "", "Sin ", order = naturalOrder()) { q, f ->
         q.copy(stages = f(q.stages))
     }
-    chips(FilterGroup.EVOLUTION, evoStates, { it.label.lowercase() }, "", "No: ", order = byOrdinal()) { q, f -> q.copy(evoStates = f(q.evoStates)) }
+    pickChips(
+        evoStates, { it.label.lowercase() }, "", "Sin los ", "o", "ni", byOrdinal(), { q: Query, f -> q.copy(evoStates = f(q.evoStates)) },
+        noLabel = { s ->
+            when (s) {
+                EvoState.FINAL -> "de etapa final"
+                EvoState.CAN_EVOLVE -> "que pueden evolucionar"
+                EvoState.ALONE -> "solitarios"
+            }
+        },
+    ) { text, remove -> add(FilterGroup.EVOLUTION, text, remove) }
     chips(FilterGroup.EVOLUTION, evolvesBy, { it.label.lowercase() }, "Evoluciona por ", "No evoluciona por ", order = byOrdinal()) { q, f ->
         q.copy(evolvesBy = f(q.evolvesBy))
     }

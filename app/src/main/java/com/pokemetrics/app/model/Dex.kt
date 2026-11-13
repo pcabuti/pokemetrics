@@ -56,6 +56,10 @@ class Dex(val json: DexJson) {
         movesCache.getOrPut(gen) { json.moves.filter { it.g <= gen }.map { resolveMove(it, gen) } }
     }
 
+    /** Un concepto ("par", "ground"...) en la generación [gen]: su nombre y lo que es; null si no existe aún. */
+    fun mechanic(key: String, gen: Int): Pair<String, String>? =
+        json.mechanics[key]?.let { m -> m.t.firstOrNull { gen in it }?.let { m.n to it.text } }
+
     fun move(id: Int, gen: Int): Move? = moveById[id]?.takeIf { it.g <= gen }?.let { resolveMove(it, gen) }
 
     private fun resolveMove(m: MoveJson, gen: Int): Move {
