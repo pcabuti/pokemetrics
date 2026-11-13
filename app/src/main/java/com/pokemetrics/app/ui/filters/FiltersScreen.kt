@@ -30,7 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
@@ -181,6 +182,7 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                         FilterGroup.DEFENSE -> DefenseFilters(d, gen, mons, query, update)
                         FilterGroup.EVOLUTION -> EvolutionFilters(query, update)
                         FilterGroup.ABILITIES -> AbilityFilters(d, mons, query, update)
+                        FilterGroup.MOVES -> MoveFilters(d, gen, hasGame, query, update)
                         FilterGroup.TRAINING -> TrainingFilters(d, gen, mons, query, update)
                         FilterGroup.BREEDING -> BreedingFilters(d, mons, query, update)
                         FilterGroup.ORIGIN -> OriginFilters(d, gen, query, update)
@@ -204,7 +206,8 @@ private fun sectionIcon(g: FilterGroup): ImageVector = when (g) {
     FilterGroup.STATS -> Icons.Filled.BarChart
     FilterGroup.DEFENSE -> Icons.Filled.Shield
     FilterGroup.EVOLUTION -> Icons.Filled.AutoAwesome
-    FilterGroup.ABILITIES -> Icons.Filled.Bolt
+    FilterGroup.ABILITIES -> Icons.Filled.Psychology
+    FilterGroup.MOVES -> Icons.Filled.SportsMma
     FilterGroup.TRAINING -> Icons.Filled.FitnessCenter
     FilterGroup.BREEDING -> Icons.Filled.ChildCare
     FilterGroup.ORIGIN -> Icons.Filled.Star
@@ -509,6 +512,55 @@ private fun AbilityFilters(d: Dex, mons: List<Mon>, q: Query, update: Update) {
                 label = { it.name },
                 onToggle = { a ->
                     update { it.copy(abilities = it.abilities + a.id) }
+                    text = ""
+                },
+            )
+        }
+    }
+}
+
+/** Los que aprenden todos los movimientos elegidos (en el juego, o en algún juego de la generación). */
+@Composable
+private fun MoveFilters(d: Dex, gen: Int, hasGame: Boolean, q: Query, update: Update) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val all = remember(d, gen) { d.movesIn(gen).sortedBy { TextSearch.normalize(it.name) } }
+    FieldLabel(
+        "Aprende todos estos",
+        hint = if (hasGame) "En este juego, de cualquier forma (nivel, MT/MO, huevo, tutor); sin eventos."
+        else "En algún juego de la Gen $gen, de cualquier forma; sin eventos.",
+    )
+    if (q.moves.isNotEmpty()) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            q.moves.map { it to d.moveName(it) }.sortedBy { it.second }.forEach { (id, name) ->
+                RemovableChip(name) { update { it.copy(moves = it.moves - id) } }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text("Buscar un movimiento") },
+        singleLine = true,
+    )
+    val needle = TextSearch.normalize(text)
+    if (needle.isNotEmpty()) {
+        val matches = all.filter { it.id !in q.moves && needle.split(' ').all { w -> w in TextSearch.normalize(it.name) } }.take(16)
+        Spacer(Modifier.height(10.dp))
+        if (matches.isEmpty()) {
+            Text("Ninguno se llama así.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            Pills(
+                options = matches,
+                selected = { false },
+                label = { it.name },
+                onToggle = { mv ->
+                    update { it.copy(moves = it.moves + mv.id) }
                     text = ""
                 },
             )

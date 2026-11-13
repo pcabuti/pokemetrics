@@ -65,6 +65,7 @@ object StateCodec {
         put("immuneTo", strings(q.immuneTo))
         put("hasX4", q.hasX4)
         put("abilities", ints(q.abilities))
+        put("moves", ints(q.moves))
         put("eggGroups", strings(q.eggGroups))
         put("genders", strings(q.genders.map { it.name }))
         put("categories", strings(q.categories.map { it.name }))
@@ -105,6 +106,7 @@ object StateCodec {
             immuneTo = o.stringSet("immuneTo"),
             hasX4 = o.bool("hasX4") ?: d.hasX4,
             abilities = o.intSet("abilities"),
+            moves = o.intSet("moves"),
             eggGroups = o.stringSet("eggGroups"),
             genders = o.enumSet<GenderKind>("genders"),
             categories = o.enumSet<Category>("categories"),
@@ -130,6 +132,39 @@ object StateCodec {
             }.distinct()
         }
         return ListLayout(columns = columns ?: d.columns, bars = o.bool("bars") ?: d.bars)
+    }
+
+    fun encode(q: MoveQuery): String = buildJsonObject {
+        put("sort", q.sort.name)
+        put("descending", q.descending)
+        put("types", strings(q.types))
+        put("categories", strings(q.categories.map { it.name }))
+        put("onlyMachines", q.onlyMachines)
+    }.toString()
+
+    fun decodeMoveQuery(text: String?): MoveQuery {
+        val o = parse(text) ?: return MoveQuery()
+        val d = MoveQuery()
+        return MoveQuery(
+            sort = o.enumOf("sort", d.sort),
+            descending = o.bool("descending") ?: d.descending,
+            types = o.stringSet("types"),
+            categories = o.enumSet<MoveCategory>("categories"),
+            onlyMachines = o.bool("onlyMachines") ?: d.onlyMachines,
+        )
+    }
+
+    /** El juego elegido para ver lo que se aprende, por generación ({"4": 10}). */
+    fun encodeVersions(map: Map<Int, Int>): String =
+        JsonObject(map.entries.associate { (g, v) -> g.toString() to JsonPrimitive(v) }).toString()
+
+    fun decodeVersions(text: String?): Map<Int, Int> {
+        val o = parse(text) ?: return emptyMap()
+        return o.entries.mapNotNull { (k, v) ->
+            val g = k.toIntOrNull()?.takeIf { it in 1..MAX_GEN } ?: return@mapNotNull null
+            val vg = (v as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+            g to vg
+        }.toMap()
     }
 
     private fun parse(text: String?): JsonObject? =

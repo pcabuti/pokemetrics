@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -71,6 +72,7 @@ import com.pokemetrics.app.ui.components.InfoRow
 import com.pokemetrics.app.ui.components.PhaseBadge
 import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.Section
+import com.pokemetrics.app.ui.components.SmallTag
 import com.pokemetrics.app.ui.components.TypeBadge
 import com.pokemetrics.app.ui.components.TypeBadges
 import com.pokemetrics.app.ui.components.statIndexes
@@ -87,10 +89,19 @@ import com.pokemetrics.app.ui.theme.typeColor
  * filtros); arriba, en qué posición vas.
  */
 @Composable
-fun DetailScreen(vm: DexViewModel, id: Int, onBack: () -> Unit, onOpen: (Int) -> Unit) {
+fun DetailScreen(
+    vm: DexViewModel,
+    id: Int,
+    onBack: () -> Unit,
+    onOpen: (Int) -> Unit,
+    onOpenMove: (Int) -> Unit = {},
+    onOpenAbility: (Int) -> Unit = {},
+) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
+    val learnsets by vm.learnsets.collectAsStateWithLifecycle()
+    val version by vm.version.collectAsStateWithLifecycle()
     val d = dex
     val byId = remember(mons) { mons.associateBy { it.id } }
     val bySpecies = remember(mons) { mons.filter { !it.isForm }.associateBy { it.number } }
@@ -162,7 +173,12 @@ fun DetailScreen(vm: DexViewModel, id: Int, onBack: () -> Unit, onOpen: (Int) ->
                         )
                     }
                 } else {
-                    DetailPage(pm, d, ctx, mons, bySpecies, onOpen)
+                    DetailPage(
+                        pm, d, ctx, mons, bySpecies, onOpen,
+                        moves = MovesInput(learnsets, version) { v -> vm.setVersion(ctx.effectiveGen(d), v) },
+                        onOpenMove = onOpenMove,
+                        onOpenAbility = onOpenAbility,
+                    )
                 }
             }
         }
@@ -177,6 +193,9 @@ private fun DetailPage(
     mons: List<Mon>,
     bySpecies: Map<Int, Mon>,
     onOpen: (Int) -> Unit,
+    moves: MovesInput,
+    onOpenMove: (Int) -> Unit,
+    onOpenAbility: (Int) -> Unit,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -187,8 +206,9 @@ private fun DetailPage(
         item { StatsCard(m) }
         if (changesAcrossGenerations(m)) item { ChangesCard(m, d) }
         item { MatchupCard(m) }
-        if (m.gen >= 3 && m.abilities.isNotEmpty()) item { AbilitiesCard(m) }
+        if (m.gen >= 3 && m.abilities.isNotEmpty()) item { AbilitiesCard(m, d, onOpenAbility) }
         item { EvolutionCard(m, bySpecies, onOpen) }
+        item { MovesCard(m, d, ctx, moves, onOpenMove) }
         val a = m.availability
         val game = ctx.game?.let { d.games[it] }
         if (a != null && game != null) item { GameCard(m, a, game.n, bySpecies) }
@@ -544,20 +564,41 @@ private fun multiplierText(times: Int): String = when (times) {
     else -> "×0"
 }
 
+/** Sus habilidades, con lo que hacen (tocar una abre su ficha). */
 @Composable
-private fun AbilitiesCard(m: Mon) {
+private fun AbilitiesCard(m: Mon, d: Dex, onOpenAbility: (Int) -> Unit) {
     Section("Habilidades") {
-        m.abilities.forEach { a ->
-            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(a.name, style = MaterialTheme.typography.bodyLarge)
-                if (a.hidden) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "oculta",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        m.abilities.forEachIndexed { i, a ->
+            val info = d.ability(a.id)
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onOpenAbility(a.id) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(a.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        if (a.hidden) {
+                            Spacer(Modifier.width(8.dp))
+                            SmallTag("oculta", MaterialTheme.colorScheme.tertiary)
+                        }
+                    }
+                    info?.let {
+                        Text(it.d, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        it.notes.filter { n -> m.gen in n }.forEach { n ->
+                            Text(n.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                        }
+                    }
                 }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

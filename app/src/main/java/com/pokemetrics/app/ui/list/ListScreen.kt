@@ -92,7 +92,9 @@ import com.pokemetrics.app.model.ShownColumn
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.ui.DexViewModel
+import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.FastScroller
+import com.pokemetrics.app.ui.components.SearchField
 import com.pokemetrics.app.ui.components.RemovableChip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -288,64 +290,6 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
             onDismiss = { showImages = false },
         )
     }
-}
-
-/** De qué juego o generación se habla (tocar para cambiarlo) y cuántos Pokémon salen. */
-@Composable
-private fun ContextTitle(label: String, count: String?, filtered: Boolean, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                label,
-                Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Cambiar de juego o generación")
-        }
-        if (count != null) {
-            Text(
-                count,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (filtered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = if (filtered) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchField(text: String, onDone: () -> Unit, onChange: (String) -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    TextField(
-        value = text,
-        onValueChange = onChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .focusRequester(focus),
-        placeholder = { Text("Nombre o número") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { onDone() }),
-        trailingIcon = {
-            if (text.isNotEmpty()) {
-                IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Close, contentDescription = "Borrar") }
-            }
-        },
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-        ),
-    )
 }
 
 /** Los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay alguno. */

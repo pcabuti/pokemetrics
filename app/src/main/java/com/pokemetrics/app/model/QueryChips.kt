@@ -63,6 +63,11 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
             it.copy(abilities = emptySet())
         }
     }
+    if (moves.isNotEmpty()) {
+        add(FilterGroup.MOVES, "Aprende " + moves.map { dex.moveName(it) }.sorted().joinToString(" y ")) {
+            it.copy(moves = emptySet())
+        }
+    }
     if (gen >= 2 && eggGroups.isNotEmpty()) {
         add(FilterGroup.BREEDING, "Huevo " + eggGroups.map { dex.eggGroupName(it) }.sorted().joinToString(" o ")) {
             it.copy(eggGroups = emptySet())
@@ -101,6 +106,7 @@ enum class FilterGroup(val label: String) {
     DEFENSE("Debilidades y resistencias"),
     EVOLUTION("Evolución"),
     ABILITIES("Habilidades"),
+    MOVES("Movimientos"),
     TRAINING("Entrenamiento"),
     BREEDING("Cría"),
     ORIGIN("Categoría y origen"),
@@ -122,6 +128,7 @@ enum class FilterGroup(val label: String) {
             DEFENSE -> q.copy(ranges = ranges, weakTo = emptySet(), resists = emptySet(), immuneTo = emptySet(), hasX4 = false)
             EVOLUTION -> q.copy(stages = emptySet(), evoState = null, evolvesBy = emptySet(), reachedBy = emptySet())
             ABILITIES -> q.copy(abilities = emptySet())
+            MOVES -> q.copy(moves = emptySet())
             BODY -> q.copy(ranges = ranges)
             ORIGIN -> q.copy(showForms = false, gens = emptySet(), categories = emptySet(), colors = emptySet())
             BREEDING -> q.copy(eggGroups = emptySet(), genders = emptySet())

@@ -1,0 +1,198 @@
+package com.pokemetrics.app.model
+
+import com.pokemetrics.app.data.LearnMethod
+import com.pokemetrics.app.model.TestDex.named
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MoveDataTest {
+    private val dex = TestDex.dex
+
+    private fun move(key: String, gen: Int): Move = dex.movesIn(gen).first { it.key == key }
+
+    @Test
+    fun allMovesAndAbilitiesUpToGenerationFive() {
+        assertEquals((1..559).toList(), dex.moves.map { it.id })
+        assertEquals(165, dex.movesIn(1).size)
+        assertEquals(251, dex.movesIn(2).size)
+        assertEquals(354, dex.movesIn(3).size)
+        assertEquals(467, dex.movesIn(4).size)
+        assertEquals(164, dex.abilitiesIn(5).size)
+        assertEquals(0, dex.abilitiesIn(2).size)
+        for (m in dex.moves) {
+            assertTrue("${m.n} sin descripción", m.d.isNotBlank())
+            var expected = m.g
+            for (v in m.variants) {
+                assertEquals("${m.n}: tramos seguidos", expected, v.g[0])
+                expected = v.g[1] + 1
+            }
+            assertEquals("${m.n}: hasta la 5", MAX_GEN + 1, expected)
+        }
+        for (a in dex.abilitiesIn(5)) assertTrue("${a.n} sin descripción", a.d.isNotBlank())
+    }
+
+    @Test
+    fun earthquake() {
+        val m = move("earthquake", 5)
+        assertEquals("Terremoto", m.name)
+        assertEquals("ground", m.type.key)
+        assertEquals(MoveCategory.PHYSICAL, m.category)
+        assertEquals(100, m.power)
+        assertEquals(100, m.accuracy)
+        assertEquals(10, m.pp)
+        assertEquals(16, m.maxPp)
+        assertEquals(MoveTarget.ADJACENT, m.target)
+        assertEquals("MT26", m.machine(11))
+        assertNull(move("earthquake", 2).target) // sin combates dobles
+    }
+
+    @Test
+    fun categoryByTypeUntilGenerationThree() {
+        assertEquals("normal", move("bite", 1).type.key)
+        assertEquals(MoveCategory.PHYSICAL, move("bite", 1).category)
+        assertEquals(MoveCategory.SPECIAL, move("bite", 3).category) // Siniestro: especial hasta la 3
+        assertEquals(MoveCategory.PHYSICAL, move("bite", 4).category)
+        assertEquals(MoveCategory.BY_TYPE, move("hidden-power", 3).category)
+        assertEquals(MoveCategory.SPECIAL, move("hidden-power", 4).category)
+        assertNull(move("hidden-power", 5).power) // 30-70
+    }
+
+    @Test
+    fun changesBetweenGenerations() {
+        assertEquals("unknown", move("curse", 4).type.key)
+        assertEquals("ghost", move("curse", 5).type.key)
+        assertEquals(3, move("protect", 4).priority)
+        assertEquals(4, move("protect", 5).priority)
+        assertEquals(1, move("extreme-speed", 4).priority)
+        assertEquals(2, move("extreme-speed", 5).priority)
+        assertEquals(20, move("recover", 1).pp)
+        assertEquals(10, move("recover", 5).pp) // PokeAPI dice 5: es de la Gen 9
+        assertEquals(40, move("mind-reader", 4).pp)
+        assertEquals(5, move("mind-reader", 5).pp)
+        assertNull(move("waterfall", 3).chance) // retroceso desde la 4
+        assertEquals(20, move("waterfall", 4).chance)
+        assertEquals(33, move("psychic", 1).chance) // en la Gen 1, 85/256
+        assertEquals(MoveTarget.FOES, move("surf", 3).target)
+        assertEquals(MoveTarget.ADJACENT, move("surf", 4).target)
+        assertEquals(70, move("luster-purge", 5).power)
+        assertEquals(31, move("chatter", 4).chance)
+        assertTrue(move("chatter", 4).chanceUpTo)
+    }
+
+    @Test
+    fun descriptionsAreFromGenerationFive() {
+        assertEquals("Lanza seda a los rivales y reduce su Velocidad.", move("string-shot", 5).description)
+        assertFalse("multiplica" in move("knock-off", 5).description)
+        assertEquals("Evita que el Pokémon sea atraído.", dex.abilitiesIn(5).first { it.k == "oblivious" }.d)
+        val sturdy = dex.abilitiesIn(5).first { it.k == "sturdy" }
+        assertTrue(sturdy.notes.any { 4 in it } && sturdy.notes.none { 5 in it })
+    }
+
+    @Test
+    fun features() {
+        assertTrue("El usuario sufre un tercio del daño que hace" in move("double-edge", 5).features())
+        assertTrue("Golpea de 2 a 5 veces" in move("bullet-seed", 5).features())
+        assertTrue("Recupera la mitad del daño que hace" in move("giga-drain", 5).features())
+        assertTrue("Hace contacto" in move("tackle", 5).features())
+        assertTrue("Es un puñetazo" in move("thunder-punch", 5).features())
+        assertTrue("No lo para Protección" in move("feint", 5).features())
+        assertFalse("No lo para Protección" in move("tackle", 5).features())
+        assertTrue("Quita tantos PS como el nivel del usuario" in move("seismic-toss", 5).features())
+    }
+
+    @Test
+    fun moveQuery() {
+        val all = dex.movesIn(5)
+        val byPower = MoveQuery(sort = MoveSort.POWER, descending = true).apply(all, 11)
+        assertEquals("explosion", byPower.first().key)
+        assertEquals(101, MoveQuery(onlyMachines = true).apply(all, 11).size) // 95 MT y 6 MO
+        val tms = MoveQuery(onlyMachines = true, sort = MoveSort.MACHINE).apply(all, 11)
+        assertEquals("MT01", tms.first().machine(11))
+        assertEquals("MO06", tms.last().machine(11))
+        val found = MoveQuery(search = "terre").apply(all, 11).map { it.key }
+        assertTrue("earthquake" in found)
+        val fire = MoveQuery(types = setOf("fire"), categories = setOf(MoveCategory.SPECIAL)).apply(all, 11)
+        assertTrue(fire.isNotEmpty() && fire.all { it.type.key == "fire" && it.category == MoveCategory.SPECIAL })
+    }
+
+    @Test
+    fun referenceVersions() {
+        assertEquals(11, dex.defaultVersion(GameContext()))
+        assertEquals(listOf(11), dex.versionChoices(GameContext()).map { it.id })
+        assertEquals(10, dex.defaultVersion(GameContext(game = null, gen = 4)))
+        assertEquals(listOf(8, 9, 10), dex.versionChoices(GameContext(game = null, gen = 4)).map { it.id })
+        assertEquals(7, dex.defaultVersion(GameContext(game = null, gen = 3)))
+        assertEquals(2, dex.defaultVersion(GameContext(game = null, gen = 1)))
+        assertEquals(14, dex.defaultVersion(GameContext(game = null, gen = 5)))
+    }
+}
+
+class LearnsetsTest {
+    private val dex = TestDex.dex
+    private val ls = TestDex.learnsets
+
+    @Test
+    fun pikachuInBlackAndWhite() {
+        val mm = Learning.movesOf(dex, ls, 25, 11)!!
+        val level = mm.of(LearnMethod.LEVEL).associate { it.move.key to it.level }
+        assertEquals(18, level["electro-ball"])
+        assertEquals(29, level["thunderbolt"])
+        val tm = mm.of(LearnMethod.MACHINE).first { it.move.key == "thunderbolt" }
+        assertEquals("MT24", tm.machine)
+        assertTrue(mm.of(LearnMethod.MACHINE).none { it.move.key == "surf" }) // solo de evento
+        assertNull(Learning.movesOf(dex, ls, 649, 8)) // Genesect no está en Diamante
+    }
+
+    @Test
+    fun learners() {
+        val white = TestDex.white()
+        val volt = Learning.learners(ls, 344, 11, white)
+        assertEquals(listOf("Pichu"), volt.map { it.mon.name })
+        assertEquals(listOf(LearnMethod.LIGHT_BALL), volt.single().learner.methods)
+        val overheat = Learning.learners(ls, 315, 11, white).map { it.mon.displayName }
+        assertTrue("Rotom (Rotom Calor)" in overheat)
+        val boost = Learning.learners(ls, 354, 11, white).map { it.mon.id }
+        assertEquals(listOf(386), boost) // las formas de Deoxys, igual que él: no salen
+    }
+
+    @Test
+    fun learnFilter() {
+        val white = TestDex.white()
+        val q = Query(moves = setOf(57))
+        val surfers = q.apply(white, Learning.index(ls, listOf(11))).map { it.name }
+        assertTrue("Oshawott" in surfers)
+        assertFalse("Pikachu" in surfers)
+        val gen1 = TestDex.gen(1)
+        val gen1Surf = q.apply(gen1, Learning.index(ls, listOf(1, 2))).map { it.name }
+        assertTrue("Lapras" in gen1Surf)
+        assertFalse("Pikachu" in gen1Surf) // solo en Stadium
+        assertEquals(white.count { q.copy(moves = emptySet()).matches(it) }, q.apply(white, null).size)
+    }
+
+    @Test
+    fun abilityHolders() {
+        val mons = TestDex.gen(5)
+        val levitate = Learning.holders(26, mons)
+        val names = levitate.map { it.mon.displayName }
+        assertTrue("Gengar" in names)
+        assertTrue(levitate.any { it.mon.id == 10007 }) // Giratina Origen: su especie no la tiene
+        assertTrue(levitate.none { it.mon.id == 10008 }) // Rotom Calor: igual que Rotom
+        val hidden = Learning.holders(dex.abilitiesIn(5).first { it.k == "regenerator" }.id, mons)
+        assertTrue(hidden.any { it.hidden && it.mon.name == "Slowpoke" })
+        assertEquals(hidden.sortedBy { it.hidden }, hidden)
+    }
+
+    @Test
+    fun stateCodec() {
+        val q = MoveQuery(sort = MoveSort.POWER, descending = true, types = setOf("fire"),
+            categories = setOf(MoveCategory.SPECIAL), onlyMachines = true)
+        assertEquals(q, StateCodec.decodeMoveQuery(StateCodec.encode(q)))
+        assertEquals(MoveQuery(), StateCodec.decodeMoveQuery("{rubbish"))
+        val versions = mapOf(4 to 9, 3 to 5)
+        assertEquals(versions, StateCodec.decodeVersions(StateCodec.encodeVersions(versions)))
+        assertEquals(setOf(57, 89), StateCodec.decodeQuery(StateCodec.encode(Query(moves = setOf(57, 89)))).moves)
+    }
+}

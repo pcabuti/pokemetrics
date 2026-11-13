@@ -27,6 +27,7 @@ fun typeColor(key: String): Color = when (key) {
     "dragon" -> Color(0xFF576FBC)
     "dark" -> Color(0xFF4F4747)
     "fairy" -> Color(0xFFE18CE1)
+    "unknown" -> Color(0xFF68A090) // "???": Maldición en las Gen 2-4
     else -> Color(0xFF828282)
 }
 
@@ -64,3 +65,8 @@ fun phaseColor(p: Phase): Color = when (p) {
     Phase.TRADE -> Color(0xFF3A74C0)
     Phase.NONE -> Color(0xFF8A8280)
 }
+
+/** Los colores de las categorías de movimiento, como sus iconos en los juegos. */
+val PhysicalColor = Color(0xFFE0603A)
+val SpecialColor = Color(0xFF4E72D8)
+val StatusColor = Color(0xFF8C8580)

@@ -12,13 +12,20 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.pokemetrics.app.model.Bounds
+import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Metric
+import com.pokemetrics.app.model.MoveCategory
+import com.pokemetrics.app.model.MoveSort
 import com.pokemetrics.app.ui.AppNavHost
 import com.pokemetrics.app.ui.DexViewModel
+import com.pokemetrics.app.ui.abilities.AbilitiesScreen
+import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
+import com.pokemetrics.app.ui.moves.MoveDetailScreen
+import com.pokemetrics.app.ui.moves.MovesScreen
 import com.pokemetrics.app.ui.theme.PokemetricsTheme
 import com.pokemetrics.app.ui.types.TypesScreen
 import org.junit.Rule
@@ -49,7 +56,7 @@ class CapturasTest {
     private fun vm(): DexViewModel {
         val vm = DexViewModel(compose.activity.application)
         val end = System.currentTimeMillis() + 60_000
-        while (vm.results.value.isEmpty()) {
+        while (vm.results.value.isEmpty() || vm.learnsets.value == null || vm.moveResults.value.isEmpty()) {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(25)
             check(System.currentTimeMillis() < end) { "Los datos no se han cargado" }
@@ -244,6 +251,135 @@ class CapturasTest {
         vm.setCoverage(setOf("ground", "ice"))
         screen { TypesScreen(vm) {} }
         shot("43-tipos-letra-grande")
+    }
+
+    // ---- Movimientos y habilidades (0.5.0)
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun movimientos() {
+        val vm = vm()
+        screen { MovesScreen(vm) {} }
+        shot("50-movimientos")
+    }
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun movimientosLetraGrande() {
+        val vm = vm()
+        screen { MovesScreen(vm) {} }
+        shot("51-movimientos-letra-grande")
+    }
+
+    @Test
+    fun movimientosFiltrados() {
+        val vm = vm()
+        vm.updateMoveQuery {
+            it.copy(types = setOf("fire", "water"), categories = setOf(MoveCategory.SPECIAL), sort = MoveSort.POWER, descending = true)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { MovesScreen(vm) {} }
+        shot("52-movimientos-filtrados")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun fichaTerremoto() {
+        val vm = vm()
+        screen { MoveDetailScreen(vm, 89, {}, {}, {}) }
+        shot("53-ficha-terremoto")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaMordiscoGen4() {
+        val vm = vm()
+        vm.setContext(GameContext(game = null, gen = 4))
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { MoveDetailScreen(vm, 44, {}, {}, {}) }
+        shot("54-ficha-mordisco-gen4")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun fichaPlacajeElectrico() {
+        val vm = vm()
+        screen { MoveDetailScreen(vm, 344, {}, {}, {}) }
+        shot("55-ficha-placaje-electrico")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun habilidades() {
+        val vm = vm()
+        screen { AbilitiesScreen(vm) {} }
+        shot("60-habilidades")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaLevitacion() {
+        val vm = vm()
+        screen { AbilityDetailScreen(vm, 26, {}, {}, {}) }
+        shot("61-ficha-levitacion")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun fichaRobustezGen4() {
+        val vm = vm()
+        vm.setContext(GameContext(game = null, gen = 4))
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { AbilityDetailScreen(vm, 5, {}, {}, {}) }
+        shot("62-ficha-robustez-gen4")
+    }
+
+    @Test
+    fun habilidadesGen2() {
+        val vm = vm()
+        vm.setContext(GameContext(game = null, gen = 2))
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { AbilitiesScreen(vm) {} }
+        shot("63-habilidades-gen2")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun fichaPikachuMovimientos() {
+        val vm = vm()
+        screen { DetailScreen(vm, 25, {}, {}) }
+        shot("23-ficha-pikachu")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaLaprasGen3() {
+        val vm = vm()
+        vm.setContext(GameContext(game = null, gen = 3))
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { DetailScreen(vm, 131, {}, {}) }
+        compose.onNodeWithText("MT/MO", substring = true).performClick()
+        shot("24-ficha-lapras-gen3-mt")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun filtrosMovimientos() {
+        val vm = vm()
+        vm.updateQuery { it.copy(moves = setOf(57, 89)) }
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { FiltersScreen(vm) {} }
+        compose.onNodeWithText("Movimientos").performClick()
+        shot("14-filtros-movimientos")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun appMovimientos() {
+        screen { AppNavHost() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Movimientos").performClick()
+        shot("06-app-movimientos")
     }
 
     private companion object {

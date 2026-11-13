@@ -10,8 +10,16 @@ import coil.request.CachePolicy
 import coil.request.ErrorResult
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import com.pokemetrics.app.data.AbilityJson
+import com.pokemetrics.app.data.Learnsets
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.Learning
+import com.pokemetrics.app.model.Move
+import com.pokemetrics.app.model.MoveIndex
+import com.pokemetrics.app.model.MoveQuery
+import com.pokemetrics.app.model.MoveSort
+import com.pokemetrics.app.model.TextSearch
 import com.pokemetrics.app.model.ListLayout
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
@@ -72,16 +80,121 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /**
+     * Lo que aprende cada Pokémon en cada juego: es grande, se lee aparte y
+     * después de los datos (la app no lo espera para arrancar).
+     */
+    private val _learnsets = MutableStateFlow<Learnsets?>(null)
+    val learnsets: StateFlow<Learnsets?> = _learnsets.asStateFlow()
+
+    /** Lo que puede aprender cada uno en el contexto (para el filtro "Aprende"). */
+    private val learnIndex: StateFlow<MoveIndex?> =
+        combine(_dex.filterNotNull(), _context, _learnsets) { d, c, ls ->
+            ls?.let { Learning.index(it, listVersions(d, c)) }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** La lista: filtrada, buscada y ordenada. */
-    val results: StateFlow<List<Mon>> = combine(mons, _query) { m, q -> q.apply(m) }
+    val results: StateFlow<List<Mon>> = combine(mons, _query, learnIndex) { m, q, li -> q.apply(m, li) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val text = getApplication<Application>().assets.open("pokedex.json").bufferedReader().use { it.readText() }
+            val assets = getApplication<Application>().assets
+            val text = assets.open("pokedex.json").bufferedReader().use { it.readText() }
             _dex.value = Dex.parse(text)
+            val learn = assets.open("learnsets.txt").bufferedReader().use { it.readText() }
+            _learnsets.value = Learnsets.parse(learn)
         }
+    }
+
+    // ---- Juego de referencia (lo que se aprende y las MT)
+
+    /** El juego elegido en cada generación (sin juego en el contexto), si no es el de siempre. */
+    private val _versions = MutableStateFlow(StateCodec.decodeVersions(prefs.getString(KEY_VERSIONS, null)))
+
+    /**
+     * El juego en que se miran lo que se aprende y las MT: con juego, el suyo;
+     * sin juego, el elegido para esa generación (o el último de ella).
+     */
+    val version: StateFlow<Int?> = combine(_dex.filterNotNull(), _context, _versions) { d, c, chosen ->
+        val choices = d.versionChoices(c).map { it.id }
+        chosen[c.effectiveGen(d)]?.takeIf { c.game == null && it in choices } ?: d.defaultVersion(c)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setVersion(gen: Int, version: Int) {
+        val v = _versions.value + (gen to version)
+        _versions.value = v
+        prefs.edit().putString(KEY_VERSIONS, StateCodec.encodeVersions(v)).apply()
+    }
+
+    /** Los juegos que cuentan para el filtro "Aprende": con juego, el suyo; sin juego, todos los de la generación. */
+    private fun listVersions(d: Dex, c: GameContext): List<Int> {
+        val own = c.game?.let { d.games[it]?.vg }?.takeIf { it > 0 }
+        return if (own != null) listOf(own) else d.versionsIn(c.effectiveGen(d)).map { it.id }
+    }
+
+    // ---- Movimientos
+
+    private val _moveQuery = MutableStateFlow(StateCodec.decodeMoveQuery(prefs.getString(KEY_MOVE_QUERY, null)))
+    val moveQuery: StateFlow<MoveQuery> = _moveQuery.asStateFlow()
+
+    /** Los movimientos que existen en el contexto, tal como son en él. */
+    val moves: StateFlow<List<Move>> = combine(_dex.filterNotNull(), _context) { d, c -> d.movesIn(c.effectiveGen(d)) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val moveResults: StateFlow<List<Move>> = combine(moves, _moveQuery, version) { ms, q, v -> q.apply(ms, v) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun updateMoveQuery(change: (MoveQuery) -> MoveQuery) {
+        val q = change(_moveQuery.value)
+        _moveQuery.value = q
+        prefs.edit().putString(KEY_MOVE_QUERY, StateCodec.encode(q)).apply()
+    }
+
+    /** Como [sortBy], en la tabla de movimientos. */
+    fun sortMovesBy(sort: MoveSort) {
+        updateMoveQuery {
+            if (it.sort == sort) it.copy(descending = !it.descending)
+            else it.copy(sort = sort, descending = MoveQuery.startsDescending(sort))
+        }
+    }
+
+    private val _lastMove = MutableStateFlow<Int?>(null)
+    val lastMove: StateFlow<Int?> = _lastMove.asStateFlow()
+    fun openedMove(id: Int) {
+        _lastMove.value = id
+    }
+    fun clearLastMove() {
+        _lastMove.value = null
+    }
+
+    // ---- Habilidades
+
+    private val _abilitySearch = MutableStateFlow("")
+    val abilitySearch: StateFlow<String> = _abilitySearch.asStateFlow()
+    fun setAbilitySearch(s: String) {
+        _abilitySearch.value = s
+    }
+
+    /** Las habilidades del contexto (ninguna antes de la Gen 3), por nombre y buscadas. */
+    val abilityResults: StateFlow<List<AbilityJson>> =
+        combine(_dex.filterNotNull(), _context, _abilitySearch) { d, c, s ->
+            val needle = TextSearch.normalize(s)
+            d.abilitiesIn(c.effectiveGen(d)).filter { a ->
+                needle.isEmpty() || needle.split(' ').all { it in TextSearch.normalize(a.n) }
+            }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _lastAbility = MutableStateFlow<Int?>(null)
+    val lastAbility: StateFlow<Int?> = _lastAbility.asStateFlow()
+    fun openedAbility(id: Int) {
+        _lastAbility.value = id
+    }
+    fun clearLastAbility() {
+        _lastAbility.value = null
     }
 
     fun setContext(c: GameContext) {
@@ -211,5 +324,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_QUERY = "query"
         const val KEY_LAYOUT = "layout"
         const val KEY_COVERAGE = "coverage"
+        const val KEY_VERSIONS = "versions"
+        const val KEY_MOVE_QUERY = "moveQuery"
     }
 }

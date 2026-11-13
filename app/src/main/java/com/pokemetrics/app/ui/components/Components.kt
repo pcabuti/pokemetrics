@@ -56,7 +56,8 @@ fun TypeIcon(type: PokeType, size: Dp, modifier: Modifier = Modifier) {
             .background(typeColor(type.key)),
     ) {
         AsyncImage(
-            model = Sprites.typeIcon(type.key),
+            // "???" (Maldición en las Gen 2-4) no tiene icono: solo su color.
+            model = if (type.index >= 0) Sprites.typeIcon(type.key) else null,
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
         )

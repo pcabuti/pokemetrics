@@ -3,12 +3,21 @@
 generaciones 1 a 5 con sus datos por generación y la disponibilidad en
 Pokémon Blanco.
 
-Uso:  python3 tools/build_data.py <carpeta con los CSV de PokeAPI> <salida.json>
+Uso:  python3 tools/build_data.py <carpeta con los CSV de PokeAPI> <carpeta de Showdown> <salida.json>
+
+Escribe también, junto a la salida, learnsets.txt (qué aprende cada Pokémon
+en cada juego).
 
 Fuentes:
 - PokeAPI (github.com/PokeAPI/pokeapi, data/v2/csv): especies, stats, tipos,
   habilidades (actuales y "past_*" por generación), evoluciones, Pokédex
-  regionales, encuentros de Blanco y Negro, nombres en español.
+  regionales, encuentros de Blanco y Negro, nombres en español; movimientos
+  (nombres, descripciones, registro de cambios, MT/MO por juego) y qué
+  aprende cada Pokémon en cada juego; habilidades con su descripción.
+- Pokémon Showdown (paquete npm "pokemon-showdown"; la carpeta tiene los
+  sd_moves_<gen>.json que saca tools/showdown_moves.js): los datos de combate
+  de cada movimiento en cada generación, cruzados con los de PokeAPI (ver
+  "movimientos" más abajo).
 - Curado a mano (ver CURADO más abajo), contrastado con guías de Blanco/Negro
   (Thonky, Bulbapedia, WikiDex, Serebii): fase de cada lugar (antes o después
   de la Liga), el Bosque Blanco, las apariciones masivas, los eventos, etc.
@@ -20,7 +29,8 @@ import sys
 from collections import defaultdict
 
 SRC = sys.argv[1]
-OUT = sys.argv[2]
+SD_DIR = sys.argv[2]
+OUT = sys.argv[3]
 ES = '7'
 MAX_GEN = 5
 MAX_SPECIES = 649
@@ -790,6 +800,249 @@ def fix_abilities(ident, gen, ab):
     return ab
 
 
+# ================================================================= movimientos
+# Los juegos de las generaciones 1-5 (sin Colosseum ni XD), con su nombre.
+VGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14]
+VG_INFO = {
+    1: ('Rojo y Azul', 'R/A'), 2: ('Amarillo', 'Am'), 3: ('Oro y Plata', 'O/P'), 4: ('Cristal', 'Cr'),
+    5: ('Rubí y Zafiro', 'Ru/Za'), 6: ('Esmeralda', 'Esm'), 7: ('Rojo Fuego y Verde Hoja', 'RF/VH'),
+    8: ('Diamante y Perla', 'D/P'), 9: ('Platino', 'Pt'), 10: ('Oro HeartGold y Plata SoulSilver', 'HG/SS'),
+    11: ('Negro y Blanco', 'N/B'), 14: ('Negro 2 y Blanco 2', 'N2/B2'),
+}
+vg_order = {k: int(v['order']) for k, v in vgroups.items()}
+LAST_VG = {g: max((v for v in VGS if vg_gen[v] == g), key=lambda v: vg_order[v]) for g in range(1, 6)}
+MAX_MOVE = 559
+
+move_rows = {int(r['id']): r for r in rd('moves') if int(r['id']) <= MAX_MOVE}
+move_log = defaultdict(list)
+for r in rd('move_changelog'):
+    move_log[int(r['move_id'])].append(r)
+SD = {}
+for g in range(1, MAX_GEN + 1):
+    with open(os.path.join(SD_DIR, f'sd_moves_{g}.json'), encoding='utf-8') as f:
+        SD[g] = json.load(f)
+
+
+def papi_move(mid, g, col):
+    """(valor, explícito) de PokeAPI en la generación g. El registro de cambios
+    guarda el valor de ANTES del juego en que cambió; si no hay registro, el de hoy."""
+    cands = [(vg_order[int(r['changed_in_version_group_id'])], r[col]) for r in move_log[mid]
+             if r[col] != '' and vg_order[int(r['changed_in_version_group_id'])] > vg_order[LAST_VG[g]]]
+    if cands:
+        return min(cands)[1], True
+    return move_rows[mid][col], False
+
+
+def num(v):
+    return None if v is None or v is True or v == '' else int(v)
+
+
+# Potencia, precisión, PP y prioridad: si PokeAPI y Showdown no coinciden, vale
+# el que lo fija para esa generación (el registro de cambios de PokeAPI o los
+# datos propios de esa generación en Showdown); al otro le falta el cambio
+# (a PokeAPI, p. ej., los PP de Recuperación de la Gen 9 o las prioridades de
+# Protección y Velocidad Extrema antes de la Gen 5). Comprobado con
+# Bulbapedia/veekun. Si los dos lo fijan y no coinciden, se decide aquí:
+MOVE_FIX = {
+    ('hidden-power', 'p'): {2: None, 3: None, 4: None, 5: None},  # 30-70 según los IVs
+    ('punishment', 'p'): {4: None, 5: None},  # 60 y 20 más por cada mejora del rival
+}
+CAT = {'Physical': 'ph', 'Special': 'sp', 'Status': 'st'}
+DAMAGE_CLASS = {1: 'st', 2: 'ph', 3: 'sp'}
+TARGET = {
+    'normal': 'one', 'any': 'any', 'adjacentFoe': 'foe', 'adjacentAlly': 'ally',
+    'adjacentAllyOrSelf': 'allyOrSelf', 'allAdjacentFoes': 'foes', 'allAdjacent': 'adjacent',
+    'self': 'self', 'allySide': 'allySide', 'foeSide': 'foeSide', 'all': 'field', 'allies': 'allies',
+    'allyTeam': 'team', 'randomNormal': 'random', 'scripted': 'scripted',
+}
+# Características de Showdown que se enseñan, y desde qué generación tienen sentido.
+FLAGS = {'contact': 3, 'sound': 3, 'punch': 4, 'protect': 2, 'reflectable': 3, 'snatch': 3,
+         'charge': 1, 'recharge': 1, 'defrost': 2}
+
+
+def fraction(nd):
+    """Showdown guarda 1/3 como 33/100 en la Gen 5 y 1/4 como 25/100 en la 1-2."""
+    from fractions import Fraction
+    f = Fraction(nd[0], nd[1]).limit_denominator(4)
+    assert abs(float(f) - nd[0] / nd[1]) < 0.01, nd
+    return [f.numerator, f.denominator]
+
+
+def move_in(mid, g):
+    ident = move_rows[mid]['identifier']
+    s = SD[g][str(mid)]
+    t = type_ids[int(papi_move(mid, g, 'type_id')[0])]
+    v = {'t': t}
+    for f, col, sk in (('p', 'power', 'bp'), ('a', 'accuracy', 'acc'), ('pp', 'pp', 'pp'), ('pr', 'priority', 'pri')):
+        pv, pe = papi_move(mid, g, col)
+        pv, sv, se = num(pv), num(s[sk]), s['own'].get(sk, False)
+        if f == 'p':  # 0/1 en Showdown: sin potencia fija (daño fijo o variable)
+            pv = pv if pv and pv > 1 else None
+            sv = sv if sv and sv > 1 else None
+        fix = MOVE_FIX.get((ident, f), {})
+        if g in fix:
+            val = fix[g]
+        elif pv == sv:
+            val = pv
+        elif se and not pe:
+            val = sv
+        elif pe and not se:
+            val = pv
+        else:
+            raise SystemExit(f'Movimiento sin decidir: {ident} {f} gen {g}: PokeAPI {pv} / Showdown {sv}')
+        if val is not None and not (f == 'pr' and val == 0):
+            v[f] = val
+    c = CAT[s['cat']]
+    if (ident == 'hidden-power' and g in (2, 3)) or (ident == 'weather-ball' and g == 3):
+        c = 'var'  # hasta la Gen 3, físico o especial según el tipo que tome
+    elif g >= 4 and c != DAMAGE_CLASS[int(move_rows[mid]['damage_class_id'])]:
+        raise SystemExit(f'Categoría distinta: {ident} gen {g}')
+    v['c'] = c
+    ch = s['chance']
+    if ident == 'chatter':
+        ch = {4: 31, 5: 10}[g]  # según el volumen de lo grabado: 1, 11 o 31 % (Gen 4); 0 o 10 % (Gen 5)
+        v['chx'] = 1  # "hasta"
+    if ch is not None and ch < 100:
+        v['ch'] = ch
+    if g >= 3:
+        v['tg'] = TARGET[s['target']]
+    fx = [k for k in s['flags'] if k in FLAGS and g >= FLAGS[k]]
+    if s.get('crit'):
+        fx.append('crit')
+    if s.get('ohko'):
+        fx.append('ohko')
+    if s.get('willCrit'):
+        fx.append('alwaysCrit')
+    if s.get('selfdestruct'):
+        fx.append('faint')
+    if fx:
+        v['fx'] = sorted(fx)
+    if s.get('multihit'):
+        v['h'] = s['multihit']
+    if s.get('drain'):
+        v['dr'] = fraction(s['drain'])
+    if s.get('recoil') and ident != 'struggle':
+        v['rc'] = fraction(s['recoil'])
+    if s.get('damage'):
+        v['dmg'] = s['damage']
+    return v
+
+
+def ranges(first, fn):
+    """[{g: [desde, hasta], ...valores}] juntando las generaciones iguales."""
+    out = []
+    for g in range(first, MAX_GEN + 1):
+        v = fn(g)
+        if out and out[-1]['v'] == v:
+            out[-1]['g'][1] = g
+        else:
+            out.append({'g': [g, g], 'v': v})
+    return [dict(g=x['g'], **x['v']) for x in out]
+
+
+def flavor(rows, key, vg=15):
+    """Descripciones en español (las primeras que hay en PokeAPI son las de X/Y)."""
+    out = {}
+    for r in rows:
+        if r['language_id'] == ES and int(r['version_group_id']) == vg:
+            out[int(r[key])] = ' '.join(r['flavor_text'].split())
+    return out
+
+
+move_desc = flavor(rd('move_flavor_text'), 'move_id')
+# CURADO: descripciones de X/Y que cuentan cómo funciona desde la Gen 6. Comparadas
+# las de Negro/Blanco y X/Y en inglés, se deja el texto de X/Y con lo de la Gen 5.
+DESC_GEN5 = {
+    'string-shot': 'Lanza seda a los rivales y reduce su Velocidad.',
+    'conversion': 'Cambia el tipo del usuario por el de uno de sus movimientos.',
+    'sweet-scent': 'Un dulce aroma engatusa a los rivales, por lo que se reduce su Evasión. '
+                   'En la hierba alta sirve para atraer a Pokémon salvajes.',
+    'hidden-power': 'Movimiento cuyo tipo y potencia varían en función del Pokémon que lo usa.',
+    'knock-off': 'Impide al objetivo usar el objeto que lleva durante el combate.',
+    'mud-sport': 'El usuario esparce lodo a su alrededor, lo que debilita los movimientos de tipo '
+                 'Eléctrico mientras siga en el combate.',
+    'water-sport': 'El usuario se empapa en agua, lo que debilita los movimientos de tipo Fuego '
+                   'mientras siga en el combate.',
+    'chatter': 'Ataca con una onda sónica compuesta por palabras que ha aprendido y puede confundir '
+               'al objetivo.',
+    'wide-guard': 'Bloquea los ataques de objetivo múltiple lanzados contra tu equipo durante un turno. '
+                  'Si se usa varias veces seguidas, es más fácil que falle.',
+    'quick-guard': 'Protege a todo el equipo de los movimientos que se adelantan y atacan primero. '
+                   'Si se usa varias veces seguidas, es más fácil que falle.',
+    'incinerate': 'Llamas que golpean a los objetivos adyacentes. Si estos llevan bayas, se quemarán '
+                  'y ya no se podrán usar.',
+}
+
+# MT y MO de cada juego.
+machine_of = defaultdict(dict)
+for r in rd('machines'):
+    vg = int(r['version_group_id'])
+    if vg in VGS:
+        ident = items[int(r['item_id'])]
+        machine_of[int(r['move_id'])][str(vg)] = ('MT' if ident.startswith('tm') else 'MO') + ident[2:]
+
+out_moves = []
+for mid in sorted(move_rows):
+    r = move_rows[mid]
+    first = int(r['generation_id'])
+    ident = r['identifier']
+    m = {'id': mid, 'k': ident, 'n': move_es[mid], 'g': first,
+         'var': ranges(first, lambda g: move_in(mid, g)),
+         'd': DESC_GEN5.get(ident, move_desc[mid])}
+    if machine_of.get(mid):
+        m['mt'] = machine_of[mid]
+    out_moves.append(m)
+assert len(out_moves) == MAX_MOVE
+
+# ================================================================= habilidades
+ability_desc = flavor(rd('ability_flavor_text'), 'ability_id')
+# CURADO: como en los movimientos, lo de la Gen 6 quitado de la descripción de X/Y.
+ABILITY_DESC_GEN5 = {
+    'oblivious': 'Evita que el Pokémon sea atraído.',
+    'suction-cups': 'Anula los movimientos que fuerzan el relevo.',
+    'overcoat': 'Protege de la arena y el granizo.',
+}
+# CURADO: lo que cambió en la Gen 5 y la descripción (de la Gen 5) no cuenta.
+# Fuentes: Bulbapedia, PokeAPI (ability_changelog).
+ABILITY_NOTES = {
+    'stench': [[3, 4, 'En la Gen 3 y 4 no tiene efecto en combate.']],
+    'sturdy': [[3, 4, 'En la Gen 3 y 4 solo evita los movimientos fulminantes: no aguanta con 1 PS.']],
+    'lightning-rod': [[3, 4, 'En la Gen 3 y 4 solo atrae los movimientos de tipo Eléctrico: '
+                             'no los anula ni sube el At. Esp.']],
+    'storm-drain': [[4, 4, 'En la Gen 4 solo atrae los movimientos de tipo Agua: no los anula ni sube el At. Esp.']],
+    'plus': [[3, 4, 'En la Gen 3 y 4 solo funciona con un aliado que tenga Menos.']],
+    'minus': [[3, 4, 'En la Gen 3 y 4 solo funciona con un aliado que tenga Más.']],
+    'rough-skin': [[3, 3, 'En la Gen 3 quita 1/16 de los PS en vez de 1/8.']],
+}
+out_abilities = {}
+for a, r in sorted(abilities.items()):
+    if r['is_main_series'] != '1' or int(r['generation_id']) > MAX_GEN:
+        continue
+    e = {'n': ability_es[a], 'g': int(r['generation_id']), 'k': r['identifier'],
+         'd': ABILITY_DESC_GEN5.get(r['identifier'], ability_desc[a])}
+    if r['identifier'] in ABILITY_NOTES:
+        e['notes'] = ABILITY_NOTES[r['identifier']]
+    out_abilities[str(a)] = e
+for ident in list(DESC_GEN5) + list(ABILITY_DESC_GEN5) + list(ABILITY_NOTES):
+    assert ident in {m['k'] for m in out_moves} or ident in {e['k'] for e in out_abilities.values()}, ident
+
+# ================================================================= qué aprende cada uno
+# learnsets.txt, una línea por Pokémon, juego y forma de aprender:
+#   <id del Pokémon> <juego> <forma> <movimientos>
+# formas: L nivel ("nivel:movimiento", en el orden del juego), M MT/MO, E huevo,
+# B huevo con la Bola Luminosa (Placaje Eléctrico de Pichu), T tutor,
+# F al cambiar de forma (Rotom).
+LEARN_METHOD = {1: 'L', 4: 'M', 2: 'E', 6: 'B', 3: 'T', 10: 'F'}
+learn = defaultdict(lambda: defaultdict(list))
+for r in rd('pokemon_moves'):
+    vg = int(r['version_group_id'])
+    meth = LEARN_METHOD.get(int(r['pokemon_move_method_id']))
+    mid = int(r['move_id'])
+    if vg not in VGS or meth is None or mid > MAX_MOVE:
+        continue
+    learn[(int(r['pokemon_id']), vg)][meth].append((int(r['level'] or 0), int(r['order'] or 0), mid))
+
+
 # ================================================================= salida
 used_abilities = set()
 out_pokemon = []
@@ -887,16 +1140,43 @@ data = {
     'v': 1,
     'types': [{'k': t, 'n': type_es[i + 1]} for i, t in enumerate(TYPES)],
     'chart': chart,
-    'abilities': {str(a): {'n': ability_es[a], 'g': int(abilities[a]['generation_id'])} for a in sorted(used_abilities)},
+    'abilities': out_abilities,
+    'moves': out_moves,
+    'versions': [{'id': vg, 'n': VG_INFO[vg][0], 's': VG_INFO[vg][1], 'g': vg_gen[vg]} for vg in VGS],
     'eggGroups': {egg_groups[k]: egg_es[k] for k in egg_groups if k in egg_es},
     'growth': {k: GROWTH_ES[k] for k in GROWTH_ES},
     'colors': {colors[k]: color_es[k] for k in colors},
     'games': {
-        'white': {'n': 'Pokémon Blanco', 'gen': 5, 'dex': 'unova',
+        'white': {'n': 'Pokémon Blanco', 'gen': 5, 'dex': 'unova', 'vg': 11,
                   'starters': ['snivy', 'tepig', 'oshawott'], 'fossils': ['tirtouga', 'archen']},
     },
     'pokemon': out_pokemon,
 }
+assert {str(a) for a in used_abilities} <= set(out_abilities)
 with open(OUT, 'w', encoding='utf-8') as f:
     json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
-print('Pokémon (con formas):', len(out_pokemon), '· bytes:', os.path.getsize(OUT))
+print('Pokémon (con formas):', len(out_pokemon), '· movimientos:', len(out_moves),
+      '· habilidades:', len(out_abilities), '· bytes:', os.path.getsize(OUT))
+
+LEARN_OUT = os.path.join(os.path.dirname(OUT), 'learnsets.txt')
+lines = 0
+with open(LEARN_OUT, 'w', encoding='utf-8') as f:
+    f.write('# Qué aprende cada Pokémon en cada juego (de tools/build_data.py).\n')
+    f.write('# <id del Pokémon> <juego> <forma> <movimientos>; formas: L nivel (nivel:movimiento), '
+            'M MT/MO, E huevo, B huevo con Bola Luminosa, T tutor, F al cambiar de forma\n')
+    for e in out_pokemon:
+        for vg in VGS:
+            per = learn.get((e['id'], vg))
+            if not per:
+                continue
+            for meth in 'LMEBTF':
+                rows = per.get(meth)
+                if not rows:
+                    continue
+                if meth == 'L':
+                    toks = [f'{lv}:{mid}' for lv, od, mid in sorted(rows)]
+                else:
+                    toks = [str(mid) for mid in sorted({mid for _, _, mid in rows})]
+                f.write(f"{e['id']} {vg} {meth} {' '.join(toks)}\n")
+                lines += 1
+print('learnsets.txt:', lines, 'líneas · bytes:', os.path.getsize(LEARN_OUT))

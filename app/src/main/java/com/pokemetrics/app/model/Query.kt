@@ -94,6 +94,8 @@ data class Query(
     val hasX4: Boolean = false,
     // Habilidades
     val abilities: Set<Int> = emptySet(),
+    // Movimientos: los aprende todos (en el juego, o en algún juego de la generación)
+    val moves: Set<Int> = emptySet(),
     // Cría
     val eggGroups: Set<String> = emptySet(),
     val genders: Set<GenderKind> = emptySet(),
@@ -104,7 +106,8 @@ data class Query(
     val growth: Set<String> = emptySet(),
     val colors: Set<String> = emptySet(),
 ) {
-    fun matches(m: Mon): Boolean {
+    /** [learn]: lo que puede aprender cada uno (null: aún no se sabe y no se filtra por ello). */
+    fun matches(m: Mon, learn: MoveIndex? = null): Boolean {
         val gen = m.gen
         if (!showForms && m.isForm) return false
 
@@ -156,6 +159,7 @@ data class Query(
         if (hasX4 && m.weak4.isEmpty()) return false
 
         if (gen >= 3 && abilities.isNotEmpty() && m.abilities.none { it.id in abilities }) return false
+        if (moves.isNotEmpty() && learn != null && !learn.movesOf(m).containsAll(moves)) return false
 
         if (gen >= 2) {
             if (eggGroups.isNotEmpty() && m.speciesEntry.eg.none { it in eggGroups }) return false
@@ -174,11 +178,11 @@ data class Query(
     }
 
     /** Filtra, busca y ordena. */
-    fun apply(mons: List<Mon>): List<Mon> {
+    fun apply(mons: List<Mon>, learn: MoveIndex? = null): List<Mon> {
         val needle = TextSearch.normalize(search)
         val number = search.trim().toIntOrNull()
         val found = mons.filter { m ->
-            matches(m) && (needle.isEmpty() || TextSearch.matches(m, needle, number))
+            matches(m, learn) && (needle.isEmpty() || TextSearch.matches(m, needle, number))
         }
         return found.sortedWith(comparator())
     }

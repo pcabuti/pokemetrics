@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CatchingPokemon
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,23 +58,30 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.pokemetrics.app.ui.abilities.AbilitiesScreen
+import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
+import com.pokemetrics.app.ui.moves.MoveDetailScreen
+import com.pokemetrics.app.ui.moves.MovesScreen
 import com.pokemetrics.app.ui.types.TypesScreen
 
 /** Las secciones de la app, abajo: cada una es una puerta. */
 private enum class Section(val route: String, val label: String, val icon: ImageVector) {
     POKEMON("list", "Pokémon", Icons.Filled.CatchingPokemon),
+    MOVES("moves", "Movimientos", Icons.Filled.SportsMma),
+    ABILITIES("abilities", "Habilidades", Icons.Filled.Psychology),
     TYPES("types", "Tipos", Icons.Filled.Category),
 }
 
 private val topLevel = Section.entries.map { it.route }.toSet()
 
 /**
- * Las pantallas. Abajo, las secciones (Pokémon y Tipos); encima de ellas se
- * abren la ficha, los filtros y las columnas (sin la barra de abajo).
+ * Las pantallas. Abajo, las secciones (Pokémon, Movimientos, Habilidades y
+ * Tipos); encima de ellas se abren las fichas, los filtros y las columnas
+ * (sin la barra de abajo).
  */
 @Composable
 fun AppNavHost() {
@@ -82,6 +91,14 @@ fun AppNavHost() {
     val current by nav.currentBackStackEntryAsState()
     val route = current?.destination?.route
     val showBar = route == null || route in topLevel
+
+    /** A la lista de Pokémon, cerrando lo que haya encima (para "Ver en la lista"). */
+    fun toList() {
+        nav.navigate(Section.POKEMON.route) {
+            popUpTo(nav.graph.findStartDestination().id)
+            launchSingleTop = true
+        }
+    }
 
     Scaffold(
         // Los bordes del sistema los gestiona cada pantalla; aquí solo la barra de abajo.
@@ -140,6 +157,12 @@ fun AppNavHost() {
                     onColumns = { if (entry.isActive()) nav.navigate("columns") },
                 )
             }
+            composable(Section.MOVES.route) { entry ->
+                MovesScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("move/$id") })
+            }
+            composable(Section.ABILITIES.route) { entry ->
+                AbilitiesScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("ability/$id") })
+            }
             composable(Section.TYPES.route) { entry ->
                 TypesScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") })
             }
@@ -155,6 +178,36 @@ fun AppNavHost() {
                     id = entry.arguments?.getInt("id") ?: 0,
                     onBack = { if (entry.isActive()) nav.popBackStack() },
                     onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
+                    onOpenMove = { id -> if (entry.isActive()) nav.navigate("move/$id") },
+                    onOpenAbility = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
+                )
+            }
+            composable("move/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
+                MoveDetailScreen(
+                    vm = vm,
+                    id = entry.arguments?.getInt("id") ?: 0,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onOpenMon = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
+                    onShowInList = { move ->
+                        if (entry.isActive()) {
+                            vm.updateQuery { it.copy(moves = setOf(move)) }
+                            toList()
+                        }
+                    },
+                )
+            }
+            composable("ability/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
+                AbilityDetailScreen(
+                    vm = vm,
+                    id = entry.arguments?.getInt("id") ?: 0,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onOpenMon = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
+                    onShowInList = { ability ->
+                        if (entry.isActive()) {
+                            vm.updateQuery { it.copy(abilities = setOf(ability)) }
+                            toList()
+                        }
+                    },
                 )
             }
         }
