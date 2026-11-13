@@ -296,7 +296,7 @@ fun MoveQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<MoveFilt
         }
     }
     if (boosts.isNotEmpty()) {
-        add(MoveFilterGroup.FEATURES, "Potencia " + joinWords(boosts.sorted().map { it.label }, "o")) { it.copy(boosts = emptySet()) }
+        add(MoveFilterGroup.FEATURES, "Lo potencia " + joinWords(boosts.sorted().map { it.label }, "o")) { it.copy(boosts = emptySet()) }
     }
     if (gen >= 3 && targets.isNotEmpty()) {
         add(MoveFilterGroup.FEATURES, joinWords(targets.sorted().map { it.label }, "o").lowercase().replaceFirstChar { it.uppercase() }) {

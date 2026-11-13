@@ -59,6 +59,34 @@ banco de ideas.
   quién la tiene (normal / oculta). En la ficha del Pokémon, sus habilidades
   con lo que hacen (tocar abre su ficha) y sus movimientos (tabla corta por
   forma de aprender). En los filtros, "Movimientos → Aprende todos estos".
+- FILTROS DE MOVIMIENTOS (suyo, 0.6.0: "Permíteme filtrar también la lista de
+  movimientos... sé creativo con los filtros, p. ej. movimientos que pueden
+  cambiar de potencia según ciertas circunstancias, y agrupar esas
+  circunstancias para poder filtrar también. Filtrar por efectividad a tipo,
+  PP, y filtros de accesibilidad igual que los Pokémon, solo después de
+  historia, etc."): su pantalla (`moveFilters`, icono en la barra de la tabla)
+  como la de los Pokémon, en secciones (`MoveFilterGroup`): En el juego
+  (medallas, quitar post/intercambio/no está), Cómo se aprende (nivel, MT/MO,
+  huevo, tutor), Tipo y categoría (rejilla con/sin), Eficacia contra uno o dos
+  tipos (superefectivo, normal, poco eficaz, no le afecta; la tabla enseña
+  entonces la columna "Efic."), Números (potencia, precisión, PP, prioridad,
+  probabilidad del efecto; "no fallan nunca"), Potencia que cambia (16
+  circunstancias en dos grupos: del usuario/rival y del combate; daño que no
+  sale de la potencia; tipo que cambia), Efectos (estados, cambios de stats
+  hacia dónde y cuáles, otros), Características (todas a la vez), habilidades
+  que lo potencian (Técnico, Puño Férreo, Audaz, Encadenado, Dicha), a quién
+  va, y Generación. Dentro de una sección, lo marcado suma (o); entre
+  secciones, todo (y); las características, todas. Los puestos, en fichas
+  sobre la tabla. Con juego, la columna "Med." (medallas para tenerlo).
+- CUÁNDO SE TIENE UN MOVIMIENTO EN BLANCO (`model/MoveAccess.kt`, de Claude,
+  0.6.0): con quién lo aprende (su `availability`) y cómo: nivel (o forma de
+  Rotom), MT/MO o tutor (y dónde están: `games.white.msrc`), o huevo (una
+  hembra de su familia, un padre de un grupo huevo compatible que lo sepa
+  —también por cadenas de cría— y la guardería; en la Gen 5 los movimientos
+  huevo solo los pasa el padre; Nidoran♂ y Volbeat nacen de Nidoran♀ e
+  Illumise). Lo antes posible por cada forma (`MoveRoute`) y en total. Sin
+  eventos ni Poké Transfer; Forcejeo, siempre. En la ficha del movimiento,
+  la tarjeta "En Pokémon Blanco".
 - JUEGO DE REFERENCIA (para lo que se aprende y las MT): con juego, el suyo
   (Blanco → Negro y Blanco); sin juego, el último de la generación (Amarillo,
   Cristal, Rojo Fuego/Verde Hoja, HeartGold/SoulSilver, Negro 2/Blanco 2) o
@@ -250,6 +278,25 @@ banco de ideas.
   descripciones en castellano empiezan en X/Y: comparadas las inglesas de
   Negro/Blanco y X/Y, en 11 se ha quitado lo de la Gen 6 (`DESC_GEN5`).
   MT/MO por juego (`machines.csv`).
+- **Para los filtros de movimientos** (0.6.0), por generación: efectos (`ef`:
+  estados, "up:/sdown:" los suyos, "down:/fup:" los del rival, clima, campo,
+  trampas...; de Showdown, `move_effects`), por qué cambia la potencia (`vp`,
+  `VARIABLE_POWER` curado de Bulbapedia, desde qué generación; más los que
+  Showdown marca con "minimize"), daño que no sale de la potencia (`fd`), tipo
+  que cambia (`vt`), sin inmunidades (`ii`: Showdown; no Premonición en la 5) y
+  sin tipo (`nt`, `TYPELESS`: Premonición y Deseo Oculto hasta la 4, Paliza
+  2-4, Forcejeo desde la 2). Eficacia (`Effectiveness`): daño fijo y
+  fulminantes, ×1 salvo inmunes; en la Gen 1 Sísmico, Tinieblas, Bomba Sónica,
+  Superdiente, Contraataque, Venganza, Atadura y Constricción dan también a
+  los inmunes (Bulbapedia).
+- **Dónde se consigue cada MT/MO y tutor en Blanco** (`WHITE_TM`,
+  `WHITE_TUTOR`, `games.white.msrc`): sitio en castellano (WikiDex), fase y
+  orden de la aventura. Terremoto (MT26) y Comesueños (MT85), tras la Liga;
+  Bola Sombra (MT30) volviendo antes de la 8.ª medalla; las tres de la
+  Profesora Encina (MT10, 17, 54) según los vistos ("las guías no
+  coinciden": Bulbapedia 25/60/115, Serebii 30/60/100; se toma lo más
+  tardío); la MT95 necesita la Cápsula Candado (no se consigue en Blanco).
+  Guardería: Ruta 3 (orden 60).
 - **Habilidades**: descripción de X/Y igual (3 corregidas, `ABILITY_DESC_GEN5`)
   y notas de lo que cambió en la Gen 5 para contextos 3-4 (`ABILITY_NOTES`:
   Hedor, Robustez, Pararrayos, Colector, Más/Menos, Piel Tosca).
@@ -280,7 +327,13 @@ banco de ideas.
   `StateCodec` (guardar y recuperar), `Moves` (`Move`: un movimiento en una
   generación; `MoveCategory`, `MoveTarget`, `MoveTrait`, `MoveQuery`/`MoveSort`),
   `Learning` (lo que aprende uno, quién aprende algo, quién tiene una
-  habilidad; `MoveIndex` para el filtro Aprende).
+  habilidad; `MoveIndex` para el filtro Aprende), `MoveFilters` (las piezas
+  de los filtros de movimientos: `PowerCase`, `FixedDamage`, `MoveEffect`,
+  `StatDir`/`StatKey`, `MoveFeature`, `AbilityBoost`, `TargetGroup`,
+  `MoveStat`, `LearnWay`; `Effectiveness`), `MoveQuery` (`MoveQuery`,
+  `MoveSort`, `MoveEnv`: el juego de referencia, cómo se aprende cada uno y
+  cuándo se tiene; `MoveFilterGroup` y sus fichas), `MoveAccess` (`Access`,
+  `MoveRoute`, `MoveAccessCalc`).
 - `ui/DexViewModel`: el estado de toda la app (un solo ViewModel).
 - `ui/list/`: la lista (`ListScreen`: barra, resumen y fichas de filtros),
   `Table` (la tabla: cabeceras que ordenan, filas, una celda por tipo de dato;
@@ -301,8 +354,10 @@ banco de ideas.
   Sprite/Animado/Arte y ✦ variocolor), stats, cambios entre generaciones,
   debilidades (una fila por multiplicador: ×4 ×2 ×½ ×¼ ×0), habilidades,
   familia evolutiva, en el juego, formas y datos.
-- `ui/moves/`: `MovesScreen` (la tabla de movimientos, filtros en una tira)
-  y `MoveDetailScreen`. `ui/abilities/`: `AbilitiesScreen` y
+- `ui/moves/`: `MovesScreen` (la tabla de movimientos; los filtros puestos en
+  fichas; columnas "Efic." y "Med." cuando tocan), `MoveFiltersScreen` (sus
+  filtros, con `FilterSection` y `SwitchRow` de `ui/filters/`) y
+  `MoveDetailScreen` (con la tarjeta "En Pokémon Blanco"). `ui/abilities/`: `AbilitiesScreen` y
   `AbilityDetailScreen`. `ui/detail/MovesCard`: los movimientos en la ficha.
 - `ui/types/`: la sección Tipos: `TypesScreen` (la cobertura: tus ataques en
   una rejilla, contra cada tipo, qué tipo añadir, contra los Pokémon y quién
@@ -317,6 +372,15 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.6.0** (`versionCode` 8; MENOR: filtros de movimientos). Su
+  petición (en castellano), ver "FILTROS DE MOVIMIENTOS". De Claude: las
+  circunstancias agrupadas en dos (del usuario o el rival / del combate), con
+  la lista de movimientos de cada una al marcarla; la columna de eficacia y
+  ordenar por ella; cuándo se tiene cada movimiento en Blanco (nivel, MT y
+  dónde, tutor, cría con padre) para el filtro de medallas, la columna "Med."
+  y la tarjeta de la ficha; las habilidades que lo potencian; a quién va;
+  "no fallan nunca". El "Solo MT/MO" de antes pasa a "Cómo se aprende"
+  (se recupera lo guardado). Espera que la pruebe.
 - Versión **0.5.0** (`versionCode` 7; MENOR: movimientos y habilidades). Su
   petición (en castellano): "iteración de base de datos... la totalidad de las
   habilidades (hasta gen 5), y la totalidad de los movimientos hasta gen 5
@@ -386,14 +450,18 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   ordenar por ello; columnas de movimientos en la lista (aprende X: sí/no).
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
 - Movimientos que solo aprende la preevolución (p. ej. criarlo sin evolucionar).
-- Dónde se consigue cada MT en Blanco (y los tutores de N2/B2).
+- Los tutores de Negro 2/Blanco 2 (con su sitio), si llega ese juego.
+- Filtros de movimientos guardados con nombre ("mis coberturas"), y la
+  eficacia contra un Pokémon concreto (con su habilidad: Levitación...).
+- En la ficha del Pokémon, filtrar sus movimientos con los mismos filtros.
 - Efectos de las habilidades fuera de combate (Sincronía, Intimidación,
   Imán, Cuerpo Llama para eclosionar...).
 - Cómo funcionan distinto los movimientos en generaciones viejas (más allá de
   los números): Showdown tiene textos por generación (en inglés).
 - Más juegos de contexto: Verde Hoja, Zafiro, Perla, SoulSilver (los suyos).
 - Poké Transfer: qué se puede traer de sus juegos de la Gen 4 a Blanco.
-- Filtrar habilidades por efecto (clima, inmunidades, stats...).
+- Filtrar habilidades por efecto (clima, inmunidades, stats...), como los
+  movimientos.
 - Comparar dos o tres Pokémon lado a lado.
 - Calculadora de stats a un nivel (con IVs, EVs y naturaleza), y de IVs a
   partir de los stats (él cría y anota EVs).
@@ -435,3 +503,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.5.0 — movimientos y habilidades (559 y 164 hasta la Gen 5) con su tabla,
   su ficha y quién los aprende/tiene; los movimientos y habilidades en la
   ficha del Pokémon; filtro Aprende.
+- 0.6.0 — filtros de movimientos: eficacia contra tipos, potencia que cambia
+  (agrupada), efectos, números, características, habilidades que los
+  potencian, cómo se aprenden y cuándo se tienen en Blanco (medallas; ficha
+  "En Pokémon Blanco").
