@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pokemetrics.app.model.Mark
 import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.ui.theme.onTypeColor
 import com.pokemetrics.app.ui.theme.typeColor
@@ -67,6 +68,20 @@ fun Pill(
     modifier: Modifier = Modifier,
     dot: Color? = null,
     onClick: () -> Unit,
+) = TriPill(text, if (selected) Mark.ON else Mark.OFF, modifier, dot, onClick)
+
+/**
+ * Una opción de un filtro con/sin: sin marcar, pedida (en el color de la app)
+ * o excluida (con borde rojo, tachada y una ✕ delante). Un toque la pide,
+ * otro la excluye, otro la quita (eso lo decide quien la usa).
+ */
+@Composable
+fun TriPill(
+    text: String,
+    mark: Mark,
+    modifier: Modifier = Modifier,
+    dot: Color? = null,
+    onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(PillHeight / 2)
     Row(
@@ -75,15 +90,26 @@ fun Pill(
             .defaultMinSize(minWidth = PillHeight)
             .clip(shape)
             .then(
-                if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+                when (mark) {
+                    Mark.ON -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                    Mark.OFF -> Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                    Mark.OUT -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.error, shape)
+                },
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        if (dot != null) {
+        if (mark == Mark.OUT) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.width(4.dp))
+        } else if (dot != null) {
             Box(
                 Modifier
                     .size(10.dp)
@@ -96,8 +122,13 @@ fun Pill(
         Text(
             text,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (mark == Mark.OFF) FontWeight.Normal else FontWeight.SemiBold,
+            color = when (mark) {
+                Mark.ON -> MaterialTheme.colorScheme.onPrimaryContainer
+                Mark.OFF -> MaterialTheme.colorScheme.onSurface
+                Mark.OUT -> MaterialTheme.colorScheme.error
+            },
+            textDecoration = if (mark == Mark.OUT) TextDecoration.LineThrough else null,
             maxLines = 1,
         )
     }
@@ -112,6 +143,17 @@ fun <T> Pills(
     modifier: Modifier = Modifier,
     dot: ((T) -> Color)? = null,
     onToggle: (T) -> Unit,
+) = TriPills(options, { if (selected(it)) Mark.ON else Mark.OFF }, label, modifier, dot, onToggle)
+
+/** Como [Pills], con opciones de filtro con/sin ([Mark]). */
+@Composable
+fun <T> TriPills(
+    options: List<T>,
+    mark: (T) -> Mark,
+    label: (T) -> String,
+    modifier: Modifier = Modifier,
+    dot: ((T) -> Color)? = null,
+    onTap: (T) -> Unit,
 ) {
     FlowRow(
         modifier.fillMaxWidth(),
@@ -119,7 +161,7 @@ fun <T> Pills(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         options.forEach { o ->
-            Pill(label(o), selected(o), dot = dot?.invoke(o)) { onToggle(o) }
+            TriPill(label(o), mark(o), dot = dot?.invoke(o)) { onTap(o) }
         }
     }
 }
@@ -164,18 +206,6 @@ fun <T> Segmented(
     }
 }
 
-/** Cómo se ve un tipo en la rejilla de tipos. */
-enum class TypeMark {
-    /** Sin marcar: su color, muy suave. */
-    OFF,
-
-    /** Marcado: su color, entero. */
-    ON,
-
-    /** Marcado para quitarlo ("sin este tipo"): tachado. */
-    OUT,
-}
-
 /**
  * Los tipos en una rejilla de casillas iguales (columnas según el ancho), con
  * su color: se ven todos de un vistazo y ocupan poco.
@@ -183,7 +213,7 @@ enum class TypeMark {
 @Composable
 fun TypeGrid(
     types: List<PokeType>,
-    mark: (PokeType) -> TypeMark,
+    mark: (PokeType) -> Mark,
     modifier: Modifier = Modifier,
     onTap: (PokeType) -> Unit,
 ) {
@@ -202,7 +232,7 @@ fun TypeGrid(
 }
 
 @Composable
-private fun TypeCell(type: PokeType, mark: TypeMark, modifier: Modifier, onClick: () -> Unit) {
+private fun TypeCell(type: PokeType, mark: Mark, modifier: Modifier, onClick: () -> Unit) {
     val color = typeColor(type.key)
     val shape = RoundedCornerShape(8.dp)
     Box(
@@ -211,18 +241,18 @@ private fun TypeCell(type: PokeType, mark: TypeMark, modifier: Modifier, onClick
             .clip(shape)
             .then(
                 when (mark) {
-                    TypeMark.ON -> Modifier.background(color)
-                    TypeMark.OFF -> Modifier
+                    Mark.ON -> Modifier.background(color)
+                    Mark.OFF -> Modifier
                         .background(color.copy(alpha = 0.16f))
                         .border(1.dp, color.copy(alpha = 0.45f), shape)
-                    TypeMark.OUT -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.error, shape)
+                    Mark.OUT -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.error, shape)
                 },
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (mark != TypeMark.OUT) {
+            if (mark != Mark.OUT) {
                 TypeIcon(type, 18.dp)
                 Spacer(Modifier.width(4.dp))
             }
@@ -232,17 +262,17 @@ private fun TypeCell(type: PokeType, mark: TypeMark, modifier: Modifier, onClick
 }
 
 @Composable
-private fun TypeCellText(type: PokeType, mark: TypeMark) {
+private fun TypeCellText(type: PokeType, mark: Mark) {
     Text(
-        (if (mark == TypeMark.OUT) "✕ " else "") + type.name,
+        (if (mark == Mark.OUT) "✕ " else "") + type.name,
         style = MaterialTheme.typography.labelMedium,
-        fontWeight = if (mark == TypeMark.OFF) FontWeight.Medium else FontWeight.Bold,
+        fontWeight = if (mark == Mark.OFF) FontWeight.Medium else FontWeight.Bold,
         color = when (mark) {
-            TypeMark.ON -> onTypeColor(type.key)
-            TypeMark.OFF -> MaterialTheme.colorScheme.onSurface
-            TypeMark.OUT -> MaterialTheme.colorScheme.error
+            Mark.ON -> onTypeColor(type.key)
+            Mark.OFF -> MaterialTheme.colorScheme.onSurface
+            Mark.OUT -> MaterialTheme.colorScheme.error
         },
-        textDecoration = if (mark == TypeMark.OUT) TextDecoration.LineThrough else null,
+        textDecoration = if (mark == Mark.OUT) TextDecoration.LineThrough else null,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
@@ -278,10 +308,19 @@ fun <T> ToggleRow(
     selected: (T) -> Boolean,
     modifier: Modifier = Modifier,
     onToggle: (T) -> Unit,
+) = TriToggleRow(options, { if (selected(it)) Mark.ON else Mark.OFF }, modifier, onToggle)
+
+/** Como [ToggleRow], con opciones de filtro con/sin ([Mark]). */
+@Composable
+fun <T> TriToggleRow(
+    options: List<Pair<T, String>>,
+    mark: (T) -> Mark,
+    modifier: Modifier = Modifier,
+    onTap: (T) -> Unit,
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { (value, label) ->
-            val on = selected(value)
+            val m = mark(value)
             val shape = RoundedCornerShape(10.dp)
             Box(
                 Modifier
@@ -289,22 +328,57 @@ fun <T> ToggleRow(
                     .height(34.dp)
                     .clip(shape)
                     .then(
-                        if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
-                        else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+                        when (m) {
+                            Mark.ON -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                            Mark.OFF -> Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                            Mark.OUT -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.error, shape)
+                        },
                     )
-                    .clickable { onToggle(value) },
+                    .clickable { onTap(value) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
                     Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (m == Mark.OFF) FontWeight.Normal else FontWeight.SemiBold,
+                    color = when (m) {
+                        Mark.ON -> MaterialTheme.colorScheme.onPrimaryContainer
+                        Mark.OFF -> MaterialTheme.colorScheme.onSurface
+                        Mark.OUT -> MaterialTheme.colorScheme.error
+                    },
+                    textDecoration = if (m == Mark.OUT) TextDecoration.LineThrough else null,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Cómo funcionan los filtros con/sin, en una línea, arriba de las pantallas
+ * de filtros: con un ejemplo de cada estado.
+ */
+@Composable
+fun TriLegend(modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(
+            "En cada opción: un toque la pide, otro la excluye, otro la quita.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TriPill("Da igual", Mark.OFF) {}
+            TriPill("Con esto", Mark.ON) {}
+            TriPill("Sin esto", Mark.OUT) {}
         }
     }
 }

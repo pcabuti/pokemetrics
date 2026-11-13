@@ -20,114 +20,168 @@ enum class MoveSort(val label: String, val header: String) {
 /**
  * Lo que hace falta saber, aparte del movimiento, para filtrarlo y ordenarlo:
  * el juego de referencia ([version], el de las MT y lo que se aprende), cómo
- * se aprende cada uno en él ([ways]; null mientras no se ha leído) y, con
- * juego, cuándo se tiene cada uno ([access]).
+ * se aprende cada uno en él ([ways]; null mientras no se ha leído), con
+ * juego, cuándo se tiene cada uno ([access]) y, para el filtro "Lo aprende",
+ * cómo aprende un Pokémon (por su id) cada movimiento ([learnerWays]; null
+ * mientras no se ha leído; lo que devuelve, null si ese Pokémon no está en
+ * el contexto).
  */
 class MoveEnv(
     val dex: Dex,
     val version: Int?,
     val ways: Map<Int, Set<LearnWay>>? = null,
     val access: Map<Int, MoveAccess>? = null,
+    val learnerWays: ((Int) -> Map<Int, Set<MonLearnWay>>?)? = null,
 ) {
     fun accessOf(m: Move): MoveAccess = access?.get(m.id) ?: MoveAccess.EMPTY
 }
 
-/** La búsqueda, el orden y los filtros de la lista de movimientos. */
+/**
+ * El filtro "Lo aprende un Pokémon": [mon] (su id), si lo aprende o no
+ * ([learns]) y, si lo aprende, de qué formas sí y de cuáles no ([ways]).
+ */
+data class LearnerFilter(
+    val mon: Int,
+    val learns: Boolean = true,
+    val ways: Pick<MonLearnWay> = Pick(),
+)
+
+/**
+ * La búsqueda, el orden y los filtros de la lista de movimientos. Casi todo
+ * es [Pick] (lo que se pide y lo que se excluye); los de sí o no,
+ * `Boolean?` (null: da igual).
+ */
 data class MoveQuery(
     val search: String = "",
     val sort: MoveSort = MoveSort.NAME,
     val descending: Boolean = false,
     // En el juego (con juego)
     val progress: Int? = null,
-    val hidePost: Boolean = false,
-    val hideTrade: Boolean = false,
-    val hideMissing: Boolean = false,
+    val phases: Pick<Phase> = Pick(),
     // Cómo se aprende (en el juego de referencia)
-    val ways: Set<LearnWay> = emptySet(),
+    val ways: Pick<LearnWay> = Pick(),
+    // Lo aprende un Pokémon
+    val learner: LearnerFilter? = null,
     // Tipo y categoría
-    val types: Set<String> = emptySet(),
-    val typesNot: Set<String> = emptySet(),
-    val categories: Set<MoveCategory> = emptySet(),
+    val types: Pick<String> = Pick(),
+    val categories: Pick<MoveCategory> = Pick(),
     // Eficacia: contra un Pokémon de estos tipos (uno o dos), cómo le llega
     val against: List<String> = emptyList(),
-    val hits: Set<Hit> = emptySet(),
+    val hits: Pick<Hit> = Pick(),
     // Números
     val ranges: Map<MoveStat, Bounds> = emptyMap(),
-    val neverMisses: Boolean = false,
+    val neverMisses: Boolean? = null,
     // Potencia que cambia (cualquiera de lo marcado) y tipo que cambia
-    val powerCases: Set<PowerCase> = emptySet(),
-    val fixedDamage: Set<FixedDamage> = emptySet(),
-    val variableType: Boolean = false,
+    val powerCases: Pick<PowerCase> = Pick(),
+    val fixedDamage: Pick<FixedDamage> = Pick(),
+    val variableType: Boolean? = null,
     // Efectos (cualquiera de lo marcado)
-    val effects: Set<MoveEffect> = emptySet(),
-    val statDirs: Set<StatDir> = emptySet(),
-    val stats: Set<StatKey> = emptySet(),
+    val effects: Pick<MoveEffect> = Pick(),
+    val statDirs: Pick<StatDir> = Pick(),
+    val stats: Pick<StatKey> = Pick(),
     // Características (todas), habilidades que lo potencian y a quién va (cualquiera)
-    val features: Set<MoveFeature> = emptySet(),
-    val boosts: Set<AbilityBoost> = emptySet(),
-    val targets: Set<TargetGroup> = emptySet(),
+    val features: Pick<MoveFeature> = Pick(),
+    val boosts: Pick<AbilityBoost> = Pick(),
+    val targets: Pick<TargetGroup> = Pick(),
     // Origen
-    val gens: Set<Int> = emptySet(),
+    val gens: Pick<Int> = Pick(),
 ) {
-    val gameFiltered: Boolean get() = progress != null || hidePost || hideTrade || hideMissing
+    val gameFiltered: Boolean get() = progress != null || phases.isNotEmpty
 
-    private val statFiltered: Boolean get() = statDirs.isNotEmpty() || stats.isNotEmpty()
+    /** Cuándo se tiene, por las formas pedidas en "Cómo se aprende" (si hay). */
+    fun accessIn(env: MoveEnv, m: Move): Access =
+        env.accessOf(m).let { if (ways.yes.isEmpty()) it.best else it.bestOf(ways.yes) }
 
     fun matches(m: Move, env: MoveEnv): Boolean {
         val gen = m.gen
 
-        // Cómo se aprende y cuándo se tiene: con formas elegidas, cuándo se tiene por ellas.
-        if (ways.isNotEmpty()) {
+        // Cómo se aprende y cuándo se tiene: con formas pedidas, cuándo se tiene por ellas.
+        if (ways.isNotEmpty) {
             val known = env.ways
             if (known != null) {
-                if (known[m.id].orEmpty().none { it in ways }) return false
-            } else if (LearnWay.MACHINE in ways && ways.size == 1) {
-                if (env.version == null || m.machine(env.version) == null) return false
+                if (!ways.admitsAny(known[m.id].orEmpty())) return false
+            } else {
+                // Aún sin leer lo que se aprende: las MT/MO sí se saben.
+                val machine = env.version?.let { m.machine(it) } != null
+                if (ways.yes == setOf(LearnWay.MACHINE) && !machine) return false
+                if (LearnWay.MACHINE in ways.no && machine) return false
             }
         }
         if (gameFiltered && env.access != null) {
-            val acc = env.accessOf(m)
-            val a = if (ways.isEmpty()) acc.best else acc.bestOf(ways)
-            if (hidePost && a.phase == Phase.POST) return false
-            if (hideTrade && a.phase == Phase.TRADE) return false
-            if (hideMissing && a.phase == Phase.NONE) return false
+            val a = accessIn(env, m)
+            if (!phases.admits(a.phase)) return false
             progress?.let { if (!a.reachable(it)) return false }
         }
+        learner?.let { l ->
+            val index = env.learnerWays
+            if (index != null) {
+                val byMove = index(l.mon) ?: return false
+                val how = byMove[m.id].orEmpty()
+                if (l.learns) {
+                    if (how.isEmpty() || !l.ways.admitsAny(how)) return false
+                } else if (how.isNotEmpty()) {
+                    return false
+                }
+            }
+        }
 
-        if (types.isNotEmpty() && m.type.key !in types) return false
-        if (typesNot.isNotEmpty() && m.type.key in typesNot) return false
-        if (categories.isNotEmpty() && m.category !in categories) return false
+        if (!types.admits(m.type.key)) return false
+        if (!categories.admits(m.category)) return false
 
-        if (hits.isNotEmpty() && against.isNotEmpty()) {
+        if (hits.isNotEmpty && against.isNotEmpty()) {
             val times = Effectiveness.of(env.dex, m, againstTypes(env.dex, gen)) ?: return false
-            if (Hit.of(times) !in hits) return false
+            if (!hits.admits(Hit.of(times))) return false
         }
 
         for ((stat, b) in ranges) {
             val v = stat.value(m) ?: return false
             if (v < b.min || v > b.max) return false
         }
-        if (neverMisses && !m.neverMisses) return false
+        when (neverMisses) {
+            true -> if (!m.neverMisses) return false
+            false -> if (m.accuracy == null) return false
+            null -> {}
+        }
 
-        if (powerCases.isNotEmpty() || fixedDamage.isNotEmpty()) {
-            val ok = m.powerCases.any { it in powerCases } || (m.fixedKind != null && m.fixedKind in fixedDamage)
+        // Potencia que cambia: cualquiera de lo pedido (circunstancia o daño), nada de lo excluido.
+        if (powerCases.yes.isNotEmpty() || fixedDamage.yes.isNotEmpty()) {
+            val ok = m.powerCases.any { it in powerCases.yes } || (m.fixedKind != null && m.fixedKind in fixedDamage.yes)
             if (!ok) return false
         }
-        if (variableType && !m.variableType) return false
+        if (m.powerCases.any { it in powerCases.no }) return false
+        if (m.fixedKind != null && m.fixedKind in fixedDamage.no) return false
+        if (!variableType.admits(m.variableType)) return false
 
-        if (effects.isNotEmpty() || statFiltered) {
-            val byEffect = m.effects.any { it in effects }
-            val byStat = statFiltered && m.statChanges.any { (dir, stat) ->
-                (statDirs.isEmpty() || dir in statDirs) && (stats.isEmpty() || stat == "any" || stats.any { it.key == stat })
+        if (!effectsMatch(m)) return false
+
+        if (!features.allBy { gen >= it.sinceGen && it.matches(m) }) return false
+        if (!boosts.anyBy { gen >= it.sinceGen && it.matches(m) }) return false
+        if (gen >= 3 && !targets.anyBy { m.target in it.targets }) return false
+
+        if (!gens.admits(m.originGen)) return false
+        return true
+    }
+
+    /**
+     * Efectos: cualquiera de lo pedido (un efecto o un cambio de stats que
+     * encaje con lo pedido en dirección y en stats) y nada de lo excluido (ni
+     * un efecto excluido, ni un cambio en una dirección excluida de los stats
+     * pedidos, ni un cambio de un stat excluido en las direcciones pedidas).
+     */
+    private fun effectsMatch(m: Move): Boolean {
+        val changes = m.statChanges
+        fun statIn(stat: String, keys: Set<StatKey>) = keys.isNotEmpty() && (stat == "any" || keys.any { it.key == stat })
+        val statAsked = statDirs.yes.isNotEmpty() || stats.yes.isNotEmpty()
+        if (effects.yes.isNotEmpty() || statAsked) {
+            val byEffect = m.effects.any { it in effects.yes }
+            val byStat = statAsked && changes.any { (dir, stat) ->
+                (statDirs.yes.isEmpty() || dir in statDirs.yes) && (stats.yes.isEmpty() || statIn(stat, stats.yes))
             }
             if (!byEffect && !byStat) return false
         }
-
-        if (features.isNotEmpty() && !features.all { gen >= it.sinceGen && it.matches(m) }) return false
-        if (boosts.isNotEmpty() && boosts.none { gen >= it.sinceGen && it.matches(m) }) return false
-        if (gen >= 3 && targets.isNotEmpty() && targets.none { m.target in it.targets }) return false
-
-        if (gens.isNotEmpty() && m.originGen !in gens) return false
+        if (m.effects.any { it in effects.no }) return false
+        if (changes.any { (dir, stat) -> dir in statDirs.no && (stats.yes.isEmpty() || statIn(stat, stats.yes)) }) return false
+        if (changes.any { (dir, stat) -> statIn(stat, stats.no) && (statDirs.yes.isEmpty() || dir in statDirs.yes) }) return false
         return true
     }
 
@@ -172,7 +226,7 @@ data class MoveQuery(
                 Effectiveness.of(env.dex, m, againstTypes(env.dex, m.gen))?.let { it * 1000 + (m.power ?: 0) }
             }
             MoveSort.ACCESS -> { m ->
-                val a = env.accessOf(m).let { if (ways.isEmpty()) it.best else it.bestOf(ways) }
+                val a = accessIn(env, m)
                 if (a.phase == Phase.NONE) null else a.phase.ordinal * 100_000 + (a.order ?: 99_999)
             }
             MoveSort.NAME -> { _ -> 0 }
@@ -203,6 +257,7 @@ data class MoveQuery(
 enum class MoveFilterGroup(val label: String) {
     GAME("En el juego"),
     LEARN("Cómo se aprende"),
+    LEARNER("Lo aprende un Pokémon"),
     TYPE("Tipo y categoría"),
     EFFECTIVENESS("Eficacia contra un tipo"),
     NUMBERS("Potencia, precisión y PP"),
@@ -218,15 +273,16 @@ enum class MoveFilterGroup(val label: String) {
     }
 
     fun clear(q: MoveQuery): MoveQuery = when (this) {
-        GAME -> q.copy(progress = null, hidePost = false, hideTrade = false, hideMissing = false)
-        LEARN -> q.copy(ways = emptySet())
-        TYPE -> q.copy(types = emptySet(), typesNot = emptySet(), categories = emptySet())
-        EFFECTIVENESS -> q.copy(against = emptyList(), hits = emptySet())
-        NUMBERS -> q.copy(ranges = emptyMap(), neverMisses = false)
-        POWER -> q.copy(powerCases = emptySet(), fixedDamage = emptySet(), variableType = false)
-        EFFECTS -> q.copy(effects = emptySet(), statDirs = emptySet(), stats = emptySet())
-        FEATURES -> q.copy(features = emptySet(), boosts = emptySet(), targets = emptySet())
-        ORIGIN -> q.copy(gens = emptySet())
+        GAME -> q.copy(progress = null, phases = Pick())
+        LEARN -> q.copy(ways = Pick())
+        LEARNER -> q.copy(learner = null)
+        TYPE -> q.copy(types = Pick(), categories = Pick())
+        EFFECTIVENESS -> q.copy(against = emptyList(), hits = Pick())
+        NUMBERS -> q.copy(ranges = emptyMap(), neverMisses = null)
+        POWER -> q.copy(powerCases = Pick(), fixedDamage = Pick(), variableType = null)
+        EFFECTS -> q.copy(effects = Pick(), statDirs = Pick(), stats = Pick())
+        FEATURES -> q.copy(features = Pick(), boosts = Pick(), targets = Pick())
+        ORIGIN -> q.copy(gens = Pick())
     }
 }
 
@@ -240,71 +296,99 @@ internal fun joinWords(words: List<String>, last: String): String = when (words.
     else -> words.dropLast(1).joinToString(", ") + " $last " + words.last()
 }
 
-fun MoveQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<MoveFilterChip> {
+fun MoveQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean, learnerName: String? = null): List<MoveFilterChip> {
     val out = ArrayList<MoveFilterChip>()
     fun add(group: MoveFilterGroup, label: String, remove: (MoveQuery) -> MoveQuery) {
         out += MoveFilterChip(label, group, remove)
     }
-    fun typeNames(keys: Collection<String>) = dex.types.filter { it.key in keys }.map { it.name }
+    fun <T> chips(
+        group: MoveFilterGroup,
+        pick: Pick<T>,
+        label: (T) -> String,
+        yesPrefix: String,
+        noPrefix: String,
+        yesJoin: String = "o",
+        noJoin: String = "ni",
+        order: Comparator<T>? = null,
+        update: (MoveQuery, (Pick<T>) -> Pick<T>) -> MoveQuery,
+    ) = pickChips(pick, label, yesPrefix, noPrefix, yesJoin, noJoin, order, update) { text, remove -> add(group, text, remove) }
+    fun <E : Enum<E>> byOrdinal() = compareBy<E> { it.ordinal }
+    val typeOrder = compareBy<String> { k -> dex.types.indexOfFirst { it.key == k } }
+    fun typeName(k: String) = dex.types.firstOrNull { it.key == k }?.name ?: k
+    fun lower(s: String) = s.replaceFirstChar { it.lowercase() }
 
     if (hasGame) {
         progress?.let { add(MoveFilterGroup.GAME, "Con ${Progress.label(it).lowercase()}") { q -> q.copy(progress = null) } }
-        if (hidePost) add(MoveFilterGroup.GAME, "Sin los de después de la historia") { it.copy(hidePost = false) }
-        if (hideTrade) add(MoveFilterGroup.GAME, "Sin los de intercambio") { it.copy(hideTrade = false) }
-        if (hideMissing) add(MoveFilterGroup.GAME, "Sin los que no se consiguen") { it.copy(hideMissing = false) }
-    }
-    if (ways.isNotEmpty()) {
-        add(MoveFilterGroup.LEARN, "Por " + joinWords(ways.sorted().map { it.word }, "o")) {
-            it.copy(ways = emptySet())
+        chips(MoveFilterGroup.GAME, phases, { it.filterLabel().lowercase() }, "Solo ", "Sin los ", order = byOrdinal()) { q, f ->
+            q.copy(phases = f(q.phases))
         }
     }
-    if (types.isNotEmpty()) add(MoveFilterGroup.TYPE, "Tipo " + joinWords(typeNames(types), "o")) { it.copy(types = emptySet()) }
-    if (typesNot.isNotEmpty()) add(MoveFilterGroup.TYPE, "Sin " + joinWords(typeNames(typesNot), "ni")) { it.copy(typesNot = emptySet()) }
-    if (categories.isNotEmpty()) {
-        add(MoveFilterGroup.TYPE, joinWords(categories.sorted().map { it.label }, "o")) { it.copy(categories = emptySet()) }
+    chips(MoveFilterGroup.LEARN, ways, { it.word }, "Por ", "No por ", order = byOrdinal()) { q, f -> q.copy(ways = f(q.ways)) }
+    learner?.let { l ->
+        val name = learnerName ?: "un Pokémon"
+        val text = when {
+            !l.learns -> "No lo aprende $name"
+            l.ways.isEmpty -> "Lo aprende $name"
+            else -> buildString {
+                append("Lo aprende ").append(name)
+                if (l.ways.yes.isNotEmpty()) append(": ").append(joinWords(l.ways.yes.sorted().map { lower(it.label) }, "o"))
+                if (l.ways.no.isNotEmpty()) append(if (l.ways.yes.isEmpty()) ", no " else "; no ")
+                    .append(joinWords(l.ways.no.sorted().map { lower(it.label) }, "ni"))
+            }
+        }
+        add(MoveFilterGroup.LEARNER, text) { q -> q.copy(learner = null) }
     }
+    chips(MoveFilterGroup.TYPE, types, ::typeName, "Tipo ", "Sin tipo ", order = typeOrder) { q, f -> q.copy(types = f(q.types)) }
+    chips(MoveFilterGroup.TYPE, categories, { it.label }, "", "Sin ", order = byOrdinal()) { q, f -> q.copy(categories = f(q.categories)) }
     if (against.isNotEmpty()) {
-        val target = dex.types.filter { it.key in against }.sortedBy { against.indexOf(it.key) }.joinToString("/") { it.name }
-        val what = if (hits.isEmpty()) "Eficacia" else joinWords(hits.sorted().map { hitWord(it) }, "o").replaceFirstChar { it.uppercase() }
-        add(MoveFilterGroup.EFFECTIVENESS, "$what contra $target") { it.copy(against = emptyList(), hits = emptySet()) }
+        val target = against.joinToString("/") { typeName(it) }
+        val parts = buildList {
+            if (hits.yes.isNotEmpty()) add(joinWords(hits.yes.sorted().map { hitWord(it) }, "o"))
+            if (hits.no.isNotEmpty()) add("no " + joinWords(hits.no.sorted().map { hitWord(it) }, "ni"))
+        }
+        val what = if (parts.isEmpty()) "Eficacia" else parts.joinToString(", ").replaceFirstChar { it.uppercase() }
+        add(MoveFilterGroup.EFFECTIVENESS, "$what contra $target") { it.copy(against = emptyList(), hits = Pick()) }
     }
     for ((stat, b) in ranges.entries.sortedBy { it.key.ordinal }) {
         val text = if (b.min == b.max) "${stat.label} ${stat.format(b.min)}" else "${stat.label} ${stat.format(b.min)}–${stat.format(b.max)}"
         add(MoveFilterGroup.NUMBERS, text) { it.copy(ranges = it.ranges - stat) }
     }
-    if (neverMisses) add(MoveFilterGroup.NUMBERS, "No fallan nunca") { it.copy(neverMisses = false) }
-    if (powerCases.isNotEmpty()) {
-        add(MoveFilterGroup.POWER, "Potencia según " + joinWords(powerCases.sorted().map { it.label }, "o")) { it.copy(powerCases = emptySet()) }
+    neverMisses?.let { add(MoveFilterGroup.NUMBERS, if (it) "No fallan nunca" else "Pueden fallar") { q -> q.copy(neverMisses = null) } }
+    chips(MoveFilterGroup.POWER, powerCases, { it.label }, "Potencia según ", "Potencia no según ", order = byOrdinal()) { q, f ->
+        q.copy(powerCases = f(q.powerCases))
     }
-    if (fixedDamage.isNotEmpty()) {
-        add(MoveFilterGroup.POWER, "Daño: " + joinWords(fixedDamage.sorted().map { it.label.lowercase() }, "o")) { it.copy(fixedDamage = emptySet()) }
+    chips(MoveFilterGroup.POWER, fixedDamage, { it.label.lowercase() }, "Daño: ", "Daño no: ", order = byOrdinal()) { q, f ->
+        q.copy(fixedDamage = f(q.fixedDamage))
     }
-    if (variableType) add(MoveFilterGroup.POWER, "Su tipo cambia") { it.copy(variableType = false) }
-    if (effects.isNotEmpty()) {
-        add(MoveFilterGroup.EFFECTS, joinWords(effects.sorted().map { it.label }, "o").lowercase().replaceFirstChar { it.uppercase() }) {
-            it.copy(effects = emptySet())
+    variableType?.let { add(MoveFilterGroup.POWER, if (it) "Su tipo cambia" else "Su tipo no cambia") { q -> q.copy(variableType = null) } }
+    chips(MoveFilterGroup.EFFECTS, effects, { it.label.lowercase() }, "", "No: ", noJoin = "ni", order = byOrdinal()) { q, f ->
+        q.copy(effects = f(q.effects))
+    }
+    if (statDirs.isNotEmpty || stats.isNotEmpty) {
+        val parts = ArrayList<String>()
+        if (statDirs.yes.isNotEmpty()) parts += joinWords(statDirs.yes.sorted().map { it.label.lowercase() }, "o")
+        if (statDirs.no.isNotEmpty()) parts += "no " + joinWords(statDirs.no.sorted().map { it.label.lowercase() }, "ni")
+        val dirs = if (parts.isEmpty()) "Cambia stats" else parts.joinToString(", ").replaceFirstChar { it.uppercase() }
+        val statParts = ArrayList<String>()
+        if (stats.yes.isNotEmpty()) statParts += joinWords(stats.yes.sorted().map { it.labelIn(gen) }, "o")
+        if (stats.no.isNotEmpty()) statParts += "no " + joinWords(stats.no.sorted().map { it.labelIn(gen) }, "ni")
+        val text = if (statParts.isEmpty()) dirs else "$dirs: " + statParts.joinToString(", ")
+        add(MoveFilterGroup.EFFECTS, text) { it.copy(statDirs = Pick(), stats = Pick()) }
+    }
+    if (features.yes.isNotEmpty()) {
+        add(MoveFilterGroup.FEATURES, features.yes.sorted().joinToString(" + ") { it.label }) { it.copy(features = Pick(emptySet(), it.features.no)) }
+    }
+    if (features.no.isNotEmpty()) {
+        add(MoveFilterGroup.FEATURES, "No: " + joinWords(features.no.sorted().map { lower(it.label) }, "ni")) {
+            it.copy(features = Pick(it.features.yes, emptySet()))
         }
     }
-    if (statDirs.isNotEmpty() || stats.isNotEmpty()) {
-        val dirs = if (statDirs.isEmpty()) "Cambia stats" else joinWords(statDirs.sorted().map { it.label.lowercase() }, "o").replaceFirstChar { it.uppercase() }
-        val text = if (stats.isEmpty()) dirs else "$dirs: " + joinWords(stats.sorted().map { it.labelIn(gen) }, "o")
-        add(MoveFilterGroup.EFFECTS, text) { it.copy(statDirs = emptySet(), stats = emptySet()) }
+    chips(MoveFilterGroup.FEATURES, boosts, { it.label }, "Lo potencia ", "No lo potencia ", order = byOrdinal()) { q, f -> q.copy(boosts = f(q.boosts)) }
+    if (gen >= 3) {
+        chips(MoveFilterGroup.FEATURES, targets, { lower(it.label) }, "Va ", "No va ", order = byOrdinal()) { q, f -> q.copy(targets = f(q.targets)) }
     }
-    if (features.isNotEmpty()) {
-        add(MoveFilterGroup.FEATURES, features.sorted().joinToString(" + ") { it.label }) {
-            it.copy(features = emptySet())
-        }
-    }
-    if (boosts.isNotEmpty()) {
-        add(MoveFilterGroup.FEATURES, "Lo potencia " + joinWords(boosts.sorted().map { it.label }, "o")) { it.copy(boosts = emptySet()) }
-    }
-    if (gen >= 3 && targets.isNotEmpty()) {
-        add(MoveFilterGroup.FEATURES, joinWords(targets.sorted().map { it.label }, "o").lowercase().replaceFirstChar { it.uppercase() }) {
-            it.copy(targets = emptySet())
-        }
-    }
-    if (gens.isNotEmpty()) add(MoveFilterGroup.ORIGIN, "Gen " + gens.sorted().joinToString(", ")) { it.copy(gens = emptySet()) }
-    return out
+    chips(MoveFilterGroup.ORIGIN, gens, { it.toString() }, "Gen ", "Sin la Gen ", order = naturalOrder()) { q, f -> q.copy(gens = f(q.gens)) }
+    return out.sortedBy { it.group.ordinal }
 }
 
 /** Cómo se dice cada grupo de eficacia en una frase ("superefectivo contra Agua"). */

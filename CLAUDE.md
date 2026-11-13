@@ -78,6 +78,17 @@ banco de ideas.
   va, y Generación. Dentro de una sección, lo marcado suma (o); entre
   secciones, todo (y); las características, todas. Los puestos, en fichas
   sobre la tabla. Con juego, la columna "Med." (medallas para tenerlo).
+- LO APRENDE UN POKÉMON (suyo, 0.7.0: "déjame filtrar movimientos por
+  aprendibles por un Pokémon, con filtros para cada forma: por nivel, por
+  huevo, o lo que sea"): sección de los filtros de movimientos
+  (`LearnerFilter`): se busca el Pokémon; "Lo aprende / No lo aprende" y, si lo
+  aprende, cómo (con/sin, con cuántos de cada): nivel, MT/MO, huevo, tutor y
+  "Antes de evolucionar" (de Claude, del banco: lo que solo aprenden sus
+  preevoluciones). `Learning.waysOf`: los movimientos huevo de la especie de
+  la que nace cuentan como suyos (Garchomp: los de Gible; también en su ficha
+  y en el filtro "Aprende" de los Pokémon, que cuenta además lo de antes de
+  evolucionar). En la ficha del Pokémon, "Filtrarlos" en sus movimientos abre
+  la sección Movimientos con este filtro.
 - CUÁNDO SE TIENE UN MOVIMIENTO EN BLANCO (`model/MoveAccess.kt`, de Claude,
   0.6.0): con quién lo aprende (su `availability`) y cómo: nivel (o forma de
   Rotom), MT/MO o tutor (y dónde están: `games.white.msrc`), o huevo (una
@@ -166,6 +177,16 @@ banco de ideas.
   (`Metric`, para ordenar y filtrar) y secciones de la ficha; las herramientas
   nuevas (equipos, calculadora, comparar), como secciones de la barra de
   abajo o pestañas dentro de una sección (ver "SECCIONES").
+- FILTROS CON Y SIN (suyo, 0.7.0: "acostúmbrate a que los filtros, todos los
+  que tenga sentido, puedan ser deseleccionados, o sea que puedo filtrar por
+  ese filtro, o por la ausencia de ese"): REGLA PARA TODO FILTRO NUEVO. Las
+  opciones son `Pick<T>` (`model/Pick.kt`: `yes` pedidas, `no` excluidas;
+  un toque pide, otro excluye —tachada, en rojo—, otro quita: `cycle`); los
+  de sí o no, `Boolean?` (null da igual). En pantalla: `TriPill`, `TriPills`,
+  `TriToggleRow`, la rejilla de tipos (`Mark`), y `TriLegend` arriba de las
+  pantallas de filtros. Se guardan en dos listas ("x" y "xNot"), así lo viejo
+  se lee igual. Lo que no tiene sentido así: rangos, medallas, tipos de la
+  eficacia, cuántos tipos, incluir formas.
 - Juega a Pokémon Blanco (Metro Batalla, cría, EVs): la precisión de los datos
   importa más que la cantidad. Nunca un dato inventado: si no está claro, se
   busca y se contrasta.
@@ -330,7 +351,8 @@ banco de ideas.
   habilidad; `MoveIndex` para el filtro Aprende), `MoveFilters` (las piezas
   de los filtros de movimientos: `PowerCase`, `FixedDamage`, `MoveEffect`,
   `StatDir`/`StatKey`, `MoveFeature`, `AbilityBoost`, `TargetGroup`,
-  `MoveStat`, `LearnWay`; `Effectiveness`), `MoveQuery` (`MoveQuery`,
+  `MoveStat`, `LearnWay`, `MonLearnWay`; `Effectiveness`), `Pick` (los filtros
+  con/sin y `Mark`), `MoveQuery` (`MoveQuery`, `LearnerFilter`,
   `MoveSort`, `MoveEnv`: el juego de referencia, cómo se aprende cada uno y
   cuándo se tiene; `MoveFilterGroup` y sus fichas), `MoveAccess` (`Access`,
   `MoveRoute`, `MoveAccessCalc`).
@@ -372,6 +394,15 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.7.0** (`versionCode` 9; MENOR: los filtros con/sin en toda la
+  app). Su lista (en castellano): filtrar movimientos por los que aprende un
+  Pokémon, por cada forma (ver "LO APRENDE UN POKÉMON"), y que todo filtro se
+  pueda pedir o excluir (ver "FILTROS CON Y SIN"). De Claude: "Antes de
+  evolucionar" (del banco), los movimientos huevo heredados en la ficha y en
+  el filtro Aprende, "Filtrarlos" desde la ficha, cuántos de cada forma, la
+  leyenda de los tres estados arriba de los filtros, las fases del juego como
+  opciones con/sin (ahora se puede pedir "solo tras la historia") y quitar
+  "No hace contacto" (es "Hace contacto" tachado). Espera que la pruebe.
 - Versión **0.6.0** (`versionCode` 8; MENOR: filtros de movimientos). Su
   petición (en castellano), ver "FILTROS DE MOVIMIENTOS". De Claude: las
   circunstancias agrupadas en dos (del usuario o el rival / del combate), con
@@ -449,7 +480,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - MOVIMIENTOS, lo que falta (suyo): columna y filtro "nº de MO que aprende",
   ordenar por ello; columnas de movimientos en la lista (aprende X: sí/no).
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
-- Movimientos que solo aprende la preevolución (p. ej. criarlo sin evolucionar).
+- En la ficha del Pokémon, también lo que aprende antes de evolucionar (como
+  pestaña de sus movimientos).
+- "Lo aprende" con varios Pokémon (un equipo: lo que aprende alguno / todos).
 - Los tutores de Negro 2/Blanco 2 (con su sitio), si llega ese juego.
 - Filtros de movimientos guardados con nombre ("mis coberturas"), y la
   eficacia contra un Pokémon concreto (con su habilidad: Levitación...).
@@ -507,3 +540,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   (agrupada), efectos, números, características, habilidades que los
   potencian, cómo se aprenden y cuándo se tienen en Blanco (medallas; ficha
   "En Pokémon Blanco").
+- 0.7.0 — filtros con/sin en toda la app (pedir o excluir cada opción); filtrar
+  movimientos por los que aprende un Pokémon y cómo (también antes de
+  evolucionar); movimientos huevo heredados por las evoluciones.

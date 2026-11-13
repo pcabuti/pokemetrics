@@ -43,12 +43,24 @@ import com.pokemetrics.app.ui.components.CategoryIcon
 import com.pokemetrics.app.ui.components.Pill
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.Segmented
+import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.components.TypeTag
 import com.pokemetrics.app.ui.components.numberOrDash
 import com.pokemetrics.app.ui.theme.tabular
 
-/** Lo que la ficha necesita para los movimientos: los datos (si ya están) y el juego elegido. */
-class MovesInput(val learnsets: Learnsets?, val version: Int?, val onVersion: (Int) -> Unit)
+/**
+ * Lo que la ficha necesita para los movimientos: los datos (si ya están), el
+ * juego elegido, los Pokémon del contexto por número (para sus
+ * preevoluciones) y, si se puede, ver sus movimientos en la sección
+ * Movimientos con el filtro "Lo aprende" puesto ([onShowAll]).
+ */
+class MovesInput(
+    val learnsets: Learnsets?,
+    val version: Int?,
+    val species: Map<Int, Mon> = emptyMap(),
+    val onShowAll: ((Int) -> Unit)? = null,
+    val onVersion: (Int) -> Unit,
+)
 
 private val LeadWidth = 38.dp
 private val TypeWidth = 34.dp
@@ -67,8 +79,9 @@ fun MovesCard(m: Mon, d: Dex, ctx: GameContext, input: MovesInput, onOpenMove: (
     val version = input.version
     val choices = remember(d, ctx) { d.versionChoices(ctx) }
     val learnsets = input.learnsets
-    val moves = remember(learnsets, m.id, version) {
-        if (learnsets == null || version == null) null else Learning.movesOf(d, learnsets, m.id, version)
+    val moves = remember(learnsets, m.id, version, input.species) {
+        if (learnsets == null || version == null) null
+        else Learning.movesOf(d, learnsets, m.id, version, Learning.prevos(m, input.species))
     }
     // El huevo con Bola Luminosa (Placaje Eléctrico de Pichu) va con los demás huevos.
     val groups: Map<LearnMethod, List<LearnedMove>> = remember(moves) {
@@ -91,6 +104,7 @@ fun MovesCard(m: Mon, d: Dex, ctx: GameContext, input: MovesInput, onOpenMove: (
             moves == null -> "En $versionName"
             else -> "En $versionName · ${moves.count} en total (sin contar eventos)"
         },
+        action = input.onShowAll?.let { show -> @Composable { TitleAction("Filtrarlos") { show(m.id) } } },
     ) {
         if (choices.size > 1 && version != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

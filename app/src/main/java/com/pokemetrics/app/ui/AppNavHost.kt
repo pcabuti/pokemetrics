@@ -58,6 +58,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.pokemetrics.app.model.LearnerFilter
+import com.pokemetrics.app.model.Pick
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
@@ -94,12 +96,14 @@ fun AppNavHost() {
     val showBar = route == null || route in topLevel
 
     /** A la lista de Pokémon, cerrando lo que haya encima (para "Ver en la lista"). */
-    fun toList() {
-        nav.navigate(Section.POKEMON.route) {
+    fun toSection(section: Section) {
+        nav.navigate(section.route) {
             popUpTo(nav.graph.findStartDestination().id)
             launchSingleTop = true
         }
     }
+
+    fun toList() = toSection(Section.POKEMON)
 
     Scaffold(
         // Los bordes del sistema los gestiona cada pantalla; aquí solo la barra de abajo.
@@ -188,6 +192,12 @@ fun AppNavHost() {
                     onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
                     onOpenMove = { id -> if (entry.isActive()) nav.navigate("move/$id") },
                     onOpenAbility = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
+                    onShowMoves = { id ->
+                        if (entry.isActive()) {
+                            vm.updateMoveQuery { it.cleared().copy(search = "", learner = LearnerFilter(id)) }
+                            toSection(Section.MOVES)
+                        }
+                    },
                 )
             }
             composable("move/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
@@ -198,7 +208,7 @@ fun AppNavHost() {
                     onOpenMon = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
                     onShowInList = { move ->
                         if (entry.isActive()) {
-                            vm.updateQuery { it.copy(moves = setOf(move)) }
+                            vm.updateQuery { it.copy(moves = Pick.of(move)) }
                             toList()
                         }
                     },
@@ -212,7 +222,7 @@ fun AppNavHost() {
                     onOpenMon = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
                     onShowInList = { ability ->
                         if (entry.isActive()) {
-                            vm.updateQuery { it.copy(abilities = setOf(ability)) }
+                            vm.updateQuery { it.copy(abilities = Pick.of(ability)) }
                             toList()
                         }
                     },

@@ -8,10 +8,20 @@ import android.os.Looper
 import android.view.PixelCopy
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.pokemetrics.app.model.AbilityBoost
+import com.pokemetrics.app.model.AttackStyle
+import com.pokemetrics.app.model.Category
+import com.pokemetrics.app.model.EvoCat
+import com.pokemetrics.app.model.LearnerFilter
+import com.pokemetrics.app.model.MonLearnWay
+import com.pokemetrics.app.model.MoveEffect
+import com.pokemetrics.app.model.Phase
+import com.pokemetrics.app.model.Pick
 import com.pokemetrics.app.model.Bounds
 import com.pokemetrics.app.model.FixedDamage
 import com.pokemetrics.app.model.GameContext
@@ -166,9 +176,12 @@ class CapturasTest {
     private fun withFilters(vm: DexViewModel) {
         vm.updateQuery {
             it.copy(
-                types = setOf("fire"), typesNot = setOf("flying"), typeCount = 2,
-                ranges = mapOf(Metric.TOTAL to Bounds(400, 720)), weakTo = setOf("rock", "water"),
-                stages = setOf(3), growth = setOf("medium-slow"), colors = setOf("red"),
+                types = Pick(setOf("fire"), setOf("flying")), typeCount = 2,
+                ranges = mapOf(Metric.TOTAL to Bounds(400, 720)), weakTo = Pick(setOf("rock", "water"), setOf("ground")),
+                stages = Pick.of(3), growth = Pick.of("medium-slow"), colors = Pick(no = setOf("red")),
+                phases = Pick(no = setOf(Phase.POST, Phase.NONE)), styles = Pick(no = setOf(AttackStyle.MIXED)),
+                categories = Pick(no = setOf(Category.LEGENDARY, Category.MYTHICAL)),
+                reachedBy = Pick(no = setOf(EvoCat.TRADE)), evStats = Pick(setOf(1), setOf(0)),
             )
         }
         shadowOf(Looper.getMainLooper()).idle()
@@ -285,7 +298,7 @@ class CapturasTest {
     fun movimientosFiltrados() {
         val vm = vm()
         vm.updateMoveQuery {
-            it.copy(types = setOf("fire", "water"), categories = setOf(MoveCategory.SPECIAL), sort = MoveSort.POWER, descending = true)
+            it.copy(types = Pick.of("fire", "water"), categories = Pick.of(MoveCategory.SPECIAL), sort = MoveSort.POWER, descending = true)
         }
         shadowOf(Looper.getMainLooper()).idle()
         screen { MovesScreen(vm, {}, {}) }
@@ -358,7 +371,7 @@ class CapturasTest {
     @Config(qualifiers = DARK_TALL)
     fun fichaPikachuMovimientos() {
         val vm = vm()
-        screen { DetailScreen(vm, 25, {}, {}) }
+        screen { DetailScreen(vm, 25, {}, {}, onShowMoves = {}) }
         shot("23-ficha-pikachu")
     }
 
@@ -382,7 +395,7 @@ class CapturasTest {
     @Config(qualifiers = DARK)
     fun filtrosMovimientos() {
         val vm = vm()
-        vm.updateQuery { it.copy(moves = setOf(57, 89)) }
+        vm.updateQuery { it.copy(moves = Pick(setOf(57), setOf(89))) }
         shadowOf(Looper.getMainLooper()).idle()
         screen { FiltersScreen(vm) {} }
         compose.onNodeWithText("Movimientos").performClick()
@@ -415,10 +428,12 @@ class CapturasTest {
             it.copy(
                 progress = 4,
                 against = listOf("dragon"),
-                hits = setOf(Hit.SUPER),
-                powerCases = setOf(PowerCase.WEIGHT, PowerCase.HP),
-                statDirs = setOf(StatDir.UP_SELF),
-                stats = setOf(StatKey.SPEED),
+                hits = Pick.of(Hit.SUPER),
+                powerCases = Pick(setOf(PowerCase.WEIGHT), setOf(PowerCase.HP)),
+                statDirs = Pick(setOf(StatDir.UP_SELF), setOf(StatDir.DOWN_SELF)),
+                stats = Pick.of(StatKey.SPEED),
+                effects = Pick(no = setOf(MoveEffect.FLINCH)),
+                phases = Pick(no = setOf(Phase.POST)),
             )
         }
         waitAccess(vm)
@@ -430,10 +445,44 @@ class CapturasTest {
         val vm = vm()
         withMoveFilters(vm)
         screen { MoveFiltersScreen(vm) {} }
-        listOf("En Pokémon Blanco", "Eficacia contra un tipo", "Potencia que cambia", "Efectos").forEach {
+        listOf("En Pokémon Blanco", "Eficacia contra un tipo", "Efectos").forEach {
             compose.onNodeWithText(it).performClick()
         }
         shot("56-filtros-movimientos")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun filtrosDeMovimientosPokemon() {
+        val vm = vm()
+        withMoveFilters(vm)
+        vm.updateMoveQuery {
+            it.copy(learner = LearnerFilter(26, ways = Pick(setOf(MonLearnWay.EGG, MonLearnWay.PREVO), setOf(MonLearnWay.MACHINE))))
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { MoveFiltersScreen(vm) {} }
+        listOf("Lo aprende un Pokémon", "Potencia que cambia").forEach { compose.onNodeWithText(it).performClick() }
+        shot("56b-filtros-movimientos-pokemon")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun filtrosDeMovimientosBuscarPokemon() {
+        val vm = vm()
+        screen { MoveFiltersScreen(vm) {} }
+        compose.onNodeWithText("Lo aprende un Pokémon").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("ga")
+        shot("56c-filtros-movimientos-buscar")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun movimientosDeUnPokemon() {
+        val vm = vm()
+        vm.updateMoveQuery { it.copy(learner = LearnerFilter(445, ways = Pick(setOf(MonLearnWay.EGG), setOf(MonLearnWay.LEVEL)))) }
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { MovesScreen(vm, {}, {}) }
+        shot("58b-movimientos-de-garchomp")
     }
 
     @Test
@@ -442,13 +491,15 @@ class CapturasTest {
         val vm = vm()
         vm.updateMoveQuery {
             it.copy(
-                ways = setOf(LearnWay.MACHINE),
-                categories = setOf(MoveCategory.PHYSICAL),
-                typesNot = setOf("normal"),
+                ways = Pick(setOf(LearnWay.MACHINE), setOf(LearnWay.EGG)),
+                categories = Pick.of(MoveCategory.PHYSICAL),
+                types = Pick(no = setOf("normal")),
                 ranges = mapOf(MoveStat.POWER to Bounds(60, 120)),
-                features = setOf(MoveFeature.CONTACT),
-                boosts = setOf(AbilityBoost.TECHNICIAN),
-                fixedDamage = setOf(FixedDamage.LEVEL),
+                neverMisses = false,
+                features = Pick(setOf(MoveFeature.CONTACT), setOf(MoveFeature.RECOIL)),
+                boosts = Pick.of(AbilityBoost.TECHNICIAN),
+                fixedDamage = Pick.of(FixedDamage.LEVEL),
+                gens = Pick(no = setOf(1)),
             )
         }
         waitAccess(vm)
@@ -464,7 +515,7 @@ class CapturasTest {
     fun movimientosEficacia() {
         val vm = vm()
         withMoveFilters(vm)
-        vm.updateMoveQuery { it.copy(powerCases = emptySet(), statDirs = emptySet(), stats = emptySet(), sort = MoveSort.EFFECT, descending = true) }
+        vm.updateMoveQuery { it.copy(powerCases = Pick(), statDirs = Pick(), stats = Pick(), effects = Pick(), sort = MoveSort.EFFECT, descending = true) }
         shadowOf(Looper.getMainLooper()).idle()
         screen { MovesScreen(vm, {}, {}) }
         shot("58-movimientos-eficacia")
@@ -475,7 +526,7 @@ class CapturasTest {
     fun movimientosEficaciaLetraGrande() {
         val vm = vm()
         withMoveFilters(vm)
-        vm.updateMoveQuery { it.copy(powerCases = emptySet(), statDirs = emptySet(), stats = emptySet(), sort = MoveSort.ACCESS) }
+        vm.updateMoveQuery { it.copy(powerCases = Pick(), statDirs = Pick(), stats = Pick(), effects = Pick(), sort = MoveSort.ACCESS) }
         shadowOf(Looper.getMainLooper()).idle()
         screen { MovesScreen(vm, {}, {}) }
         shot("59-movimientos-eficacia-letra-grande")

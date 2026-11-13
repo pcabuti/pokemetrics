@@ -22,16 +22,24 @@ data class AbilityHolder(val mon: Mon, val hidden: Boolean)
 /** Lo que aprende cada uno y quién aprende qué, en los juegos de un contexto. */
 object Learning {
 
-    /** Lo que aprende [pokemon] en el juego [version] (null si no hay datos de él en ese juego). */
-    fun movesOf(dex: Dex, ls: Learnsets, pokemon: Int, version: Int): MonMoves? {
+    /**
+     * Lo que aprende [pokemon] en el juego [version] (null si no hay datos de
+     * él en ese juego). [prevos]: sus preevoluciones (ids); sus movimientos
+     * huevo cuentan también como suyos (nace de ellas con ellos).
+     */
+    fun movesOf(dex: Dex, ls: Learnsets, pokemon: Int, version: Int, prevos: List<Int> = emptyList()): MonMoves? {
         val gen = dex.version(version)?.gen ?: return null
         val l = ls.of(pokemon, version) ?: return null
+        val inherited = prevos.flatMap { p ->
+            ls.of(p, version)?.let { it.moves(LearnMethod.EGG).toList() + it.moves(LearnMethod.LIGHT_BALL).toList() }.orEmpty()
+        }.toSet() - l.moves(LearnMethod.EGG).toSet() - l.moves(LearnMethod.LIGHT_BALL).toSet()
         val out = LinkedHashMap<LearnMethod, List<LearnedMove>>()
         val level = l.levelUp.mapNotNull { lm -> dex.move(lm.move, gen)?.let { LearnedMove(it, LearnMethod.LEVEL, level = lm.level) } }
         if (level.isNotEmpty()) out[LearnMethod.LEVEL] = level
         for (method in LearnMethod.entries) {
             if (method == LearnMethod.LEVEL) continue
-            val list = l.moves(method).toList().mapNotNull { id -> dex.move(id, gen) }.map { m ->
+            val ids = l.moves(method).toList() + if (method == LearnMethod.EGG) inherited.sorted() else emptyList()
+            val list = ids.mapNotNull { id -> dex.move(id, gen) }.map { m ->
                 LearnedMove(m, method, machine = if (method == LearnMethod.MACHINE) m.machine(version) else null)
             }
             if (list.isEmpty()) continue
@@ -80,18 +88,63 @@ object Learning {
         }.sortedWith(compareBy({ it.hidden }, { it.mon.number }, { it.mon.isForm }, { it.mon.id }))
     }
 
+    /** Las preevoluciones de [mon] (sus ids), de la más cercana a la primera. */
+    fun prevos(mon: Mon, species: Map<Int, Mon>): List<Int> {
+        val out = ArrayList<Int>()
+        var pre = mon.pre?.let { species[it] }
+        while (pre != null && out.size < 4) {
+            out += pre.id
+            pre = pre.pre?.let { species[it] }
+        }
+        return out
+    }
+
     /**
-     * Los movimientos que puede aprender cada Pokémon en los juegos [versions]
-     * (con juego, el suyo; sin juego, cualquiera de la generación): para el
-     * filtro "Aprende" de la lista.
+     * Cómo puede tener [mon] cada movimiento en el juego [version] (por id
+     * del movimiento): lo suyo (nivel, MT/MO, huevo, tutor; el cambio de forma
+     * de Rotom, como nivel), los movimientos huevo de la especie de la que
+     * nace (Garchomp: los de Gible) y, como [MonLearnWay.PREVO], lo que solo
+     * aprende alguna preevolución. [species]: los Pokémon del contexto por número.
      */
-    fun index(ls: Learnsets, versions: List<Int>): MoveIndex {
+    fun waysOf(mon: Mon, species: Map<Int, Mon>, ls: Learnsets, version: Int): Map<Int, Set<MonLearnWay>> {
+        val out = HashMap<Int, MutableSet<MonLearnWay>>()
+        fun add(move: Int, way: MonLearnWay) {
+            out.getOrPut(move) { HashSet() } += way
+        }
+        ls.of(mon.id, version)?.let { l ->
+            for (method in LearnMethod.entries) for (move in l.moves(method)) add(move, MonLearnWay.of(method.way))
+        }
+        val own = out.keys.toSet()
+        var pre = mon.pre?.let { species[it] }
+        var guard = 0
+        while (pre != null && guard++ < 4) {
+            ls.of(pre.id, version)?.let { l ->
+                for (method in LearnMethod.entries) {
+                    val egg = method == LearnMethod.EGG || method == LearnMethod.LIGHT_BALL
+                    for (move in l.moves(method)) {
+                        if (egg) add(move, MonLearnWay.EGG) else if (move !in own) add(move, MonLearnWay.PREVO)
+                    }
+                }
+            }
+            pre = pre.pre?.let { species[it] }
+        }
+        return out
+    }
+
+    /**
+     * Lo que puede llegar a saber cada Pokémon en los juegos [versions] (con
+     * juego, el suyo; sin juego, cualquiera de la generación), con los
+     * movimientos huevo de su especie base y lo que aprenden sus
+     * preevoluciones: para el filtro "Aprende" de la lista.
+     */
+    fun index(ls: Learnsets, versions: List<Int>, mons: List<Mon>): MoveIndex {
+        val species = mons.filter { !it.isForm }.associateBy { it.number }
         val cache = HashMap<Int, Set<Int>>()
         return MoveIndex { m ->
             synchronized(cache) {
                 cache.getOrPut(m.id) {
                     val out = HashSet<Int>()
-                    for (v in versions) ls.of(m.id, v)?.let { out += it.all }
+                    for (v in versions) out += waysOf(m, species, ls, v).keys
                     out
                 }
             }

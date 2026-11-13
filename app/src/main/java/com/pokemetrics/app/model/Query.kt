@@ -10,10 +10,10 @@ enum class EvoState(val label: String) {
     ALONE("Sin familia evolutiva"),
 }
 
-enum class AttackStyle(val label: String) {
-    PHYSICAL("Físicos (más Ataque)"),
-    SPECIAL("Especiales (más At. Esp.)"),
-    MIXED("Mixtos (se llevan 10 o menos)"),
+enum class AttackStyle(val label: String, val short: String) {
+    PHYSICAL("Físicos (más Ataque)", "físico"),
+    SPECIAL("Especiales (más At. Esp.)", "especial"),
+    MIXED("Mixtos (se llevan 10 o menos)", "mixto"),
 }
 
 enum class GenderKind(val label: String) {
@@ -64,51 +64,61 @@ object Progress {
     }
 }
 
-/** Todo lo que se ha elegido en la lista: búsqueda, orden y filtros. */
+/** Las fases de la disponibilidad, como se dicen en los filtros ("con"/"sin"). */
+fun Phase.filterLabel(): String = when (this) {
+    Phase.PRE -> "Durante la aventura"
+    Phase.POST -> "Tras la historia"
+    Phase.TRADE -> "Solo intercambiando"
+    Phase.NONE -> "No se consiguen"
+}
+
+/**
+ * Todo lo que se ha elegido en la lista: búsqueda, orden y filtros. Casi
+ * todos los filtros son [Pick]: lo que se pide y lo que se excluye; los de sí
+ * o no, `Boolean?` (null: da igual).
+ */
 data class Query(
     val search: String = "",
     val sort: Metric = Metric.NATIONAL,
     val descending: Boolean = false,
     val showForms: Boolean = false,
     // En el juego
-    val hidePost: Boolean = false,
-    val hideTrade: Boolean = false,
-    val hideMissing: Boolean = false,
-    val onlyRegional: Boolean = false,
+    val phases: Pick<Phase> = Pick(),
+    /** true: solo los de la Pokédex regional; false: solo los de fuera. */
+    val regional: Boolean? = null,
     val progress: Int? = null,
     // Tipos
-    val types: Set<String> = emptySet(),
+    val types: Pick<String> = Pick(),
     val typesAll: Boolean = false,
-    val typesNot: Set<String> = emptySet(),
     val typeCount: Int? = null,
     // Origen
-    val gens: Set<Int> = emptySet(),
+    val gens: Pick<Int> = Pick(),
     // Evolución
-    val stages: Set<Int> = emptySet(),
-    val evoState: EvoState? = null,
-    val evolvesBy: Set<EvoCat> = emptySet(),
-    val reachedBy: Set<EvoCat> = emptySet(),
+    val stages: Pick<Int> = Pick(),
+    val evoStates: Pick<EvoState> = Pick(),
+    val evolvesBy: Pick<EvoCat> = Pick(),
+    val reachedBy: Pick<EvoCat> = Pick(),
     // Rangos (stats, físico, captura...): valores en las unidades de Metric.value
     val ranges: Map<Metric, Bounds> = emptyMap(),
-    val style: AttackStyle? = null,
-    // Debilidades
-    val weakTo: Set<String> = emptySet(),
-    val resists: Set<String> = emptySet(),
-    val immuneTo: Set<String> = emptySet(),
-    val hasX4: Boolean = false,
+    val styles: Pick<AttackStyle> = Pick(),
+    // Debilidades: débil a alguno / a ninguno; resiste todos / ninguno; inmune a todos / a ninguno
+    val weakTo: Pick<String> = Pick(),
+    val resists: Pick<String> = Pick(),
+    val immuneTo: Pick<String> = Pick(),
+    val x4: Boolean? = null,
     // Habilidades
-    val abilities: Set<Int> = emptySet(),
-    // Movimientos: los aprende todos (en el juego, o en algún juego de la generación)
-    val moves: Set<Int> = emptySet(),
+    val abilities: Pick<Int> = Pick(),
+    // Movimientos: aprende todos los pedidos y ninguno de los excluidos (en el juego, o en algún juego de la generación)
+    val moves: Pick<Int> = Pick(),
     // Cría
-    val eggGroups: Set<String> = emptySet(),
-    val genders: Set<GenderKind> = emptySet(),
+    val eggGroups: Pick<String> = Pick(),
+    val genders: Pick<GenderKind> = Pick(),
     // Categoría
-    val categories: Set<Category> = emptySet(),
+    val categories: Pick<Category> = Pick(),
     // Entrenamiento
-    val evStats: Set<Int> = emptySet(),
-    val growth: Set<String> = emptySet(),
-    val colors: Set<String> = emptySet(),
+    val evStats: Pick<Int> = Pick(),
+    val growth: Pick<String> = Pick(),
+    val colors: Pick<String> = Pick(),
 ) {
     /** [learn]: lo que puede aprender cada uno (null: aún no se sabe y no se filtra por ello). */
     fun matches(m: Mon, learn: MoveIndex? = null): Boolean {
@@ -116,68 +126,74 @@ data class Query(
         if (!showForms && m.isForm) return false
 
         m.availability?.let { a ->
-            if (hidePost && a.phase == Phase.POST) return false
-            if (hideTrade && a.phase == Phase.TRADE) return false
-            if (hideMissing && a.phase == Phase.NONE) return false
-            if (onlyRegional && m.regional == null) return false
+            if (!phases.admits(a.phase)) return false
+            if (!regional.admits(m.regional != null)) return false
             progress?.let { if (!Progress.reachable(a, it)) return false }
         }
 
         val keys = m.types.map { it.key }
-        if (types.isNotEmpty()) {
-            val ok = if (typesAll) keys.containsAll(types) else keys.any { it in types }
+        if (types.yes.isNotEmpty()) {
+            val ok = if (typesAll) keys.containsAll(types.yes) else keys.any { it in types.yes }
             if (!ok) return false
         }
-        if (typesNot.isNotEmpty() && keys.any { it in typesNot }) return false
+        if (keys.any { it in types.no }) return false
         typeCount?.let { if (keys.size != it) return false }
 
-        if (gens.isNotEmpty() && m.originGen !in gens) return false
+        if (!gens.admits(m.originGen)) return false
 
-        if (stages.isNotEmpty() && m.stage !in stages) return false
-        when (evoState) {
-            EvoState.FINAL -> if (!m.fullyEvolved) return false
-            EvoState.CAN_EVOLVE -> if (m.fullyEvolved) return false
-            EvoState.ALONE -> if (m.hasFamily) return false
-            null -> {}
+        if (!stages.admits(m.stage)) return false
+        if (evoStates.isNotEmpty) {
+            val ok = evoStates.anyBy {
+                when (it) {
+                    EvoState.FINAL -> m.fullyEvolved
+                    EvoState.CAN_EVOLVE -> !m.fullyEvolved
+                    EvoState.ALONE -> !m.hasFamily
+                }
+            }
+            if (!ok) return false
         }
-        if (evolvesBy.isNotEmpty() && m.outgoing.none { it in evolvesBy }) return false
-        if (reachedBy.isNotEmpty() && m.incoming.none { it.cat in reachedBy }) return false
+        if (!evolvesBy.anyBy { it in m.outgoing }) return false
+        if (!reachedBy.anyBy { c -> m.incoming.any { it.cat == c } }) return false
 
         for ((metric, b) in ranges) {
             if (!metric.availableIn(gen, m.availability != null)) continue
             val v = metric.value(m) ?: return false
             if (v < b.min || v > b.max) return false
         }
-        when (style) {
-            AttackStyle.PHYSICAL -> if (m.attack <= m.spAttack) return false
-            AttackStyle.SPECIAL -> if (m.spAttack <= m.attack) return false
-            AttackStyle.MIXED -> if (kotlin.math.abs(m.attack - m.spAttack) > 10) return false
-            null -> {}
+        if (styles.isNotEmpty) {
+            val ok = styles.anyBy {
+                when (it) {
+                    AttackStyle.PHYSICAL -> m.attack > m.spAttack
+                    AttackStyle.SPECIAL -> m.spAttack > m.attack
+                    AttackStyle.MIXED -> kotlin.math.abs(m.attack - m.spAttack) <= 10
+                }
+            }
+            if (!ok) return false
         }
 
         val weak = (m.weak4 + m.weak2).map { it.key }
-        if (weakTo.isNotEmpty() && weak.none { it in weakTo }) return false
+        if (!weakTo.admitsAny(weak)) return false
         val resist = (m.resist2 + m.resist4 + m.immune).map { it.key }
-        if (resists.isNotEmpty() && !resist.containsAll(resists)) return false
-        if (immuneTo.isNotEmpty() && !m.immune.map { it.key }.containsAll(immuneTo)) return false
-        if (hasX4 && m.weak4.isEmpty()) return false
+        if (!resists.admitsAll(resist)) return false
+        if (!immuneTo.admitsAll(m.immune.map { it.key })) return false
+        if (!x4.admits(m.weak4.isNotEmpty())) return false
 
-        if (gen >= 3 && abilities.isNotEmpty() && m.abilities.none { it.id in abilities }) return false
-        if (moves.isNotEmpty() && learn != null && !learn.movesOf(m).containsAll(moves)) return false
+        if (gen >= 3 && !abilities.admitsAny(m.abilities.map { it.id })) return false
+        if (moves.isNotEmpty && learn != null && !moves.admitsAll(learn.movesOf(m))) return false
 
         if (gen >= 2) {
-            if (eggGroups.isNotEmpty() && m.speciesEntry.eg.none { it in eggGroups }) return false
-            if (genders.isNotEmpty() && genderKind(m.genderRate) !in genders) return false
+            if (!eggGroups.admitsAny(m.speciesEntry.eg)) return false
+            if (!genders.admits(genderKind(m.genderRate))) return false
         }
 
-        if (categories.isNotEmpty() && category(m) !in categories) return false
+        if (!categories.admits(category(m))) return false
 
-        if (gen >= 3 && evStats.isNotEmpty()) {
+        if (gen >= 3 && evStats.isNotEmpty) {
             val evs = m.evs ?: return false
-            if (evStats.none { evs[it] > 0 }) return false
+            if (!evStats.anyBy { evs[it] > 0 }) return false
         }
-        if (growth.isNotEmpty() && m.speciesEntry.grw !in growth) return false
-        if (colors.isNotEmpty() && m.speciesEntry.col !in colors) return false
+        if (!growth.admits(m.speciesEntry.grw)) return false
+        if (!colors.admits(m.speciesEntry.col)) return false
         return true
     }
 

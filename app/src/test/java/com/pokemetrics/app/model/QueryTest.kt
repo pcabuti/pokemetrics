@@ -18,11 +18,16 @@ class QueryTest {
 
     @Test
     fun hidingByAvailability() {
-        val q = Query(hidePost = true, hideTrade = true, hideMissing = true)
+        val q = Query(phases = Pick(no = setOf(Phase.POST, Phase.TRADE, Phase.NONE)))
         val list = q.apply(white)
         assertTrue(list.isNotEmpty())
         assertTrue(list.all { it.availability!!.phase == Phase.PRE })
-        assertEquals(156, Query(onlyRegional = true).apply(white).size) // Victini (0) y los 155 de Teselia
+        assertEquals(list, Query(phases = Pick.of(Phase.PRE)).apply(white))
+        // Solo los de después de la historia.
+        val post = Query(phases = Pick.of(Phase.POST)).apply(white)
+        assertTrue(post.isNotEmpty() && post.all { it.availability!!.phase == Phase.POST })
+        assertEquals(156, Query(regional = true).apply(white).size) // Victini (0) y los 155 de Teselia
+        assertEquals(649 - 156, Query(regional = false).apply(white).size)
     }
 
     @Test
@@ -38,12 +43,12 @@ class QueryTest {
 
     @Test
     fun typeFilters() {
-        val both = Query(types = setOf("grass", "poison"), typesAll = true).apply(gen5).map { it.name }
+        val both = Query(types = Pick(setOf("grass", "poison")), typesAll = true).apply(gen5).map { it.name }
         assertTrue("Bulbasaur" in both)
         assertFalse("Chikorita" in both)
-        val mono = Query(typeCount = 1, types = setOf("fire")).apply(gen5)
+        val mono = Query(typeCount = 1, types = Pick.of("fire")).apply(gen5)
         assertTrue(mono.all { it.types.size == 1 && it.types[0].key == "fire" })
-        val notWater = Query(typesNot = setOf("water")).apply(gen5)
+        val notWater = Query(types = Pick(no = setOf("water"))).apply(gen5)
         assertTrue(notWater.none { m -> m.types.any { it.key == "water" } })
     }
 
@@ -63,23 +68,35 @@ class QueryTest {
 
     @Test
     fun evolutionFilters() {
-        val alone = Query(evoState = EvoState.ALONE).apply(gen5).map { it.name }
+        val alone = Query(evoStates = Pick.of(EvoState.ALONE)).apply(gen5).map { it.name }
         assertTrue("Tauros" in alone)
         assertFalse("Bulbasaur" in alone)
-        val byTrade = Query(reachedBy = setOf(EvoCat.TRADE)).apply(gen5).map { it.name }
+        val byTrade = Query(reachedBy = Pick.of(EvoCat.TRADE)).apply(gen5).map { it.name }
         assertTrue("Gengar" in byTrade && "Escavalier" in byTrade)
-        val notByLevel = Query(evolvesBy = setOf(EvoCat.ITEM)).apply(gen5).map { it.name }
-        assertTrue("Eevee" in notByLevel && "Pikachu" in notByLevel)
+        val byItem = Query(evolvesBy = Pick.of(EvoCat.ITEM)).apply(gen5).map { it.name }
+        assertTrue("Eevee" in byItem && "Pikachu" in byItem)
+        // Sin: los que no se consiguen evolucionando por intercambio.
+        val noTrade = Query(reachedBy = Pick(no = setOf(EvoCat.TRADE))).apply(gen5).map { it.name }
+        assertTrue("Gengar" !in noTrade && "Haunter" in noTrade && "Bulbasaur" in noTrade)
+        // Totalmente evolucionados, pero con familia.
+        val finalWithFamily = Query(evoStates = Pick(setOf(EvoState.FINAL), setOf(EvoState.ALONE))).apply(gen5).map { it.name }
+        assertTrue("Venusaur" in finalWithFamily && "Tauros" !in finalWithFamily && "Ivysaur" !in finalWithFamily)
     }
 
     @Test
     fun rangesAndDefense() {
         val strong = Query(ranges = mapOf(Metric.TOTAL to Bounds(600, 800))).apply(gen5)
         assertTrue(strong.all { it.total >= 600 })
-        val x4 = Query(hasX4 = true).apply(gen5)
+        val x4 = Query(x4 = true).apply(gen5)
         assertTrue(x4.all { it.weak4.isNotEmpty() })
-        val immuneGround = Query(immuneTo = setOf("ground")).apply(gen5)
+        val noX4 = Query(x4 = false).apply(gen5)
+        assertEquals(649, x4.size + noX4.size)
+        val immuneGround = Query(immuneTo = Pick.of("ground")).apply(gen5)
         assertTrue(immuneGround.all { m -> m.immune.any { it.key == "ground" } })
+        val notWeakToGround = Query(weakTo = Pick(no = setOf("ground"))).apply(gen5).map { it.name }
+        assertTrue("Gyarados" in notWeakToGround && "Pikachu" !in notWeakToGround)
+        val noLegends = Query(categories = Pick(no = setOf(Category.LEGENDARY, Category.MYTHICAL))).apply(gen5).map { it.name }
+        assertTrue("Mewtwo" !in noLegends && "Mew" !in noLegends && "Pikachu" in noLegends)
     }
 
     @Test
@@ -92,10 +109,16 @@ class QueryTest {
 
     @Test
     fun activeFiltersCanBeRemovedOneByOne() {
-        val q = Query(hidePost = true, types = setOf("fire"), ranges = mapOf(Metric.WEIGHT to Bounds(100, 500)))
+        val q = Query(
+            phases = Pick(no = setOf(Phase.POST)),
+            types = Pick(setOf("fire"), setOf("water", "normal")),
+            ranges = mapOf(Metric.WEIGHT to Bounds(100, 500)),
+        )
         val chips = q.activeFilters(TestDex.dex, 5, hasGame = true)
-        assertEquals(3, chips.size)
-        assertEquals("Peso 10,0–50,0 kg", chips.last().label)
+        assertEquals(
+            listOf("Sin los tras la historia", "Tipo Fuego", "Sin tipo Normal ni Agua", "Peso 10,0–50,0 kg"),
+            chips.map { it.label },
+        )
         var cleared = q
         for (c in chips) cleared = c.remove(cleared)
         assertEquals(Query(), cleared)
@@ -106,12 +129,14 @@ class StateCodecTest {
     @Test
     fun queryAndContextSurviveSaving() {
         val q = Query(
-            sort = Metric.WEIGHT, descending = true, hidePost = true, progress = 3,
-            types = setOf("fire", "water"), typesAll = true, typeCount = 2, gens = setOf(1, 5),
-            evoState = EvoState.CAN_EVOLVE, evolvesBy = setOf(EvoCat.TRADE),
+            sort = Metric.WEIGHT, descending = true, phases = Pick(setOf(Phase.PRE), setOf(Phase.POST)), progress = 3,
+            regional = false, types = Pick(setOf("fire", "water"), setOf("ice")), typesAll = true, typeCount = 2,
+            gens = Pick(setOf(1, 5), setOf(3)), stages = Pick(no = setOf(3)),
+            evoStates = Pick(setOf(EvoState.CAN_EVOLVE)), evolvesBy = Pick(no = setOf(EvoCat.TRADE)),
             ranges = mapOf(Metric.TOTAL to Bounds(300, 500), Metric.WEIGHT to Bounds(10, 2000)),
-            style = AttackStyle.SPECIAL, weakTo = setOf("rock"), abilities = setOf(65, 34),
-            genders = setOf(GenderKind.GENDERLESS), categories = setOf(Category.BABY), evStats = setOf(5),
+            styles = Pick.of(AttackStyle.SPECIAL), weakTo = Pick(setOf("rock"), setOf("ground")), x4 = false,
+            abilities = Pick(setOf(65, 34), setOf(26)), moves = Pick(setOf(57), setOf(89)),
+            genders = Pick.of(GenderKind.GENDERLESS), categories = Pick(no = setOf(Category.BABY)), evStats = Pick.of(5),
         )
         assertEquals(q, StateCodec.decodeQuery(StateCodec.encode(q)))
         val ctx = GameContext(game = null, gen = 3)
@@ -127,6 +152,23 @@ class StateCodecTest {
         assertEquals(Query(sort = Metric.HP), StateCodec.decodeQuery("""{"sort":"HP","ranges":{"NOPE":[1,2]},"genders":["X"]}"""))
         assertEquals(GameContext(), StateCodec.decodeContext("{}"))
     }
+
+    @Test
+    fun filtersSavedBeforeWithAndWithoutAreKept() {
+        // Lo guardado por la 0.6.0: interruptores y opciones sueltas.
+        val old = StateCodec.decodeQuery(
+            """{"hidePost":true,"hideMissing":true,"onlyRegional":true,"types":["fire"],"typesNot":["water"],""" +
+                """"evoState":"FINAL","style":"MIXED","hasX4":true,"abilities":[65],"moves":[57]}""",
+        )
+        assertEquals(Pick(no = setOf(Phase.POST, Phase.NONE)), old.phases)
+        assertEquals(true, old.regional)
+        assertEquals(Pick(setOf("fire"), setOf("water")), old.types)
+        assertEquals(Pick.of(EvoState.FINAL), old.evoStates)
+        assertEquals(Pick.of(AttackStyle.MIXED), old.styles)
+        assertEquals(true, old.x4)
+        assertEquals(Pick.of(65), old.abilities)
+        assertEquals(Pick.of(57), old.moves)
+    }
 }
 
 class FilterGroupTest {
@@ -135,16 +177,17 @@ class FilterGroupTest {
     /** Una consulta con todos los filtros puestos. */
     private val full = Query(
         search = "a", sort = Metric.SPEED, descending = true, showForms = true,
-        hidePost = true, hideTrade = true, hideMissing = true, onlyRegional = true, progress = 4,
-        types = setOf("fire"), typesNot = setOf("water"), typeCount = 2, gens = setOf(5), stages = setOf(1),
-        evoState = EvoState.FINAL, evolvesBy = setOf(EvoCat.ITEM), reachedBy = setOf(EvoCat.LEVEL),
+        phases = Pick(setOf(Phase.PRE), setOf(Phase.POST, Phase.TRADE)), regional = true, progress = 4,
+        types = Pick(setOf("fire"), setOf("water")), typeCount = 2, gens = Pick(setOf(5), setOf(1)), stages = Pick.of(1),
+        evoStates = Pick.of(EvoState.FINAL), evolvesBy = Pick.of(EvoCat.ITEM), reachedBy = Pick(setOf(EvoCat.LEVEL), setOf(EvoCat.TRADE)),
         ranges = mapOf(
             Metric.TOTAL to Bounds(300, 500), Metric.SPEED to Bounds(50, 90), Metric.WEAKNESSES to Bounds(1, 3),
             Metric.WEIGHT to Bounds(10, 900), Metric.CAPTURE_RATE to Bounds(3, 45),
         ),
-        style = AttackStyle.MIXED, weakTo = setOf("rock"), resists = setOf("grass"), immuneTo = setOf("ground"),
-        hasX4 = true, abilities = setOf(65), eggGroups = setOf("monster"), genders = setOf(GenderKind.BOTH),
-        categories = setOf(Category.LEGENDARY), evStats = setOf(5), growth = setOf("slow"), colors = setOf("red"),
+        styles = Pick.of(AttackStyle.MIXED), weakTo = Pick(setOf("rock"), setOf("ice")), resists = Pick.of("grass"),
+        immuneTo = Pick.of("ground"), x4 = true, abilities = Pick(setOf(65), setOf(26)), moves = Pick(setOf(57), setOf(89)),
+        eggGroups = Pick.of("monster"), genders = Pick.of(GenderKind.BOTH),
+        categories = Pick(no = setOf(Category.LEGENDARY)), evStats = Pick.of(5), growth = Pick.of("slow"), colors = Pick.of("red"),
     )
 
     @Test
@@ -158,7 +201,7 @@ class FilterGroupTest {
             assertEquals(g.name, chips.map { it.label } - mine.toSet(), after)
         }
         assertEquals(3, chips.count { it.group == FilterGroup.STATS }) // Total, Velocidad y el estilo
-        assertEquals(5, chips.count { it.group == FilterGroup.GAME })
+        assertEquals(4, chips.count { it.group == FilterGroup.GAME }) // medallas, solo..., sin..., regional
         assertTrue(full.activeFilters(dex, 5, false).none { it.group == FilterGroup.GAME }) // sin juego, nada de juego
     }
 

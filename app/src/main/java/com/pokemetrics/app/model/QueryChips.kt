@@ -11,39 +11,73 @@ val STAT_NAMES = listOf("PS", "Ataque", "Defensa", "At. Esp.", "Def. Esp.", "Vel
 /** Las etapas de una familia, como se dicen en los filtros. */
 val STAGE_NAMES = listOf("Básicos", "1.ª evolución", "2.ª evolución")
 
+/**
+ * Las fichas de un [Pick]: una con lo pedido ("[yesPrefix]a o b") y otra con
+ * lo excluido ("[noPrefix]a ni b"); cada una se quita por separado.
+ */
+internal fun <Q, T> pickChips(
+    pick: Pick<T>,
+    label: (T) -> String,
+    yesPrefix: String,
+    noPrefix: String,
+    yesJoin: String = "o",
+    noJoin: String = "ni",
+    order: Comparator<T>? = null,
+    update: (Q, (Pick<T>) -> Pick<T>) -> Q,
+    add: (String, (Q) -> Q) -> Unit,
+) {
+    fun words(values: Set<T>) = (if (order != null) values.sortedWith(order) else values.toList()).map(label)
+    fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
+    if (pick.yes.isNotEmpty()) {
+        add(cap(yesPrefix + joinWords(words(pick.yes), yesJoin))) { q -> update(q) { Pick(emptySet(), it.no) } }
+    }
+    if (pick.no.isNotEmpty()) {
+        add(cap(noPrefix + joinWords(words(pick.no), noJoin))) { q -> update(q) { Pick(it.yes, emptySet()) } }
+    }
+}
+
 fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter> {
     val out = ArrayList<ActiveFilter>()
     fun add(group: FilterGroup, label: String, remove: (Query) -> Query) {
         out += ActiveFilter(label, group, remove)
     }
-    fun typeNames(keys: Set<String>, joiner: String) =
-        dex.typesIn(MAX_GEN).filter { it.key in keys }.joinToString(joiner) { it.name }
+    fun <T> chips(
+        group: FilterGroup,
+        pick: Pick<T>,
+        label: (T) -> String,
+        yesPrefix: String,
+        noPrefix: String,
+        yesJoin: String = "o",
+        order: Comparator<T>? = null,
+        update: (Query, (Pick<T>) -> Pick<T>) -> Query,
+    ) = pickChips(pick, label, yesPrefix, noPrefix, yesJoin, "ni", order, update) { text, remove -> add(group, text, remove) }
+    val typeOrder = compareBy<String> { k -> dex.types.indexOfFirst { it.key == k } }
+    fun typeName(k: String) = dex.types.firstOrNull { it.key == k }?.name ?: k
+    fun <E : Enum<E>> byOrdinal() = compareBy<E> { it.ordinal }
 
     if (hasGame) {
         progress?.let { add(FilterGroup.GAME, "Con ${Progress.label(it).lowercase()}") { q -> q.copy(progress = null) } }
-        if (hidePost) add(FilterGroup.GAME, "Sin los de después de la historia") { it.copy(hidePost = false) }
-        if (hideTrade) add(FilterGroup.GAME, "Sin los de intercambio") { it.copy(hideTrade = false) }
-        if (hideMissing) add(FilterGroup.GAME, "Sin los que no están") { it.copy(hideMissing = false) }
-        if (onlyRegional) add(FilterGroup.GAME, "Solo Pokédex regional") { it.copy(onlyRegional = false) }
-    }
-    if (showForms) add(FilterGroup.ORIGIN, "Con formas") { it.copy(showForms = false) }
-    if (types.isNotEmpty()) add(FilterGroup.TYPES, "Tipo " + typeNames(types, if (typesAll) " y " else " o ")) {
-        it.copy(types = emptySet(), typesAll = false)
-    }
-    if (typesNot.isNotEmpty()) add(FilterGroup.TYPES, "Sin " + typeNames(typesNot, ", ")) { it.copy(typesNot = emptySet()) }
-    typeCount?.let { add(FilterGroup.TYPES, if (it == 1) "Un solo tipo" else "Dos tipos") { q -> q.copy(typeCount = null) } }
-    if (gens.isNotEmpty()) add(FilterGroup.ORIGIN, "Gen " + gens.sorted().joinToString(", ")) { it.copy(gens = emptySet()) }
-    if (stages.isNotEmpty()) {
-        add(FilterGroup.EVOLUTION, stages.sorted().joinToString(" o ") { STAGE_NAMES.getOrElse(it - 1) { "Etapa $it" } }) {
-            it.copy(stages = emptySet())
+        chips(FilterGroup.GAME, phases, { it.filterLabel().lowercase() }, "Solo ", "Sin los ", order = byOrdinal()) { q, f -> q.copy(phases = f(q.phases)) }
+        regional?.let {
+            add(FilterGroup.GAME, if (it) "Solo Pokédex regional" else "Fuera de la Pokédex regional") { q -> q.copy(regional = null) }
         }
     }
-    evoState?.let { add(FilterGroup.EVOLUTION, it.label) { q -> q.copy(evoState = null) } }
-    if (evolvesBy.isNotEmpty()) add(FilterGroup.EVOLUTION, "Evoluciona por " + evolvesBy.sorted().joinToString(", ") { it.label.lowercase() }) {
-        it.copy(evolvesBy = emptySet())
+    if (showForms) add(FilterGroup.ORIGIN, "Con formas") { it.copy(showForms = false) }
+    chips(FilterGroup.TYPES, types, ::typeName, "Tipo ", "Sin tipo ", if (typesAll) "y" else "o", typeOrder) { q, f ->
+        val p = f(q.types)
+        q.copy(types = p, typesAll = if (p.yes.isEmpty()) false else q.typesAll)
     }
-    if (reachedBy.isNotEmpty()) add(FilterGroup.EVOLUTION, "Se llega por " + reachedBy.sorted().joinToString(", ") { it.label.lowercase() }) {
-        it.copy(reachedBy = emptySet())
+    typeCount?.let { add(FilterGroup.TYPES, if (it == 1) "Un solo tipo" else "Dos tipos") { q -> q.copy(typeCount = null) } }
+    chips(FilterGroup.ORIGIN, gens, { it.toString() }, "Gen ", "Sin la Gen ", order = naturalOrder()) { q, f -> q.copy(gens = f(q.gens)) }
+    chips(FilterGroup.EVOLUTION, stages, { STAGE_NAMES.getOrElse(it - 1) { "Etapa $it" } }, "", "Sin ", order = naturalOrder()) { q, f ->
+        q.copy(stages = f(q.stages))
+    }
+    chips(FilterGroup.EVOLUTION, evoStates, { it.label.lowercase() }, "", "No: ", order = byOrdinal()) { q, f -> q.copy(evoStates = f(q.evoStates)) }
+    chips(FilterGroup.EVOLUTION, evolvesBy, { it.label.lowercase() }, "Evoluciona por ", "No evoluciona por ", order = byOrdinal()) { q, f ->
+        q.copy(evolvesBy = f(q.evolvesBy))
+    }
+    chips(FilterGroup.EVOLUTION, reachedBy, { it.label.lowercase() }, "Se llega por ", "No se llega por ", order = byOrdinal()) { q, f ->
+        q.copy(reachedBy = f(q.reachedBy))
     }
     for ((metric, b) in ranges.entries.sortedBy { it.key.ordinal }) {
         val text = when (metric) {
@@ -53,42 +87,37 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
         }
         add(metric.filterGroup(), text) { it.copy(ranges = it.ranges - metric) }
     }
-    style?.let { add(FilterGroup.STATS, it.label) { q -> q.copy(style = null) } }
-    if (weakTo.isNotEmpty()) add(FilterGroup.DEFENSE, "Débil a " + typeNames(weakTo, " o ")) { it.copy(weakTo = emptySet()) }
-    if (resists.isNotEmpty()) add(FilterGroup.DEFENSE, "Resiste " + typeNames(resists, " y ")) { it.copy(resists = emptySet()) }
-    if (immuneTo.isNotEmpty()) add(FilterGroup.DEFENSE, "Inmune a " + typeNames(immuneTo, " y ")) { it.copy(immuneTo = emptySet()) }
-    if (hasX4) add(FilterGroup.DEFENSE, "Con debilidad ×4") { it.copy(hasX4 = false) }
-    if (gen >= 3 && abilities.isNotEmpty()) {
-        add(FilterGroup.ABILITIES, "Habilidad " + abilities.map { dex.abilityName(it) }.sorted().joinToString(" o ")) {
-            it.copy(abilities = emptySet())
+    chips(FilterGroup.STATS, styles, { it.short }, "Ataque ", "Ataque no ", order = byOrdinal()) { q, f -> q.copy(styles = f(q.styles)) }
+    chips(FilterGroup.DEFENSE, weakTo, ::typeName, "Débil a ", "No débil a ", order = typeOrder) { q, f -> q.copy(weakTo = f(q.weakTo)) }
+    chips(FilterGroup.DEFENSE, resists, ::typeName, "Resiste ", "No resiste ", "y", typeOrder) { q, f -> q.copy(resists = f(q.resists)) }
+    chips(FilterGroup.DEFENSE, immuneTo, ::typeName, "Inmune a ", "No inmune a ", "y", typeOrder) { q, f -> q.copy(immuneTo = f(q.immuneTo)) }
+    x4?.let { add(FilterGroup.DEFENSE, if (it) "Con debilidad ×4" else "Sin debilidad ×4") { q -> q.copy(x4 = null) } }
+    if (gen >= 3) {
+        chips(FilterGroup.ABILITIES, abilities, { dex.abilityName(it) }, "Habilidad ", "Sin ", order = compareBy { dex.abilityName(it) }) { q, f ->
+            q.copy(abilities = f(q.abilities))
         }
     }
-    if (moves.isNotEmpty()) {
-        add(FilterGroup.MOVES, "Aprende " + moves.map { dex.moveName(it) }.sorted().joinToString(" y ")) {
-            it.copy(moves = emptySet())
+    chips(FilterGroup.MOVES, moves, { dex.moveName(it) }, "Aprende ", "No aprende ", "y", compareBy { dex.moveName(it) }) { q, f ->
+        q.copy(moves = f(q.moves))
+    }
+    if (gen >= 2) {
+        chips(FilterGroup.BREEDING, eggGroups, { dex.eggGroupName(it) }, "Huevo ", "Sin huevo ", order = compareBy { dex.eggGroupName(it) }) { q, f ->
+            q.copy(eggGroups = f(q.eggGroups))
+        }
+        chips(FilterGroup.BREEDING, genders, { it.label.lowercase() }, "", "No: ", order = byOrdinal()) { q, f -> q.copy(genders = f(q.genders)) }
+    }
+    chips(FilterGroup.ORIGIN, categories, { it.label.lowercase() }, "", "Sin ", order = byOrdinal()) { q, f -> q.copy(categories = f(q.categories)) }
+    if (gen >= 3) {
+        chips(FilterGroup.TRAINING, evStats, { STAT_NAMES[it] }, "Da EVs de ", "No da EVs de ", order = naturalOrder()) { q, f ->
+            q.copy(evStats = f(q.evStats))
         }
     }
-    if (gen >= 2 && eggGroups.isNotEmpty()) {
-        add(FilterGroup.BREEDING, "Huevo " + eggGroups.map { dex.eggGroupName(it) }.sorted().joinToString(" o ")) {
-            it.copy(eggGroups = emptySet())
-        }
+    chips(FilterGroup.TRAINING, growth, { dex.growthName(it).lowercase() }, "Crecimiento ", "Sin crecimiento ") { q, f -> q.copy(growth = f(q.growth)) }
+    chips(FilterGroup.ORIGIN, colors, { dex.colorName(it).lowercase() }, "Color ", "Sin color ", order = compareBy { dex.colorName(it) }) { q, f ->
+        q.copy(colors = f(q.colors))
     }
-    if (gen >= 2 && genders.isNotEmpty()) add(FilterGroup.BREEDING, genders.sorted().joinToString(" o ") { it.label }) {
-        it.copy(genders = emptySet())
-    }
-    if (categories.isNotEmpty()) add(FilterGroup.ORIGIN, categories.sorted().joinToString(" o ") { it.label }) {
-        it.copy(categories = emptySet())
-    }
-    if (gen >= 3 && evStats.isNotEmpty()) add(FilterGroup.TRAINING, "Da EVs de " + evStats.sorted().joinToString(" o ") { STAT_NAMES[it] }) {
-        it.copy(evStats = emptySet())
-    }
-    if (growth.isNotEmpty()) add(FilterGroup.TRAINING, "Crecimiento " + growth.map { dex.growthName(it).lowercase() }.joinToString(" o ")) {
-        it.copy(growth = emptySet())
-    }
-    if (colors.isNotEmpty()) add(FilterGroup.ORIGIN, "Color " + colors.map { dex.colorName(it).lowercase() }.joinToString(" o ")) {
-        it.copy(colors = emptySet())
-    }
-    return out
+    // Las de cada sección, juntas y en el orden de las secciones.
+    return out.sortedBy { it.group.ordinal }
 }
 
 /** La misma búsqueda y orden, sin ningún filtro. */
@@ -122,17 +151,17 @@ enum class FilterGroup(val label: String) {
     fun clear(q: Query): Query {
         val ranges = q.ranges.filterKeys { it.filterGroup() != this }
         return when (this) {
-            GAME -> q.copy(progress = null, hidePost = false, hideTrade = false, hideMissing = false, onlyRegional = false)
-            TYPES -> q.copy(types = emptySet(), typesAll = false, typesNot = emptySet(), typeCount = null)
-            STATS -> q.copy(ranges = ranges, style = null)
-            DEFENSE -> q.copy(ranges = ranges, weakTo = emptySet(), resists = emptySet(), immuneTo = emptySet(), hasX4 = false)
-            EVOLUTION -> q.copy(stages = emptySet(), evoState = null, evolvesBy = emptySet(), reachedBy = emptySet())
-            ABILITIES -> q.copy(abilities = emptySet())
-            MOVES -> q.copy(moves = emptySet())
+            GAME -> q.copy(progress = null, phases = Pick(), regional = null)
+            TYPES -> q.copy(types = Pick(), typesAll = false, typeCount = null)
+            STATS -> q.copy(ranges = ranges, styles = Pick())
+            DEFENSE -> q.copy(ranges = ranges, weakTo = Pick(), resists = Pick(), immuneTo = Pick(), x4 = null)
+            EVOLUTION -> q.copy(stages = Pick(), evoStates = Pick(), evolvesBy = Pick(), reachedBy = Pick())
+            ABILITIES -> q.copy(abilities = Pick())
+            MOVES -> q.copy(moves = Pick())
             BODY -> q.copy(ranges = ranges)
-            ORIGIN -> q.copy(showForms = false, gens = emptySet(), categories = emptySet(), colors = emptySet())
-            BREEDING -> q.copy(eggGroups = emptySet(), genders = emptySet())
-            TRAINING -> q.copy(ranges = ranges, evStats = emptySet(), growth = emptySet())
+            ORIGIN -> q.copy(showForms = false, gens = Pick(), categories = Pick(), colors = Pick())
+            BREEDING -> q.copy(eggGroups = Pick(), genders = Pick())
+            TRAINING -> q.copy(ranges = ranges, evStats = Pick(), growth = Pick())
         }
     }
 }

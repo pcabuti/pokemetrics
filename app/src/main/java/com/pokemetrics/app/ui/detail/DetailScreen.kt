@@ -96,6 +96,7 @@ fun DetailScreen(
     onOpen: (Int) -> Unit,
     onOpenMove: (Int) -> Unit = {},
     onOpenAbility: (Int) -> Unit = {},
+    onShowMoves: ((Int) -> Unit)? = null,
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
@@ -175,7 +176,7 @@ fun DetailScreen(
                 } else {
                     DetailPage(
                         pm, d, ctx, mons, bySpecies, onOpen,
-                        moves = MovesInput(learnsets, version) { v -> vm.setVersion(ctx.effectiveGen(d), v) },
+                        moves = MovesInput(learnsets, version, bySpecies, onShowMoves) { v -> vm.setVersion(ctx.effectiveGen(d), v) },
                         onOpenMove = onOpenMove,
                         onOpenAbility = onOpenAbility,
                     )

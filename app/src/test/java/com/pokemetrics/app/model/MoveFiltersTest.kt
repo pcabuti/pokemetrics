@@ -37,12 +37,12 @@ class MoveFiltersTest {
         assertTrue(move("low-kick", 2).powerCases.isEmpty())
         assertTrue(PowerCase.POSITION in move("stomp", 2).powerCases)
         assertTrue(PowerCase.STATUS in move("facade", 3).powerCases)
-        assertEquals(setOf("low-kick", "grass-knot", "heavy-slam", "heat-crash"), keys(MoveQuery(powerCases = setOf(PowerCase.WEIGHT))))
+        assertEquals(setOf("low-kick", "grass-knot", "heavy-slam", "heat-crash"), keys(MoveQuery(powerCases = Pick.of(PowerCase.WEIGHT))))
         assertEquals(FixedDamage.LEVEL, move("seismic-toss").fixedKind)
         assertEquals(FixedDamage.HP, move("super-fang").fixedKind)
         assertEquals(FixedDamage.COUNTER, move("counter").fixedKind)
         assertEquals(FixedDamage.FIXED, move("dragon-rage").fixedKind)
-        assertEquals(setOf("seismic-toss", "night-shade", "psywave"), keys(MoveQuery(fixedDamage = setOf(FixedDamage.LEVEL))))
+        assertEquals(setOf("seismic-toss", "night-shade", "psywave"), keys(MoveQuery(fixedDamage = Pick.of(FixedDamage.LEVEL))))
         assertTrue(move("hidden-power", 2).variableType)
         assertTrue(move("weather-ball", 3).variableType)
         assertFalse(move("tackle").variableType)
@@ -74,13 +74,13 @@ class MoveFiltersTest {
 
     @Test
     fun filtersByEffectiveness() {
-        val found = keys(MoveQuery(against = listOf("dragon"), hits = setOf(Hit.SUPER)))
+        val found = keys(MoveQuery(against = listOf("dragon"), hits = Pick.of(Hit.SUPER)))
         assertTrue(listOf("dragon-pulse", "ice-beam", "outrage").all { it in found })
         assertTrue(listOf("thunderbolt", "swords-dance", "hidden-power", "seismic-toss").none { it in found })
-        val immune = keys(MoveQuery(against = listOf("ghost", "normal"), hits = setOf(Hit.IMMUNE)))
+        val immune = keys(MoveQuery(against = listOf("ghost", "normal"), hits = Pick.of(Hit.IMMUNE)))
         assertTrue("tackle" in immune && "close-combat" in immune && "shadow-ball" in immune)
         // Sin tipos elegidos, la eficacia no filtra.
-        assertEquals(keys(MoveQuery()), keys(MoveQuery(hits = setOf(Hit.SUPER))))
+        assertEquals(keys(MoveQuery()), keys(MoveQuery(hits = Pick.of(Hit.SUPER))))
         val sorted = MoveQuery(against = listOf("dragon"), sort = MoveSort.EFFECT, descending = true)
             .apply(dex.movesIn(5), MoveEnv(dex, 11))
         assertEquals("roar-of-time", sorted.first().key) // ×2 y la más potente (150)
@@ -95,53 +95,92 @@ class MoveFiltersTest {
         assertTrue("tackle" !in sure && "swords-dance" !in sure)
         assertTrue("swift" in keys(MoveQuery(neverMisses = true), 1))
         assertTrue("swords-dance" !in keys(MoveQuery(neverMisses = true), 1))
-        val punches = keys(MoveQuery(features = setOf(MoveFeature.CONTACT, MoveFeature.PUNCH)))
+        val punches = keys(MoveQuery(features = Pick.of(MoveFeature.CONTACT, MoveFeature.PUNCH)))
         assertTrue("thunder-punch" in punches && "surf" !in punches && "tackle" !in punches)
-        val noContact = keys(MoveQuery(features = setOf(MoveFeature.NO_CONTACT)))
-        assertTrue("surf" in noContact && "tackle" !in noContact && "swords-dance" !in noContact)
-        val technician = keys(MoveQuery(boosts = setOf(AbilityBoost.TECHNICIAN)))
+        val noContact = keys(MoveQuery(features = Pick(no = setOf(MoveFeature.CONTACT))))
+        assertTrue("surf" in noContact && "tackle" !in noContact)
+        val technician = keys(MoveQuery(boosts = Pick.of(AbilityBoost.TECHNICIAN)))
         assertTrue("bullet-seed" in technician && "earthquake" !in technician && "struggle" !in technician)
-        assertTrue(keys(MoveQuery(boosts = setOf(AbilityBoost.TECHNICIAN)), 3).isEmpty()) // Técnico es de la Gen 4
-        val skillLink = keys(MoveQuery(boosts = setOf(AbilityBoost.SKILL_LINK)))
+        assertTrue(keys(MoveQuery(boosts = Pick.of(AbilityBoost.TECHNICIAN)), 3).isEmpty()) // Técnico es de la Gen 4
+        val skillLink = keys(MoveQuery(boosts = Pick.of(AbilityBoost.SKILL_LINK)))
         assertTrue("bullet-seed" in skillLink && "double-kick" !in skillLink)
-        val spread = keys(MoveQuery(targets = setOf(TargetGroup.SPREAD)))
+        val spread = keys(MoveQuery(targets = Pick.of(TargetGroup.SPREAD)))
         assertTrue("earthquake" in spread && "surf" in spread && "tackle" !in spread)
-        assertEquals(keys(MoveQuery(), 2), keys(MoveQuery(targets = setOf(TargetGroup.SPREAD)), 2))
+        assertEquals(keys(MoveQuery(), 2), keys(MoveQuery(targets = Pick.of(TargetGroup.SPREAD)), 2))
     }
 
     @Test
     fun effectsFilter() {
-        val par = keys(MoveQuery(effects = setOf(MoveEffect.PARALYSIS)))
+        val par = keys(MoveQuery(effects = Pick.of(MoveEffect.PARALYSIS)))
         assertTrue("thunder-wave" in par && "thunderbolt" in par && "body-slam" in par && "flamethrower" !in par)
-        val speedUp = keys(MoveQuery(statDirs = setOf(StatDir.UP_SELF), stats = setOf(StatKey.SPEED)))
+        val speedUp = keys(MoveQuery(statDirs = Pick.of(StatDir.UP_SELF), stats = Pick.of(StatKey.SPEED)))
         assertTrue("dragon-dance" in speedUp && "agility" in speedUp && "acupressure" in speedUp)
         assertTrue("swords-dance" !in speedUp)
-        assertTrue("growl" in keys(MoveQuery(statDirs = setOf(StatDir.DOWN_FOE))))
+        assertTrue("growl" in keys(MoveQuery(statDirs = Pick.of(StatDir.DOWN_FOE))))
         // Lo de una misma sección suma: paraliza o sube la Velocidad.
-        val either = keys(MoveQuery(effects = setOf(MoveEffect.PARALYSIS), statDirs = setOf(StatDir.UP_SELF), stats = setOf(StatKey.SPEED)))
+        val either = keys(MoveQuery(effects = Pick.of(MoveEffect.PARALYSIS), statDirs = Pick.of(StatDir.UP_SELF), stats = Pick.of(StatKey.SPEED)))
         assertEquals(par + speedUp, either)
+        // Sin bajar los suyos: Enfado sí, A Bocajarro no.
+        val noDrop = keys(MoveQuery(statDirs = Pick(no = setOf(StatDir.DOWN_SELF))))
+        assertTrue("outrage" in noDrop && "close-combat" !in noDrop && "overheat" !in noDrop)
+        // Que no hagan retroceder, de los que paralizan.
+        val parNoFlinch = keys(MoveQuery(effects = Pick(setOf(MoveEffect.PARALYSIS), setOf(MoveEffect.FLINCH))))
+        assertTrue("thunderbolt" in parNoFlinch && "thunder-fang" !in parNoFlinch)
+            }
+
+    @Test
+    fun learnerFilter() {
+        val white = TestDex.white()
+        val byId = white.associateBy { it.id }
+        val species = white.filter { !it.isForm }.associateBy { it.number }
+        val env = MoveEnv(dex, 11, learnerWays = { id -> byId[id]?.let { Learning.waysOf(it, species, TestDex.learnsets, 11) } })
+        fun learned(f: LearnerFilter) = keys(MoveQuery(learner = f), env = env)
+        // Raichu (26): Rayo por nivel y MT; Deseo y Placaje Eléctrico, por huevo (de Pichu);
+        // Agilidad, Bola Voltio y Maquinación, solo antes de evolucionar (Pikachu y Pichu).
+        val all = learned(LearnerFilter(26))
+        assertTrue(listOf("thunderbolt", "wish", "volt-tackle", "agility").all { it in all })
+        val egg = learned(LearnerFilter(26, ways = Pick.of(MonLearnWay.EGG)))
+        assertTrue("wish" in egg && "volt-tackle" in egg && "agility" !in egg)
+        val prevo = learned(LearnerFilter(26, ways = Pick.of(MonLearnWay.PREVO)))
+        assertTrue(listOf("agility", "electro-ball", "nasty-plot").all { it in prevo } && "thunderbolt" !in prevo)
+        // Sin los de MT/MO: fuera también Rayo (se aprende de las dos formas).
+        val noTm = learned(LearnerFilter(26, ways = Pick(no = setOf(MonLearnWay.MACHINE))))
+        assertTrue("agility" in noTm && "thunderbolt" !in noTm && "thunder" !in noTm)
+        // Los que no aprende.
+        val not = learned(LearnerFilter(26, learns = false))
+        assertTrue("thunderbolt" !in not && "surf" in not && "fly" in not)
+        assertEquals(keys(MoveQuery()).size, (all + not).size)
+        // Garchomp: Enfado solo por huevo (de Gible).
+        assertTrue("outrage" in learned(LearnerFilter(445, ways = Pick.of(MonLearnWay.EGG))))
+        // Si ese Pokémon no está en el contexto, no sale nada.
+        assertTrue(learned(LearnerFilter(99999)).isEmpty())
     }
 
     @Test
     fun chips() {
         val labels = MoveQuery(
-            against = listOf("dragon"), hits = setOf(Hit.SUPER),
-            powerCases = setOf(PowerCase.WEIGHT, PowerCase.HP),
-            statDirs = setOf(StatDir.UP_SELF), stats = setOf(StatKey.SPEED),
+            against = listOf("dragon"), hits = Pick.of(Hit.SUPER),
+            powerCases = Pick.of(PowerCase.WEIGHT, PowerCase.HP),
+            statDirs = Pick.of(StatDir.UP_SELF), stats = Pick.of(StatKey.SPEED),
             ranges = mapOf(MoveStat.PRIORITY to Bounds(1, 5)),
-            ways = setOf(LearnWay.MACHINE),
-        ).activeFilters(dex, 5, hasGame = true).map { it.label }
+            ways = Pick.of(LearnWay.MACHINE),
+            learner = LearnerFilter(445, ways = Pick(setOf(MonLearnWay.EGG), setOf(MonLearnWay.LEVEL))),
+        ).activeFilters(dex, 5, hasGame = true, learnerName = "Garchomp").map { it.label }
         assertEquals(
             listOf(
-                "Por MT/MO", "Superefectivo contra Dragón", "Prioridad +1–+5",
+                "Por MT/MO", "Lo aprende Garchomp: huevo; no nivel", "Superefectivo contra Dragón", "Prioridad +1–+5",
                 "Potencia según los PS o el peso", "Sube los suyos: Velocidad",
             ),
             labels,
         )
-        val q = MoveQuery(types = setOf("fire"), against = listOf("water"))
+        val q = MoveQuery(types = Pick.of("fire"), against = listOf("water"))
         val chip = q.activeFilters(dex, 5, false).first { it.group == MoveFilterGroup.EFFECTIVENESS }
-        assertEquals(MoveQuery(types = setOf("fire")), chip.remove(q))
-        assertEquals(MoveQuery(types = setOf("fire")), MoveFilterGroup.EFFECTIVENESS.clear(q))
+        assertEquals(MoveQuery(types = Pick.of("fire")), chip.remove(q))
+        assertEquals(MoveQuery(types = Pick.of("fire")), MoveFilterGroup.EFFECTIVENESS.clear(q))
+        val both = MoveQuery(effects = Pick(setOf(MoveEffect.PARALYSIS), setOf(MoveEffect.FLINCH, MoveEffect.BURN)))
+        val labels2 = both.activeFilters(dex, 5, false)
+        assertEquals(listOf("Paraliza", "No: quema ni hace retroceder"), labels2.map { it.label })
+        assertEquals(MoveQuery(effects = Pick(no = setOf(MoveEffect.FLINCH, MoveEffect.BURN))), labels2[0].remove(both))
     }
 }
 
@@ -179,9 +218,9 @@ class MoveAccessTest {
         val start = keys(MoveQuery(progress = 0))
         assertTrue("tackle" in start && "surf" !in start && "struggle" in start)
         // Sin los de después: Terremoto sí (Drilbur), pero no por MT/MO (la MT26 es de después).
-        assertTrue("earthquake" in keys(MoveQuery(hidePost = true)))
-        assertTrue("earthquake" !in keys(MoveQuery(hidePost = true, ways = setOf(LearnWay.MACHINE))))
-        assertTrue("volt-tackle" !in keys(MoveQuery(hideMissing = true)))
+        assertTrue("earthquake" in keys(MoveQuery(phases = Pick(no = setOf(Phase.POST)))))
+        assertTrue("earthquake" !in keys(MoveQuery(phases = Pick(no = setOf(Phase.POST)), ways = Pick.of(LearnWay.MACHINE))))
+        assertTrue("volt-tackle" !in keys(MoveQuery(phases = Pick(no = setOf(Phase.NONE)))))
         val byBadges = MoveQuery(sort = MoveSort.ACCESS).apply(moves, env)
         assertEquals(0, env.accessOf(byBadges.first()).best.badges)
         assertEquals(Phase.NONE, env.accessOf(byBadges.last()).best.phase)

@@ -139,7 +139,6 @@ enum class StatKey(val key: String, val label: String, val short: String) {
 /** Características de un movimiento para filtrar (todas las marcadas a la vez). */
 enum class MoveFeature(val label: String, val sinceGen: Int = 1) {
     CONTACT("Hace contacto", 3),
-    NO_CONTACT("No hace contacto", 3),
     SOUND("De sonido", 3),
     PUNCH("Puñetazo", 4),
     MULTI_HIT("Golpea varias veces"),
@@ -157,7 +156,6 @@ enum class MoveFeature(val label: String, val sinceGen: Int = 1) {
 
     fun matches(m: Move): Boolean = when (this) {
         CONTACT -> MoveTrait.CONTACT in m.traits
-        NO_CONTACT -> m.damaging && MoveTrait.CONTACT !in m.traits
         SOUND -> MoveTrait.SOUND in m.traits
         PUNCH -> MoveTrait.PUNCH in m.traits
         MULTI_HIT -> m.hits != null
@@ -240,6 +238,29 @@ enum class LearnWay(val label: String, val short: String, val word: String) {
     MACHINE("Con MT o MO", "MT/MO", "MT/MO"),
     EGG("Por huevo (cría)", "Huevo", "huevo"),
     TUTOR("Con un tutor", "Tutor", "tutor"),
+}
+
+/**
+ * Cómo aprende un Pokémon concreto un movimiento, para el filtro "Lo aprende":
+ * como [LearnWay] y, además, [PREVO]: lo aprende alguna de sus preevoluciones
+ * y él no (hay que enseñárselo antes de evolucionar). Los movimientos huevo
+ * de la especie de la que nace cuentan también para sus evoluciones.
+ */
+enum class MonLearnWay(val label: String) {
+    LEVEL("Nivel"),
+    MACHINE("MT/MO"),
+    EGG("Huevo"),
+    TUTOR("Tutor"),
+    PREVO("Antes de evolucionar");
+
+    companion object {
+        fun of(w: LearnWay): MonLearnWay = when (w) {
+            LearnWay.LEVEL -> LEVEL
+            LearnWay.MACHINE -> MACHINE
+            LearnWay.EGG -> EGG
+            LearnWay.TUTOR -> TUTOR
+        }
+    }
 }
 
 /** Cómo se aprende, para filtrar. */

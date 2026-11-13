@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
@@ -34,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,7 +63,18 @@ import com.pokemetrics.app.model.EffectGroup
 import com.pokemetrics.app.model.FixedDamage
 import com.pokemetrics.app.model.Hit
 import com.pokemetrics.app.model.LearnWay
+import com.pokemetrics.app.model.LearnerFilter
+import com.pokemetrics.app.model.Mark
+import com.pokemetrics.app.model.Mon
+import com.pokemetrics.app.model.MonLearnWay
 import com.pokemetrics.app.model.Move
+import com.pokemetrics.app.model.MoveEnv
+import com.pokemetrics.app.model.Phase
+import com.pokemetrics.app.model.Sprites
+import com.pokemetrics.app.model.TextSearch
+import com.pokemetrics.app.model.cycle
+import com.pokemetrics.app.model.filterLabel
+import com.pokemetrics.app.model.toMark
 import com.pokemetrics.app.model.MoveCategory
 import com.pokemetrics.app.model.MoveEffect
 import com.pokemetrics.app.model.MoveFeature
@@ -77,20 +91,20 @@ import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.FieldLabel
 import com.pokemetrics.app.ui.components.MedalTrack
-import com.pokemetrics.app.ui.components.Pills
 import com.pokemetrics.app.ui.components.RangeBar
-import com.pokemetrics.app.ui.components.ToggleRow
 import com.pokemetrics.app.ui.components.TypeGrid
-import com.pokemetrics.app.ui.components.TypeMark
+import com.pokemetrics.app.ui.components.PokeImage
+import com.pokemetrics.app.ui.components.Segmented
+import com.pokemetrics.app.ui.components.TriLegend
+import com.pokemetrics.app.ui.components.TriPill
+import com.pokemetrics.app.ui.components.TriPills
+import com.pokemetrics.app.ui.components.TriToggleRow
 import com.pokemetrics.app.ui.components.categoryColor
 import com.pokemetrics.app.ui.components.hitColor
 import com.pokemetrics.app.ui.components.hitLabel
 import com.pokemetrics.app.ui.filters.FilterSection
-import com.pokemetrics.app.ui.filters.SwitchRow
 import com.pokemetrics.app.ui.theme.tabular
 import kotlin.math.roundToInt
-
-private fun <T> Set<T>.toggle(x: T): Set<T> = if (x in this) this - x else this + x
 
 private typealias MoveUpdate = ((MoveQuery) -> MoveQuery) -> Unit
 
@@ -109,14 +123,17 @@ fun MoveFiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
     val results by vm.moveResults.collectAsStateWithLifecycle()
     val env by vm.moveEnv.collectAsStateWithLifecycle()
     val version by vm.version.collectAsStateWithLifecycle()
+    val mons by vm.mons.collectAsStateWithLifecycle()
     val d = dex ?: return
     val gen = ctx.effectiveGen(d)
     val game = ctx.game?.let { d.games[it] }
     val hasGame = game != null
     val update: MoveUpdate = vm::updateMoveQuery
+    val versionName = version?.let { d.version(it)?.n }
 
     val groups = MoveFilterGroup.entries.filter { it.availableIn(gen, hasGame) }
-    val chips = query.activeFilters(d, gen, hasGame)
+    val learnerName = query.learner?.let { l -> mons.firstOrNull { it.id == l.mon }?.displayName }
+    val chips = query.activeFilters(d, gen, hasGame, learnerName)
     var open by rememberSaveable { mutableStateOf("") }
     val openSet = open.split(',').filter { it.isNotEmpty() }.toSet()
     // Lo que existe en esta generación (para no ofrecer opciones que no dan nada).
@@ -163,6 +180,7 @@ fun MoveFiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                 .fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
+            item(key = "leyenda") { TriLegend(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) }
             items(groups, key = { it.name }) { g ->
                 val mine = chips.filter { it.group == g }
                 FilterSection(
@@ -175,11 +193,8 @@ fun MoveFiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                 ) {
                     when (g) {
                         MoveFilterGroup.GAME -> GameFilters(query, env?.access == null, update)
-                        MoveFilterGroup.LEARN -> LearnFilters(
-                            query,
-                            versionName = version?.let { d.version(it)?.n },
-                            update = update,
-                        )
+                        MoveFilterGroup.LEARN -> LearnFilters(query, versionName, update)
+                        MoveFilterGroup.LEARNER -> LearnerFilters(d, ctx.label(d), mons, env, versionName, query, update)
                         MoveFilterGroup.TYPE -> TypeFilters(d, gen, present, query, update)
                         MoveFilterGroup.EFFECTIVENESS -> EffectivenessFilters(d, gen, query, update)
                         MoveFilterGroup.NUMBERS -> NumberFilters(moves, query, update)
@@ -231,61 +246,167 @@ private fun GameFilters(q: MoveQuery, loading: Boolean, update: MoveUpdate) {
             else -> "${Progress.label(p)}: solo los que ya puedes tener."
         },
     )
-    MedalTrack(q.progress, Progress.FINISHED) { p -> update { it.copy(progress = p) } }
+    MedalTrack(q.progress, Progress.FINISHED) { s -> update { it.copy(progress = s) } }
+    FieldLabel("Cuándo se tienen")
+    TriPills(
+        options = Phase.entries,
+        mark = { q.phases.markOf(it) },
+        label = { it.filterLabel() },
+        onTap = { ph -> update { it.copy(phases = it.phases.cycle(ph)) } },
+    )
     Hint(
         "Un movimiento se tiene cuando tienes a alguien que lo aprende y, si hace falta, la MT o MO, el tutor " +
             "o la guardería y un padre que lo sepa. " +
-            (if (q.ways.isNotEmpty()) "Solo por lo marcado en «Cómo se aprende». " else "") +
+            (if (q.ways.yes.isNotEmpty()) "Solo por lo pedido en «Cómo se aprende». " else "") +
             "Sin eventos ni Poké Transfer.",
     )
     if (loading) Hint("Calculando…")
-    Spacer(Modifier.height(4.dp))
-    SwitchRow("Quitar los que solo se tienen tras la historia", q.hidePost) { v -> update { it.copy(hidePost = v) } }
-    SwitchRow("Quitar los que solo se tienen intercambiando", q.hideTrade) { v -> update { it.copy(hideTrade = v) } }
-    SwitchRow("Quitar los que no se consiguen en el juego", q.hideMissing) { v -> update { it.copy(hideMissing = v) } }
 }
 
 @Composable
 private fun LearnFilters(q: MoveQuery, versionName: String?, update: MoveUpdate) {
     FieldLabel(
         "Se aprende",
-        hint = (versionName?.let { "En $it" } ?: "En el juego de referencia") + ", de alguna de las formas marcadas.",
+        hint = (versionName?.let { "En $it" } ?: "En el juego de referencia") +
+            ", por alguien: de alguna de las formas pedidas y de ninguna de las tachadas.",
     )
-    ToggleRow(LearnWay.entries.map { it to it.short }, selected = { it in q.ways }) { w ->
-        update { it.copy(ways = it.ways.toggle(w)) }
+    TriToggleRow(LearnWay.entries.map { it to it.short }, mark = { q.ways.markOf(it) }) { w ->
+        update { it.copy(ways = it.ways.cycle(w)) }
+    }
+}
+
+/**
+ * Lo aprende un Pokémon: buscarlo y elegirlo; luego, si lo aprende o no y, si
+ * lo aprende, de qué formas sí y de cuáles no (con cuántos de cada una).
+ */
+@Composable
+private fun LearnerFilters(
+    d: Dex,
+    contextLabel: String,
+    mons: List<Mon>,
+    env: MoveEnv?,
+    versionName: String?,
+    q: MoveQuery,
+    update: MoveUpdate,
+) {
+    val l = q.learner
+    if (l == null) {
+        var text by rememberSaveable { mutableStateOf("") }
+        FieldLabel(
+            "Elige un Pokémon",
+            hint = "Salen los movimientos que puede aprender" + (versionName?.let { " en $it" } ?: "") + ".",
+        )
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Nombre o número") },
+            singleLine = true,
+        )
+        val needle = TextSearch.normalize(text)
+        if (needle.isNotEmpty()) {
+            val number = text.trim().toIntOrNull()
+            val found = mons.filter { TextSearch.matches(it, needle, number) }.take(8)
+            Spacer(Modifier.height(6.dp))
+            if (found.isEmpty()) {
+                Hint("Ninguno se llama así.")
+            } else {
+                found.forEach { m ->
+                    MonPickRow(m) {
+                        update { it.copy(learner = LearnerFilter(m.id)) }
+                        text = ""
+                    }
+                }
+            }
+        }
+        return
+    }
+    val mon = mons.firstOrNull { it.id == l.mon }
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (mon != null) {
+            PokeImage(Sprites.icon(mon.id, mon.gen), Modifier.size(40.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                mon?.displayName ?: d.byId[l.mon]?.n ?: "?",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (mon != null) {
+                Text(
+                    "N.º ${mon.number}",
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        TextButton(onClick = { update { it.copy(learner = null) } }) { Text("Cambiar") }
+    }
+    if (mon == null) {
+        Hint("No está en $contextLabel: no sale ningún movimiento.")
+        return
+    }
+    Spacer(Modifier.height(8.dp))
+    Segmented(
+        listOf(true to "Lo aprende", false to "No lo aprende"),
+        l.learns,
+        Modifier.fillMaxWidth(),
+    ) { v -> update { it.copy(learner = it.learner?.copy(learns = v)) } }
+    if (l.learns) {
+        val counts = remember(env, l.mon) {
+            val byMove = env?.learnerWays?.invoke(l.mon).orEmpty()
+            MonLearnWay.entries.associateWith { w -> byMove.count { w in it.value } }
+        }
+        FieldLabel("Cómo", hint = "De alguna de las formas pedidas y de ninguna de las tachadas.")
+        TriPills(
+            options = MonLearnWay.entries.filter { (counts[it] ?: 0) > 0 || it in l.ways.yes || it in l.ways.no },
+            mark = { l.ways.markOf(it) },
+            label = { "${it.label} ${counts[it] ?: 0}" },
+            onTap = { w -> update { it.copy(learner = it.learner?.let { f -> f.copy(ways = f.ways.cycle(w)) }) } },
+        )
+        Hint(
+            "Huevo: también los de la especie de la que nace. Antes de evolucionar: los que solo aprenden sus " +
+                "preevoluciones (hay que enseñárselos antes).",
+        )
+    }
+}
+
+/** Un Pokémon para elegir en el buscador: su icono, su nombre y su número. */
+@Composable
+private fun MonPickRow(m: Mon, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PokeImage(Sprites.icon(m.id, m.gen), Modifier.size(32.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(m.displayName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            m.number.toString(),
+            style = MaterialTheme.typography.bodySmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 @Composable
 private fun TypeFilters(d: Dex, gen: Int, present: Present, q: MoveQuery, update: MoveUpdate) {
-    Hint("Un toque: de ese tipo. Otro: sin él (tachado). Otro más: como estaba.")
-    Spacer(Modifier.height(8.dp))
-    TypeGrid(
-        d.typesIn(gen),
-        mark = { t ->
-            when (t.key) {
-                in q.types -> TypeMark.ON
-                in q.typesNot -> TypeMark.OUT
-                else -> TypeMark.OFF
-            }
-        },
-    ) { t ->
-        val k = t.key
-        update {
-            when (k) {
-                in it.types -> it.copy(types = it.types - k, typesNot = it.typesNot + k)
-                in it.typesNot -> it.copy(typesNot = it.typesNot - k)
-                else -> it.copy(types = it.types + k)
-            }
-        }
+    TypeGrid(d.typesIn(gen), mark = { q.types.markOf(it.key) }) { t ->
+        update { it.copy(types = it.types.cycle(t.key)) }
     }
     FieldLabel("Categoría", hint = if (gen <= 3) "Hasta la Gen 3, la da el tipo." else null)
-    Pills(
+    TriPills(
         options = present.categories,
-        selected = { it in q.categories },
+        mark = { q.categories.markOf(it) },
         label = { it.label },
         dot = { categoryColor(it) },
-        onToggle = { c -> update { it.copy(categories = it.categories.toggle(c)) } },
+        onTap = { c -> update { it.copy(categories = it.categories.cycle(c)) } },
     )
 }
 
@@ -295,7 +416,7 @@ private fun EffectivenessFilters(d: Dex, gen: Int, q: MoveQuery, update: MoveUpd
         "Contra un Pokémon de tipo",
         hint = "Uno o dos (como un Pokémon de dos tipos). Con un tercero, se cambia el primero.",
     )
-    TypeGrid(d.typesIn(gen), mark = { if (it.key in q.against) TypeMark.ON else TypeMark.OFF }) { t ->
+    TypeGrid(d.typesIn(gen), mark = { if (it.key in q.against) Mark.ON else Mark.OFF }) { t ->
         val k = t.key
         update {
             val list = it.against
@@ -310,12 +431,12 @@ private fun EffectivenessFilters(d: Dex, gen: Int, q: MoveQuery, update: MoveUpd
     }
     FieldLabel("Cómo le llega", hint = if (q.against.isEmpty()) "Elige antes el tipo." else null)
     val colors = Hit.entries.associateWith { hitColor(it) }
-    Pills(
+    TriPills(
         options = Hit.entries,
-        selected = { it in q.hits },
+        mark = { q.hits.markOf(it) },
         label = { hitLabel(it) },
         dot = { colors.getValue(it) },
-        onToggle = { h -> update { it.copy(hits = it.hits.toggle(h)) } },
+        onTap = { h -> update { it.copy(hits = it.hits.cycle(h)) } },
     )
     Hint(
         "Sin los de estado ni los que cambian de tipo (Poder Oculto, Meteorobola...), y sin contar habilidades. " +
@@ -335,27 +456,30 @@ private fun NumberFilters(moves: List<Move>, q: MoveQuery, update: MoveUpdate) {
             onOpen = { open = if (open == stat.name) null else stat.name },
         ) { b -> update { if (b == null) it.copy(ranges = it.ranges - stat) else it.copy(ranges = it.ranges + (stat to b)) } }
     }
-    Spacer(Modifier.height(4.dp))
-    SwitchRow("Solo los que no fallan nunca", q.neverMisses) { v -> update { it.copy(neverMisses = v) } }
-    Hint("Sin precisión, contra otro: Rapidez, Golpe Aéreo, Esfera Aural... La probabilidad es la de su efecto (si es seguro, 100 %).")
+    Spacer(Modifier.height(8.dp))
+    TriPill("No falla nunca", q.neverMisses.toMark()) { update { it.copy(neverMisses = it.neverMisses.cycle()) } }
+    Hint(
+        "Sin precisión, contra otro: Rapidez, Golpe Aéreo, Esfera Aural... Tachado: los que pueden fallar. " +
+            "La probabilidad es la de su efecto (si es seguro, 100 %).",
+    )
 }
 
 @Composable
 private fun PowerFilters(moves: List<Move>, present: Present, q: MoveQuery, update: MoveUpdate) {
-    Hint("Los que cambian de potencia por algo. Marca una o varias circunstancias: salen los de cualquiera.")
+    Hint("Los que cambian de potencia por algo: salen los de cualquiera de las pedidas y de ninguna de las tachadas.")
     PowerSide.entries.forEach { side ->
         val cases = PowerCase.entries.filter { it.side == side && it in present.powerCases }
         if (cases.isEmpty()) return@forEach
         FieldLabel(side.label)
-        Pills(
+        TriPills(
             options = cases,
-            selected = { it in q.powerCases },
+            mark = { q.powerCases.markOf(it) },
             label = { it.label.replaceFirstChar { c -> c.uppercase() } },
-            onToggle = { c -> update { it.copy(powerCases = it.powerCases.toggle(c)) } },
+            onTap = { c -> update { it.copy(powerCases = it.powerCases.cycle(c)) } },
         )
     }
     // Lo marcado, con sus movimientos: así se ve qué entra en cada grupo.
-    val chosen = PowerCase.entries.filter { it in q.powerCases }
+    val chosen = PowerCase.entries.filter { it in q.powerCases.yes || it in q.powerCases.no }
     if (chosen.isNotEmpty()) {
         Spacer(Modifier.height(10.dp))
         chosen.forEach { c ->
@@ -368,39 +492,39 @@ private fun PowerFilters(moves: List<Move>, present: Present, q: MoveQuery, upda
     }
     if (present.fixed.isNotEmpty()) {
         FieldLabel("Daño que no sale de la potencia")
-        Pills(
+        TriPills(
             options = FixedDamage.entries.filter { it in present.fixed },
-            selected = { it in q.fixedDamage },
+            mark = { q.fixedDamage.markOf(it) },
             label = { it.label },
-            onToggle = { f -> update { it.copy(fixedDamage = it.fixedDamage.toggle(f)) } },
+            onTap = { f -> update { it.copy(fixedDamage = it.fixedDamage.cycle(f)) } },
         )
-        FixedDamage.entries.filter { it in q.fixedDamage }.let { list ->
+        FixedDamage.entries.filter { it in q.fixedDamage.yes || it in q.fixedDamage.no }.let { list ->
             if (list.isNotEmpty()) Spacer(Modifier.height(10.dp))
             list.forEach { f -> Examples(f.label, null, moves.filter { it.fixedKind == f }) }
         }
     }
     if (present.variableType) {
-        Spacer(Modifier.height(8.dp))
-        SwitchRow("Solo los que cambian de tipo", q.variableType) { v -> update { it.copy(variableType = v) } }
+        FieldLabel("Tipo")
+        TriPill("Su tipo cambia", q.variableType.toMark()) { update { it.copy(variableType = it.variableType.cycle()) } }
         Hint(moves.filter { it.variableType }.joinToString(", ") { it.name } + ".")
     }
 }
 
 @Composable
 private fun EffectFilters(gen: Int, present: Present, q: MoveQuery, update: MoveUpdate) {
-    Hint("Seguros o con probabilidad. Lo marcado suma: salen los que hagan cualquiera de ellas.")
+    Hint("Seguros o con probabilidad: salen los que hagan alguna de las pedidas y ninguna de las tachadas.")
     EffectGroup.entries.forEach { group ->
         val options = MoveEffect.entries.filter { it.group == group && it in present.effects }
         if (options.isEmpty()) return@forEach
         if (group == EffectGroup.OTHER) StatFilters(gen, present, q, update)
         FieldLabel(group.label)
-        Pills(
+        TriPills(
             options = options,
-            selected = { it in q.effects },
+            mark = { q.effects.markOf(it) },
             label = { it.label },
-            onToggle = { e -> update { it.copy(effects = it.effects.toggle(e)) } },
+            onTap = { e -> update { it.copy(effects = it.effects.cycle(e)) } },
         )
-        val hints = options.filter { it in q.effects && it.hint != null }
+        val hints = options.filter { (it in q.effects.yes || it in q.effects.no) && it.hint != null }
         if (hints.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             hints.forEach { Hint("${it.label}: ${it.hint}") }
@@ -411,53 +535,46 @@ private fun EffectFilters(gen: Int, present: Present, q: MoveQuery, update: Move
 /** Los cambios de stats: hacia dónde y de quién, y cuáles (las dos cosas, o solo una). */
 @Composable
 private fun StatFilters(gen: Int, present: Present, q: MoveQuery, update: MoveUpdate) {
-    FieldLabel("Cambios de stats", hint = "Hacia dónde, cuáles, o las dos cosas.")
-    ToggleRow(
+    FieldLabel(
+        "Cambios de stats",
+        hint = "Hacia dónde, cuáles, o las dos cosas. Tachado «Baja los suyos»: los que no bajan nada suyo.",
+    )
+    TriToggleRow(
         listOf(StatDir.UP_SELF to "Sube los suyos", StatDir.DOWN_SELF to "Baja los suyos"),
-        selected = { it in q.statDirs },
-    ) { dir -> update { it.copy(statDirs = it.statDirs.toggle(dir)) } }
+        mark = { q.statDirs.markOf(it) },
+    ) { dir -> update { it.copy(statDirs = it.statDirs.cycle(dir)) } }
     Spacer(Modifier.height(6.dp))
-    ToggleRow(
+    TriToggleRow(
         listOf(StatDir.DOWN_FOE to "Baja los del rival", StatDir.UP_FOE to "Sube los del rival"),
-        selected = { it in q.statDirs },
-    ) { dir -> update { it.copy(statDirs = it.statDirs.toggle(dir)) } }
+        mark = { q.statDirs.markOf(it) },
+    ) { dir -> update { it.copy(statDirs = it.statDirs.cycle(dir)) } }
     Spacer(Modifier.height(8.dp))
-    Pills(
+    TriPills(
         options = present.stats,
-        selected = { it in q.stats },
+        mark = { q.stats.markOf(it) },
         label = { it.labelIn(gen) },
-        onToggle = { s -> update { it.copy(stats = it.stats.toggle(s)) } },
+        onTap = { s -> update { it.copy(stats = it.stats.cycle(s)) } },
     )
 }
 
 @Composable
 private fun FeatureFilters(gen: Int, present: Present, q: MoveQuery, update: MoveUpdate) {
-    FieldLabel("Características", hint = "Todas las marcadas a la vez.")
-    Pills(
+    FieldLabel("Características", hint = "Todas las pedidas a la vez y ninguna de las tachadas.")
+    TriPills(
         options = present.features,
-        selected = { it in q.features },
+        mark = { q.features.markOf(it) },
         label = { it.label },
-        onToggle = { f ->
-            update {
-                // Con contacto y sin contacto a la vez no sale nada: marcar uno quita el otro.
-                val other = when (f) {
-                    MoveFeature.CONTACT -> MoveFeature.NO_CONTACT
-                    MoveFeature.NO_CONTACT -> MoveFeature.CONTACT
-                    else -> null
-                }
-                it.copy(features = (it.features - setOfNotNull(other)).toggle(f))
-            }
-        },
+        onTap = { f -> update { it.copy(features = it.features.cycle(f)) } },
     )
     if (present.boosts.isNotEmpty()) {
-        FieldLabel("Los potencia una habilidad", hint = "Del usuario. Cualquiera de las marcadas.")
-        Pills(
+        FieldLabel("Los potencia una habilidad", hint = "Del usuario: alguna de las pedidas, ninguna de las tachadas.")
+        TriPills(
             options = present.boosts,
-            selected = { it in q.boosts },
+            mark = { q.boosts.markOf(it) },
             label = { it.label },
-            onToggle = { b -> update { it.copy(boosts = it.boosts.toggle(b)) } },
+            onTap = { b -> update { it.copy(boosts = it.boosts.cycle(b)) } },
         )
-        val chosen = present.boosts.filter { it in q.boosts }
+        val chosen = present.boosts.filter { it in q.boosts.yes || it in q.boosts.no }
         if (chosen.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             chosen.forEach { Hint("${it.label}: ${it.hint}") }
@@ -465,11 +582,11 @@ private fun FeatureFilters(gen: Int, present: Present, q: MoveQuery, update: Mov
     }
     if (gen >= 3) {
         FieldLabel("A quién va", hint = "En combates dobles y triples.")
-        Pills(
+        TriPills(
             options = TargetGroup.entries,
-            selected = { it in q.targets },
+            mark = { q.targets.markOf(it) },
             label = { it.label },
-            onToggle = { t -> update { it.copy(targets = it.targets.toggle(t)) } },
+            onTap = { t -> update { it.copy(targets = it.targets.cycle(t)) } },
         )
     }
 }
@@ -477,8 +594,8 @@ private fun FeatureFilters(gen: Int, present: Present, q: MoveQuery, update: Mov
 @Composable
 private fun OriginFilters(gen: Int, q: MoveQuery, update: MoveUpdate) {
     FieldLabel("Generación en la que apareció")
-    ToggleRow((1..gen).map { it to "Gen $it" }, selected = { it in q.gens }) { g ->
-        update { it.copy(gens = it.gens.toggle(g)) }
+    TriToggleRow((1..gen).map { it to "Gen $it" }, mark = { q.gens.markOf(it) }) { g ->
+        update { it.copy(gens = it.gens.cycle(g)) }
     }
 }
 

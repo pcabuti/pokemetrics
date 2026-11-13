@@ -119,13 +119,15 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) 
     val version by vm.version.collectAsStateWithLifecycle()
     val env by vm.moveEnv.collectAsStateWithLifecycle()
     val lastMove by vm.lastMove.collectAsStateWithLifecycle()
+    val mons by vm.mons.collectAsStateWithLifecycle()
 
     var searching by rememberSaveable { mutableStateOf(query.search.isNotEmpty()) }
     var showContext by remember { mutableStateOf(false) }
     val d = dex
     val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
     val hasGame = ctx.game != null
-    val chips = if (d != null) query.activeFilters(d, gen, hasGame) else emptyList()
+    val learnerName = query.learner?.let { l -> mons.firstOrNull { it.id == l.mon }?.displayName }
+    val chips = if (d != null) query.activeFilters(d, gen, hasGame, learnerName) else emptyList()
     val listState = rememberLazyListState()
     val keyboard = LocalSoftwareKeyboardController.current
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -232,7 +234,7 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) 
                 versionShort = version?.let { d.version(it)?.short },
                 against = against,
                 accessOf = if (e.access != null) {
-                    { m: Move -> e.accessOf(m).let { a -> if (query.ways.isEmpty()) a.best else a.bestOf(query.ways) } }
+                    { m: Move -> query.accessIn(e, m) }
                 } else {
                     null
                 },

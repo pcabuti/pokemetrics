@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -40,79 +41,88 @@ object StateCodec {
         )
     }
 
+    // Un Pick se guarda en dos listas: lo pedido con su nombre de siempre ("types") y
+    // lo excluido con "Not" detrás ("typesNot"): lo guardado antes de la 0.7.0 se lee igual.
+    // Los de sí o no, como "yes"/"no" en una clave nueva (antes eran interruptores).
+
     fun encode(q: Query): String = buildJsonObject {
         put("sort", q.sort.name)
         put("descending", q.descending)
         put("showForms", q.showForms)
-        put("hidePost", q.hidePost)
-        put("hideTrade", q.hideTrade)
-        put("hideMissing", q.hideMissing)
-        put("onlyRegional", q.onlyRegional)
+        pickEnums("phases", q.phases)
+        tri("regionalState", q.regional)
         put("progress", q.progress)
-        put("types", strings(q.types))
+        pickStrings("types", q.types)
         put("typesAll", q.typesAll)
-        put("typesNot", strings(q.typesNot))
         put("typeCount", q.typeCount)
-        put("gens", ints(q.gens))
-        put("stages", ints(q.stages))
-        put("evoState", q.evoState?.name)
-        put("evolvesBy", strings(q.evolvesBy.map { it.name }))
-        put("reachedBy", strings(q.reachedBy.map { it.name }))
+        pickInts("gens", q.gens)
+        pickInts("stages", q.stages)
+        pickEnums("evoStates", q.evoStates)
+        pickEnums("evolvesBy", q.evolvesBy)
+        pickEnums("reachedBy", q.reachedBy)
         put("ranges", JsonObject(q.ranges.entries.associate { (m, b) -> m.name to ints(listOf(b.min, b.max)) }))
-        put("style", q.style?.name)
-        put("weakTo", strings(q.weakTo))
-        put("resists", strings(q.resists))
-        put("immuneTo", strings(q.immuneTo))
-        put("hasX4", q.hasX4)
-        put("abilities", ints(q.abilities))
-        put("moves", ints(q.moves))
-        put("eggGroups", strings(q.eggGroups))
-        put("genders", strings(q.genders.map { it.name }))
-        put("categories", strings(q.categories.map { it.name }))
-        put("evStats", ints(q.evStats))
-        put("growth", strings(q.growth))
-        put("colors", strings(q.colors))
+        pickEnums("styles", q.styles)
+        pickStrings("weakTo", q.weakTo)
+        pickStrings("resists", q.resists)
+        pickStrings("immuneTo", q.immuneTo)
+        tri("x4", q.x4)
+        pickInts("abilities", q.abilities)
+        pickInts("moves", q.moves)
+        pickStrings("eggGroups", q.eggGroups)
+        pickEnums("genders", q.genders)
+        pickEnums("categories", q.categories)
+        pickInts("evStats", q.evStats)
+        pickStrings("growth", q.growth)
+        pickStrings("colors", q.colors)
     }.toString()
 
     fun decodeQuery(text: String?): Query {
         val o = parse(text) ?: return Query()
         val d = Query()
+        // Hasta la 0.6.0: interruptores para quitar fases, "solo regional", un estado y un estilo.
+        val oldNo = buildSet {
+            if (o.bool("hidePost") == true) add(Phase.POST)
+            if (o.bool("hideTrade") == true) add(Phase.TRADE)
+            if (o.bool("hideMissing") == true) add(Phase.NONE)
+        }
+        val phases = o.pickEnums<Phase>("phases").let { Pick(it.yes, it.no + oldNo) }
         return Query(
             sort = o.enumOf("sort", d.sort),
             descending = o.bool("descending") ?: d.descending,
             showForms = o.bool("showForms") ?: d.showForms,
-            hidePost = o.bool("hidePost") ?: d.hidePost,
-            hideTrade = o.bool("hideTrade") ?: d.hideTrade,
-            hideMissing = o.bool("hideMissing") ?: d.hideMissing,
-            onlyRegional = o.bool("onlyRegional") ?: d.onlyRegional,
+            phases = phases,
+            regional = o.tri("regionalState") ?: if (o.bool("onlyRegional") == true) true else null,
             progress = o.int("progress")?.coerceIn(0, Progress.FINISHED),
-            types = o.stringSet("types"),
+            types = o.pickStrings("types"),
             typesAll = o.bool("typesAll") ?: d.typesAll,
-            typesNot = o.stringSet("typesNot"),
             typeCount = o.int("typeCount")?.takeIf { it == 1 || it == 2 },
-            gens = o.intSet("gens"),
-            stages = o.intSet("stages"),
-            evoState = o.enumOrNull<EvoState>("evoState"),
-            evolvesBy = o.enumSet<EvoCat>("evolvesBy"),
-            reachedBy = o.enumSet<EvoCat>("reachedBy"),
+            gens = o.pickInts("gens"),
+            stages = o.pickInts("stages"),
+            evoStates = o.pickEnums<EvoState>("evoStates").let { p ->
+                o.enumOrNull<EvoState>("evoState")?.let { Pick(p.yes + it, p.no) } ?: p
+            },
+            evolvesBy = o.pickEnums("evolvesBy"),
+            reachedBy = o.pickEnums("reachedBy"),
             ranges = (o["ranges"] as? JsonObject)?.entries?.mapNotNull { (k, v) ->
                 val m = Metric.entries.firstOrNull { it.name == k } ?: return@mapNotNull null
                 val pair = runCatching { v.jsonArray.mapNotNull { it.jsonPrimitive.intOrNull } }.getOrNull()
                 if (pair == null || pair.size != 2) null else m to Bounds(pair[0], pair[1])
             }?.toMap().orEmpty(),
-            style = o.enumOrNull<AttackStyle>("style"),
-            weakTo = o.stringSet("weakTo"),
-            resists = o.stringSet("resists"),
-            immuneTo = o.stringSet("immuneTo"),
-            hasX4 = o.bool("hasX4") ?: d.hasX4,
-            abilities = o.intSet("abilities"),
-            moves = o.intSet("moves"),
-            eggGroups = o.stringSet("eggGroups"),
-            genders = o.enumSet<GenderKind>("genders"),
-            categories = o.enumSet<Category>("categories"),
-            evStats = o.intSet("evStats").filter { it in 0..5 }.toSet(),
-            growth = o.stringSet("growth"),
-            colors = o.stringSet("colors"),
+            styles = o.pickEnums<AttackStyle>("styles").let { p ->
+                o.enumOrNull<AttackStyle>("style")?.let { Pick(p.yes + it, p.no) } ?: p
+            },
+            weakTo = o.pickStrings("weakTo"),
+            resists = o.pickStrings("resists"),
+            immuneTo = o.pickStrings("immuneTo"),
+            x4 = o.tri("x4") ?: if (o.bool("hasX4") == true) true else null,
+            abilities = o.pickInts("abilities"),
+            moves = o.pickInts("moves"),
+            eggGroups = o.pickStrings("eggGroups"),
+            genders = o.pickEnums("genders"),
+            categories = o.pickEnums("categories"),
+            evStats = o.pickInts("evStats").filter { it in 0..5 },
+            growth = o.pickStrings("growth"),
+            colors = o.pickStrings("colors"),
         )
     }
 
@@ -138,64 +148,83 @@ object StateCodec {
         put("sort", q.sort.name)
         put("descending", q.descending)
         put("progress", q.progress)
-        put("hidePost", q.hidePost)
-        put("hideTrade", q.hideTrade)
-        put("hideMissing", q.hideMissing)
-        put("ways", strings(q.ways.map { it.name }))
-        put("types", strings(q.types))
-        put("typesNot", strings(q.typesNot))
-        put("categories", strings(q.categories.map { it.name }))
+        pickEnums("phases", q.phases)
+        pickEnums("ways", q.ways)
+        q.learner?.let { l ->
+            put(
+                "learner",
+                buildJsonObject {
+                    put("mon", l.mon)
+                    put("learns", l.learns)
+                    pickEnums("ways", l.ways)
+                },
+            )
+        }
+        pickStrings("types", q.types)
+        pickEnums("categories", q.categories)
         // En orden: "contra Agua/Tierra".
         put("against", JsonArray(q.against.map { JsonPrimitive(it) }))
-        put("hits", strings(q.hits.map { it.name }))
+        pickEnums("hits", q.hits)
         put("ranges", JsonObject(q.ranges.entries.associate { (m, b) -> m.name to ints(listOf(b.min, b.max)) }))
-        put("neverMisses", q.neverMisses)
-        put("powerCases", strings(q.powerCases.map { it.name }))
-        put("fixedDamage", strings(q.fixedDamage.map { it.name }))
-        put("variableType", q.variableType)
-        put("effects", strings(q.effects.map { it.name }))
-        put("statDirs", strings(q.statDirs.map { it.name }))
-        put("stats", strings(q.stats.map { it.name }))
-        put("features", strings(q.features.map { it.name }))
-        put("boosts", strings(q.boosts.map { it.name }))
-        put("targets", strings(q.targets.map { it.name }))
-        put("gens", ints(q.gens))
+        tri("neverMissesState", q.neverMisses)
+        pickEnums("powerCases", q.powerCases)
+        pickEnums("fixedDamage", q.fixedDamage)
+        tri("variableTypeState", q.variableType)
+        pickEnums("effects", q.effects)
+        pickEnums("statDirs", q.statDirs)
+        pickEnums("stats", q.stats)
+        pickEnums("features", q.features)
+        pickEnums("boosts", q.boosts)
+        pickEnums("targets", q.targets)
+        pickInts("gens", q.gens)
     }.toString()
 
     fun decodeMoveQuery(text: String?): MoveQuery {
         val o = parse(text) ?: return MoveQuery()
         val d = MoveQuery()
-        // Hasta la 0.5.0, "Solo MT/MO" era un interruptor aparte.
-        val ways = o.enumSet<LearnWay>("ways") + if (o.bool("onlyMachines") == true) setOf(LearnWay.MACHINE) else emptySet()
+        // Hasta la 0.5.0, "Solo MT/MO" era un interruptor aparte; en la 0.6.0, quitar fases eran
+        // interruptores, "No hace contacto" una característica y los de sí o no, solo "sí".
+        val ways = o.pickEnums<LearnWay>("ways").let {
+            if (o.bool("onlyMachines") == true) Pick(it.yes + LearnWay.MACHINE, it.no) else it
+        }
+        val oldNo = buildSet {
+            if (o.bool("hidePost") == true) add(Phase.POST)
+            if (o.bool("hideTrade") == true) add(Phase.TRADE)
+            if (o.bool("hideMissing") == true) add(Phase.NONE)
+        }
+        val features = o.pickEnums<MoveFeature>("features").let {
+            if ("NO_CONTACT" in o.stringSet("features")) Pick(it.yes - MoveFeature.CONTACT, it.no + MoveFeature.CONTACT) else it
+        }
+        val learner = (o["learner"] as? JsonObject)?.let { l ->
+            l.int("mon")?.let { LearnerFilter(it, l.bool("learns") ?: true, l.pickEnums("ways")) }
+        }
         return MoveQuery(
             sort = o.enumOf("sort", d.sort),
             descending = o.bool("descending") ?: d.descending,
             progress = o.int("progress")?.coerceIn(0, Progress.FINISHED),
-            hidePost = o.bool("hidePost") ?: d.hidePost,
-            hideTrade = o.bool("hideTrade") ?: d.hideTrade,
-            hideMissing = o.bool("hideMissing") ?: d.hideMissing,
+            phases = o.pickEnums<Phase>("phases").let { Pick(it.yes, it.no + oldNo) },
             ways = ways,
-            types = o.stringSet("types"),
-            typesNot = o.stringSet("typesNot"),
-            categories = o.enumSet<MoveCategory>("categories"),
+            learner = learner,
+            types = o.pickStrings("types"),
+            categories = o.pickEnums("categories"),
             against = o.list("against").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct().take(2),
-            hits = o.enumSet<Hit>("hits"),
+            hits = o.pickEnums("hits"),
             ranges = (o["ranges"] as? JsonObject)?.entries?.mapNotNull { (k, v) ->
                 val m = MoveStat.entries.firstOrNull { it.name == k } ?: return@mapNotNull null
                 val pair = runCatching { v.jsonArray.mapNotNull { it.jsonPrimitive.intOrNull } }.getOrNull()
                 if (pair == null || pair.size != 2) null else m to Bounds(pair[0], pair[1])
             }?.toMap().orEmpty(),
-            neverMisses = o.bool("neverMisses") ?: d.neverMisses,
-            powerCases = o.enumSet<PowerCase>("powerCases"),
-            fixedDamage = o.enumSet<FixedDamage>("fixedDamage"),
-            variableType = o.bool("variableType") ?: d.variableType,
-            effects = o.enumSet<MoveEffect>("effects"),
-            statDirs = o.enumSet<StatDir>("statDirs"),
-            stats = o.enumSet<StatKey>("stats"),
-            features = o.enumSet<MoveFeature>("features"),
-            boosts = o.enumSet<AbilityBoost>("boosts"),
-            targets = o.enumSet<TargetGroup>("targets"),
-            gens = o.intSet("gens").filter { it in 1..MAX_GEN }.toSet(),
+            neverMisses = o.tri("neverMissesState") ?: if (o.bool("neverMisses") == true) true else null,
+            powerCases = o.pickEnums("powerCases"),
+            fixedDamage = o.pickEnums("fixedDamage"),
+            variableType = o.tri("variableTypeState") ?: if (o.bool("variableType") == true) true else null,
+            effects = o.pickEnums("effects"),
+            statDirs = o.pickEnums("statDirs"),
+            stats = o.pickEnums("stats"),
+            features = features,
+            boosts = o.pickEnums("boosts"),
+            targets = o.pickEnums("targets"),
+            gens = o.pickInts("gens").filter { it in 1..MAX_GEN },
         )
     }
 
@@ -211,6 +240,35 @@ object StateCodec {
             g to vg
         }.toMap()
     }
+
+    private fun JsonObjectBuilder.pickStrings(key: String, p: Pick<String>) {
+        put(key, strings(p.yes))
+        put(key + "Not", strings(p.no))
+    }
+
+    private fun JsonObjectBuilder.pickInts(key: String, p: Pick<Int>) {
+        put(key, ints(p.yes.sorted()))
+        put(key + "Not", ints(p.no.sorted()))
+    }
+
+    private fun <E : Enum<E>> JsonObjectBuilder.pickEnums(key: String, p: Pick<E>) {
+        put(key, strings(p.yes.map { it.name }))
+        put(key + "Not", strings(p.no.map { it.name }))
+    }
+
+    private fun JsonObjectBuilder.tri(key: String, v: Boolean?) {
+        put(key, v?.let { if (it) "yes" else "no" })
+    }
+
+    private fun JsonObject.tri(key: String): Boolean? = when (string(key)) {
+        "yes" -> true
+        "no" -> false
+        else -> null
+    }
+
+    private fun JsonObject.pickStrings(key: String): Pick<String> = Pick(stringSet(key), stringSet(key + "Not"))
+    private fun JsonObject.pickInts(key: String): Pick<Int> = Pick(intSet(key), intSet(key + "Not"))
+    private inline fun <reified E : Enum<E>> JsonObject.pickEnums(key: String): Pick<E> = Pick(enumSet(key), enumSet(key + "Not"))
 
     private fun parse(text: String?): JsonObject? =
         text?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }

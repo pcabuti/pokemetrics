@@ -109,14 +109,14 @@ class MoveDataTest {
         val env = MoveEnv(dex, 11)
         val byPower = MoveQuery(sort = MoveSort.POWER, descending = true).apply(all, env)
         assertEquals("explosion", byPower.first().key)
-        val machines = MoveQuery(ways = setOf(LearnWay.MACHINE))
+        val machines = MoveQuery(ways = Pick.of(LearnWay.MACHINE))
         assertEquals(101, machines.apply(all, env).size) // 95 MT y 6 MO
         val tms = machines.copy(sort = MoveSort.MACHINE).apply(all, env)
         assertEquals("MT01", tms.first().machine(11))
         assertEquals("MO06", tms.last().machine(11))
         val found = MoveQuery(search = "terre").apply(all, env).map { it.key }
         assertTrue("earthquake" in found)
-        val fire = MoveQuery(types = setOf("fire"), categories = setOf(MoveCategory.SPECIAL)).apply(all, env)
+        val fire = MoveQuery(types = Pick.of("fire"), categories = Pick.of(MoveCategory.SPECIAL)).apply(all, env)
         assertTrue(fire.isNotEmpty() && fire.all { it.type.key == "fire" && it.category == MoveCategory.SPECIAL })
     }
 
@@ -163,15 +163,24 @@ class LearnsetsTest {
     @Test
     fun learnFilter() {
         val white = TestDex.white()
-        val q = Query(moves = setOf(57))
-        val surfers = q.apply(white, Learning.index(ls, listOf(11))).map { it.name }
+        val q = Query(moves = Pick.of(57))
+        val surfers = q.apply(white, Learning.index(ls, listOf(11), white)).map { it.name }
         assertTrue("Oshawott" in surfers)
         assertFalse("Pikachu" in surfers)
         val gen1 = TestDex.gen(1)
-        val gen1Surf = q.apply(gen1, Learning.index(ls, listOf(1, 2))).map { it.name }
+        val gen1Surf = q.apply(gen1, Learning.index(ls, listOf(1, 2), gen1)).map { it.name }
         assertTrue("Lapras" in gen1Surf)
         assertFalse("Pikachu" in gen1Surf) // solo en Stadium
-        assertEquals(white.count { q.copy(moves = emptySet()).matches(it) }, q.apply(white, null).size)
+        assertEquals(white.count { q.copy(moves = Pick()).matches(it) }, q.apply(white, null).size)
+        // Los que no aprenden Surf.
+        val dry = Query(moves = Pick(no = setOf(57))).apply(white, Learning.index(ls, listOf(11), white)).map { it.name }
+        assertTrue("Pikachu" in dry && "Oshawott" !in dry)
+        // Enfado: Gible lo aprende por huevo, y Garchomp también (nace con él); Rayo, Raichu, y también
+        // Agilidad (solo la aprende Pikachu: antes de evolucionar).
+        val index = Learning.index(ls, listOf(11), white)
+        val outrage = Query(moves = Pick.of(200)).apply(white, index).map { it.name }
+        assertTrue("Gible" in outrage && "Garchomp" in outrage)
+        assertTrue("Raichu" in Query(moves = Pick.of(97)).apply(white, index).map { it.name })
     }
 
     @Test
@@ -190,22 +199,33 @@ class LearnsetsTest {
     @Test
     fun stateCodec() {
         val q = MoveQuery(
-            sort = MoveSort.POWER, descending = true, types = setOf("fire"), typesNot = setOf("normal"),
-            categories = setOf(MoveCategory.SPECIAL), ways = setOf(LearnWay.MACHINE, LearnWay.EGG),
-            progress = 3, hidePost = true, hideTrade = true, hideMissing = true,
-            against = listOf("water", "ground"), hits = setOf(Hit.SUPER),
-            ranges = mapOf(MoveStat.POWER to Bounds(80, 120), MoveStat.PRIORITY to Bounds(1, 5)), neverMisses = true,
-            powerCases = setOf(PowerCase.WEIGHT), fixedDamage = setOf(FixedDamage.LEVEL), variableType = true,
-            effects = setOf(MoveEffect.PARALYSIS), statDirs = setOf(StatDir.UP_SELF), stats = setOf(StatKey.SPEED),
-            features = setOf(MoveFeature.CONTACT), boosts = setOf(AbilityBoost.TECHNICIAN),
-            targets = setOf(TargetGroup.SPREAD), gens = setOf(4, 5),
+            sort = MoveSort.POWER, descending = true, types = Pick(setOf("fire"), setOf("normal")),
+            categories = Pick.of(MoveCategory.SPECIAL), ways = Pick(setOf(LearnWay.MACHINE, LearnWay.EGG), setOf(LearnWay.TUTOR)),
+            learner = LearnerFilter(445, true, Pick(setOf(MonLearnWay.EGG), setOf(MonLearnWay.LEVEL))),
+            progress = 3, phases = Pick(no = setOf(Phase.POST, Phase.TRADE)),
+            against = listOf("water", "ground"), hits = Pick(setOf(Hit.SUPER), setOf(Hit.IMMUNE)),
+            ranges = mapOf(MoveStat.POWER to Bounds(80, 120), MoveStat.PRIORITY to Bounds(1, 5)), neverMisses = false,
+            powerCases = Pick(setOf(PowerCase.WEIGHT), setOf(PowerCase.HP)), fixedDamage = Pick.of(FixedDamage.LEVEL), variableType = true,
+            effects = Pick(setOf(MoveEffect.PARALYSIS), setOf(MoveEffect.FLINCH)), statDirs = Pick(setOf(StatDir.UP_SELF), setOf(StatDir.DOWN_SELF)),
+            stats = Pick.of(StatKey.SPEED),
+            features = Pick(setOf(MoveFeature.CONTACT), setOf(MoveFeature.RECOIL)), boosts = Pick.of(AbilityBoost.TECHNICIAN),
+            targets = Pick.of(TargetGroup.SPREAD), gens = Pick(setOf(4, 5), setOf(1)),
         )
         assertEquals(q, StateCodec.decodeMoveQuery(StateCodec.encode(q)))
         assertEquals(MoveQuery(), StateCodec.decodeMoveQuery("{rubbish"))
         // Lo guardado por la 0.5.0: "Solo MT/MO".
-        assertEquals(setOf(LearnWay.MACHINE), StateCodec.decodeMoveQuery("""{"onlyMachines":true}""").ways)
+        assertEquals(Pick.of(LearnWay.MACHINE), StateCodec.decodeMoveQuery("""{"onlyMachines":true}""").ways)
+        // Lo guardado por la 0.6.0.
+        val old = StateCodec.decodeMoveQuery(
+            """{"hidePost":true,"typesNot":["normal"],"neverMisses":true,"variableType":false,"features":["NO_CONTACT","SOUND"]}""",
+        )
+        assertEquals(Pick(no = setOf(Phase.POST)), old.phases)
+        assertEquals(Pick(no = setOf("normal")), old.types)
+        assertEquals(true, old.neverMisses)
+        assertEquals(null, old.variableType)
+        assertEquals(Pick(setOf(MoveFeature.SOUND), setOf(MoveFeature.CONTACT)), old.features)
         val versions = mapOf(4 to 9, 3 to 5)
         assertEquals(versions, StateCodec.decodeVersions(StateCodec.encodeVersions(versions)))
-        assertEquals(setOf(57, 89), StateCodec.decodeQuery(StateCodec.encode(Query(moves = setOf(57, 89)))).moves)
+        assertEquals(Pick.of(57, 89), StateCodec.decodeQuery(StateCodec.encode(Query(moves = Pick.of(57, 89)))).moves)
     }
 }
