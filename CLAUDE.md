@@ -404,6 +404,11 @@ banco de ideas.
   idénticos (salvo cómo agrupa las formas); en las demás, solo diferencias
   explicables (tutores de XD, formas de Deoxys, el Head Smash de Nosepass que
   está en los datos de HG/SS aunque no se pueda criar).
+  Dudas suyas ya comprobadas: Ferroseed tiene Drenadoras como movimiento
+  huevo YA en Negro/Blanco (no solo desde Negro 2/Blanco 2): PokeAPI
+  (black-white), Serebii (padres "in Black & White": Snivy, Cottonee...) y
+  pokemondb; en Blanco, padre Snivy/Servine/Serperior (Nv. 19/20, grupos Campo
+  y Planta) o el Cottonee del intercambio de Ciudad Esmalte.
 - **Orden de la aventura** (`ord`): cada lugar tiene su número (`LOC`); el
   progreso por medallas (`Progress` en `Query.kt`) corta en 50, 80, 100, 150,
   190, 230, 250, 284 y 310 (de 0 a 8 medallas).
@@ -587,6 +592,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - MOVIMIENTOS, lo que falta (suyo): columna y filtro "nº de MO que aprende",
   ordenar por ello; columnas de movimientos en la lista (aprende X: sí/no).
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
+- En la ficha del Pokémon, con cada movimiento huevo, quién se lo pasa en
+  Blanco (el padre, y si hace falta cadena de cría): que se vea por qué sale
+  (salió con Ferrothorn y Drenadoras, que él creía imposible en Blanco).
 - En la ficha del Pokémon, también lo que aprende antes de evolucionar (como
   pestaña de sus movimientos).
 - "Lo aprende" con varios Pokémon (un equipo: lo que aprende alguno / todos).
