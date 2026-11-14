@@ -5,6 +5,7 @@ package com.pokemetrics.app.ui.detail
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,11 @@ import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.LearnedMove
 import com.pokemetrics.app.model.Learning
+import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.Mon
+import com.pokemetrics.app.model.MonLearnWay
+import com.pokemetrics.app.model.MonRoute
+import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.ui.components.CategoryIcon
 import com.pokemetrics.app.ui.components.Pill
 import com.pokemetrics.app.ui.components.Section
@@ -46,6 +51,7 @@ import com.pokemetrics.app.ui.components.Segmented
 import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.components.TypeTag
 import com.pokemetrics.app.ui.components.numberOrDash
+import com.pokemetrics.app.ui.theme.phaseColor
 import com.pokemetrics.app.ui.theme.tabular
 
 /**
@@ -59,6 +65,8 @@ class MovesInput(
     val version: Int?,
     val species: Map<Int, Mon> = emptyMap(),
     val onShowAll: ((Int) -> Unit)? = null,
+    /** Cómo tiene cada movimiento cada Pokémon (por su id): con juego, el padre de cada movimiento huevo. */
+    val routes: ((Int) -> Map<Int, List<MonRoute>>?)? = null,
     val onVersion: (Int) -> Unit,
 )
 
@@ -94,6 +102,8 @@ fun MovesCard(m: Mon, d: Dex, ctx: GameContext, input: MovesInput, onOpenMove: (
     }
     var method by rememberSaveable(m.id) { mutableStateOf<LearnMethod?>(null) }
     val shown = method?.takeIf { it in groups } ?: groups.keys.firstOrNull()
+    // Con juego, en los movimientos huevo: quién se lo pasa (suyo, 0.10.0: que quede claro cómo lo aprende).
+    val routes = remember(input.routes, m.id) { input.routes?.invoke(m.id) }
     val versionName = version?.let { d.version(it)?.n }
 
     Section(
@@ -135,9 +145,20 @@ fun MovesCard(m: Mon, d: Dex, ctx: GameContext, input: MovesInput, onOpenMove: (
                     else -> null
                 }
                 HeaderRow(lead)
+                val egg = shown == LearnMethod.EGG
                 list.forEachIndexed { i, lm ->
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                    MoveLine(lm, lead != null) { onOpenMove(lm.move.id) }
+                    val route = if (egg) routes?.get(lm.move.id)?.firstOrNull { it.way == MonLearnWay.EGG && it.access != null } else null
+                    MoveLine(lm, lead != null, route) { onOpenMove(lm.move.id) }
+                }
+                if (egg && routes != null && list.isNotEmpty() && ctx.game != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Debajo de cada uno, el padre que se lo pasa en ${d.games[ctx.game]?.n ?: "el juego"} (el que antes se tiene). " +
+                            "Toca el movimiento para verlo explicado.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -166,14 +187,33 @@ private fun Cell(text: String, width: Dp, style: androidx.compose.ui.text.TextSt
     Text(text, Modifier.width(width), style = style, color = color, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
 }
 
+/** Quién le pasa el movimiento huevo, en pocas palabras: "♂ Snivy, Nv. 19", o que no hay padre en el juego. */
+private fun fatherText(r: MonRoute): String {
+    val f = r.father ?: return if (r.lightBall) "Madre con Bola Luminosa" else "Ningún padre en el juego lo sabe"
+    val how = r.fatherHow?.let { h ->
+        when (h.way) {
+            LearnWay.LEVEL -> h.level?.let { "Nv. $it" }
+            LearnWay.MACHINE -> h.source?.key
+            LearnWay.TUTOR -> "tutor"
+            LearnWay.EGG -> "por cría"
+        }
+    }
+    val where = when (r.fatherHow?.access?.phase) {
+        Phase.TRADE -> " · solo intercambiando"
+        Phase.NONE -> " · no está en el juego"
+        else -> ""
+    }
+    return "♂ ${f.name}" + (how?.let { ", $it" } ?: "") + where
+}
+
 @Composable
-private fun MoveLine(lm: LearnedMove, withLead: Boolean, onClick: () -> Unit) {
+private fun MoveLine(lm: LearnedMove, withLead: Boolean, route: MonRoute?, onClick: () -> Unit) {
     val mv = lm.move
     val numStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp).tabular()
     Row(
         Modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(if (route != null) 42.dp else 34.dp)
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
@@ -192,14 +232,25 @@ private fun MoveLine(lm: LearnedMove, withLead: Boolean, onClick: () -> Unit) {
                 maxLines = 1,
             )
         }
-        Text(
-            mv.name + if (lm.method == LearnMethod.LIGHT_BALL) " (Bola Luminosa)" else "",
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                mv.name + if (lm.method == LearnMethod.LIGHT_BALL) " (Bola Luminosa)" else "",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            route?.let { r ->
+                val off = !r.inGame
+                Text(
+                    fatherText(r),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = if (off) phaseColor(r.access?.phase ?: Phase.NONE) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Box(Modifier.width(TypeWidth), contentAlignment = Alignment.CenterStart) { TypeTag(mv.type) }
         Box(Modifier.width(CatWidth), contentAlignment = Alignment.CenterStart) { CategoryIcon(mv.category, 16.dp) }
         val muted = MaterialTheme.colorScheme.outline

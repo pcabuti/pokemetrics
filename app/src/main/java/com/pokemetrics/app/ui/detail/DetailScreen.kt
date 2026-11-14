@@ -97,12 +97,15 @@ fun DetailScreen(
     onOpenMove: (Int) -> Unit = {},
     onOpenAbility: (Int) -> Unit = {},
     onShowMoves: ((Int) -> Unit)? = null,
+    /** Abrir un movimiento sabiendo desde qué Pokémon (su ficha explica cómo lo aprende él). */
+    onOpenMoveOf: ((move: Int, mon: Int) -> Unit)? = null,
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
     val learnsets by vm.learnsets.collectAsStateWithLifecycle()
     val version by vm.version.collectAsStateWithLifecycle()
+    val routes by vm.learnerRoutes.collectAsStateWithLifecycle()
     val d = dex
     val byId = remember(mons) { mons.associateBy { it.id } }
     val bySpecies = remember(mons) { mons.filter { !it.isForm }.associateBy { it.number } }
@@ -176,8 +179,10 @@ fun DetailScreen(
                 } else {
                     DetailPage(
                         pm, d, ctx, mons, bySpecies, onOpen,
-                        moves = MovesInput(learnsets, version, bySpecies, onShowMoves) { v -> vm.setVersion(ctx.effectiveGen(d), v) },
-                        onOpenMove = onOpenMove,
+                        moves = MovesInput(learnsets, version, bySpecies, onShowMoves, routes = routes) { v ->
+                            vm.setVersion(ctx.effectiveGen(d), v)
+                        },
+                        onOpenMove = { mv -> if (onOpenMoveOf != null) onOpenMoveOf(mv, pm.id) else onOpenMove(mv) },
                         onOpenAbility = onOpenAbility,
                     )
                 }

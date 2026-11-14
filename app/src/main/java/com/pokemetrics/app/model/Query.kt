@@ -188,6 +188,8 @@ data class Query(
     val abilities: Pick<Int> = Pick(),
     // Movimientos: aprende todos los pedidos y ninguno de los excluidos (en el juego, o en algún juego de la generación)
     val moves: Pick<Int> = Pick(),
+    // Con juego: los pedidos, sin intercambios (todos se tienen con lo del juego); tachado, alguno solo intercambiando
+    val movesInGame: Boolean? = null,
     // Cría
     val eggGroups: Pick<String> = Pick(),
     val genders: Pick<GenderKind> = Pick(),
@@ -199,7 +201,7 @@ data class Query(
     val colors: Pick<String> = Pick(),
 ) {
     /** [learn]: lo que puede aprender cada uno (null: aún no se sabe y no se filtra por ello). */
-    fun matches(m: Mon, learn: MoveIndex? = null): Boolean {
+    fun matches(m: Mon, learn: MoveIndex? = null, inGame: MoveIndex? = null): Boolean {
         val gen = m.gen
         if (!showForms && m.isForm) return false
 
@@ -258,6 +260,9 @@ data class Query(
 
         if (gen >= 3 && !abilities.admitsAny(m.abilities.map { it.id })) return false
         if (moves.isNotEmpty && learn != null && !moves.admitsAll(learn.movesOf(m))) return false
+        if (movesInGame != null && moves.yes.isNotEmpty() && inGame != null) {
+            if (inGame.movesOf(m).containsAll(moves.yes) != movesInGame) return false
+        }
 
         if (gen >= 2) {
             if (!eggGroups.admitsAny(m.speciesEntry.eg)) return false
@@ -276,11 +281,11 @@ data class Query(
     }
 
     /** Filtra, busca y ordena. */
-    fun apply(mons: List<Mon>, learn: MoveIndex? = null): List<Mon> {
+    fun apply(mons: List<Mon>, learn: MoveIndex? = null, inGame: MoveIndex? = null): List<Mon> {
         val needle = TextSearch.normalize(search)
         val number = search.trim().toIntOrNull()
         val found = mons.filter { m ->
-            matches(m, learn) && (needle.isEmpty() || TextSearch.matches(m, needle, number))
+            matches(m, learn, inGame) && (needle.isEmpty() || TextSearch.matches(m, needle, number))
         }
         return found.sortedWith(comparator())
     }

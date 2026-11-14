@@ -81,6 +81,7 @@ import com.pokemetrics.app.model.Hit
 import com.pokemetrics.app.model.MAX_GEN
 import com.pokemetrics.app.model.Move
 import com.pokemetrics.app.model.MoveFilterChip
+import com.pokemetrics.app.model.MonRoute
 import com.pokemetrics.app.model.MoveSort
 import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.PokeType
@@ -238,6 +239,12 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) 
                 } else {
                     null
                 },
+                // Con un Pokémon elegido en "Lo aprende": cómo lo aprende él (suyo, 0.10.0).
+                howOf = if (query.learner?.learning == true && e.learnerRoutes != null) {
+                    { m: Move -> query.bestRoute(e, m) }
+                } else {
+                    null
+                },
                 sort = query.effectiveSort(e),
                 descending = query.descending,
                 listState = listState,
@@ -291,6 +298,9 @@ private val TableEnd = 8.dp
 /** Una columna de la tabla de movimientos: su orden, su cabecera y su ancho (a letra normal). */
 @Immutable
 private enum class MoveColumn(val sort: MoveSort, val width: Dp, val end: Boolean) {
+    /** Con un Pokémon elegido en "Lo aprende": cómo lo aprende él ("Nv. 19", "MT26", "Huevo" con el padre...). */
+    HOW(MoveSort.HOW, 80.dp, false),
+
     /** El multiplicador contra los tipos elegidos en la eficacia (solo si hay). */
     EFFECT(MoveSort.EFFECT, 34.dp, true),
     TYPE(MoveSort.TYPE, 40.dp, false),
@@ -319,6 +329,7 @@ private fun MoveTable(
     versionShort: String?,
     against: List<PokeType>,
     accessOf: ((Move) -> Access)?,
+    howOf: ((Move) -> MonRoute?)?,
     sort: MoveSort,
     descending: Boolean,
     listState: androidx.compose.foundation.lazy.LazyListState,
@@ -332,9 +343,11 @@ private fun MoveTable(
     val sizes = remember(fontScale) { MoveTableSizes(fontScale) }
     val hasAgainst = against.isNotEmpty()
     val hasAccess = accessOf != null
-    val columns = remember(version, hasAgainst, hasAccess) {
+    val hasHow = howOf != null
+    val columns = remember(version, hasAgainst, hasAccess, hasHow) {
         MoveColumn.entries.filter {
             when (it) {
+                MoveColumn.HOW -> hasHow
                 MoveColumn.MACHINE -> version != null
                 MoveColumn.EFFECT -> hasAgainst
                 MoveColumn.ACCESS -> hasAccess
@@ -342,7 +355,7 @@ private fun MoveTable(
             }
         }
     }
-    val cells = remember(dex, against, accessOf) { MoveCells(dex, against, accessOf) }
+    val cells = remember(dex, against, accessOf, howOf) { MoveCells(dex, against, accessOf, howOf) }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -389,9 +402,15 @@ private fun MoveTable(
 }
 
 /** Lo que se calcula de cada movimiento para sus celdas: la eficacia y cuándo se tiene. */
-private class MoveCells(val dex: Dex, val against: List<PokeType>, val accessOf: ((Move) -> Access)?) {
+private class MoveCells(
+    val dex: Dex,
+    val against: List<PokeType>,
+    val accessOf: ((Move) -> Access)?,
+    val howOf: ((Move) -> MonRoute?)?,
+) {
     fun effect(m: Move): Int? = if (against.isEmpty()) null else Effectiveness.of(dex, m, against)
     fun access(m: Move): Access? = accessOf?.invoke(m)
+    fun how(m: Move): MonRoute? = howOf?.invoke(m)
 }
 
 private fun bubble(m: Move, sort: MoveSort, version: Int?, cells: MoveCells): String = when (sort) {
@@ -406,6 +425,7 @@ private fun bubble(m: Move, sort: MoveSort, version: Int?, cells: MoveCells): St
     MoveSort.GEN -> "Gen ${m.originGen}"
     MoveSort.EFFECT -> cells.effect(m)?.let { Effectiveness.label(it) } ?: "—"
     MoveSort.ACCESS -> cells.access(m)?.label ?: "—"
+    MoveSort.HOW -> cells.how(m)?.short ?: "—"
 }
 
 private val headerStyle: TextStyle
@@ -453,6 +473,7 @@ private fun Header(
                     MoveColumn.MACHINE -> "MT"
                     MoveColumn.EFFECT -> "Efic."
                     MoveColumn.ACCESS -> "Med."
+                    MoveColumn.HOW -> "Cómo"
                 }
                 HeaderLabel(label, sort == c.sort, descending, Modifier.width(widths.getValue(c)), end = c.end) { onSort(c.sort) }
             }
@@ -557,6 +578,7 @@ private fun MoveRow(
                         MoveColumn.MACHINE -> Num(version?.let { m.machine(it) }.orEmpty(), sort == c.sort, small = true)
                         MoveColumn.EFFECT -> EffectCell(cells.effect(m))
                         MoveColumn.ACCESS -> AccessCell(cells.access(m), sort == c.sort)
+                        MoveColumn.HOW -> HowCell(cells.how(m), sort == c.sort)
                     }
                 }
             }
@@ -602,6 +624,41 @@ private fun AccessCell(a: Access?, strong: Boolean) {
         maxLines = 1,
         softWrap = false,
     )
+}
+
+/**
+ * Cómo lo aprende el Pokémon elegido: arriba la forma ("Nv. 19", "MT26",
+ * "Huevo", "Preev."), debajo con quién (el padre, la preevolución). Si solo
+ * se puede intercambiando o trayendo algo de otro juego, en el color de esa fase.
+ */
+@Composable
+private fun HowCell(r: MonRoute?, strong: Boolean) {
+    if (r == null) {
+        Text("—", style = numberStyle, color = MaterialTheme.colorScheme.outline, maxLines = 1)
+        return
+    }
+    val phase = r.access?.phase
+    val off = phase != null && phase != Phase.PRE && phase != Phase.POST
+    val color = if (off) phaseColor(phase!!) else MaterialTheme.colorScheme.onSurface
+    Column(verticalArrangement = Arrangement.Center) {
+        Text(
+            r.short,
+            style = numberStyle,
+            color = color,
+            fontWeight = if (strong) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+        )
+        r.shortDetail?.let { detail ->
+            Text(
+                detail,
+                style = numberStyle.copy(fontSize = 10.sp, lineHeight = 11.sp),
+                color = if (off) color else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable

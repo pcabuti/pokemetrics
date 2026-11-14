@@ -68,6 +68,7 @@ object StateCodec {
         tri("x4", q.x4)
         pickInts("abilities", q.abilities)
         pickInts("moves", q.moves)
+        put("movesInGame", q.movesInGame)
         pickStrings("eggGroups", q.eggGroups)
         pickEnums("genders", q.genders)
         pickEnums("categories", q.categories)
@@ -117,6 +118,7 @@ object StateCodec {
             x4 = o.tri("x4") ?: if (o.bool("hasX4") == true) true else null,
             abilities = o.pickInts("abilities"),
             moves = o.pickInts("moves"),
+            movesInGame = o.bool("movesInGame"),
             eggGroups = o.pickStrings("eggGroups"),
             genders = o.pickEnums("genders"),
             categories = o.pickEnums("categories"),
@@ -157,6 +159,7 @@ object StateCodec {
                     put("mon", l.mon)
                     put("learns", l.learns)
                     pickEnums("ways", l.ways)
+                    put("inGame", l.inGame)
                 },
             )
         }
@@ -197,7 +200,9 @@ object StateCodec {
         }
         val learner = (o["learner"] as? JsonObject)?.let { l ->
             // "learns" nulo: elegido, pero sin filtrar (desde la 0.8.0); sin la clave, lo aprende.
-            l.int("mon")?.let { LearnerFilter(it, if ("learns" in l) l.bool("learns") else true, l.pickEnums("ways")) }
+            l.int("mon")?.let {
+                LearnerFilter(it, if ("learns" in l) l.bool("learns") else true, l.pickEnums("ways"), inGame = l.bool("inGame"))
+            }
         }
         return MoveQuery(
             sort = o.enumOf("sort", d.sort),

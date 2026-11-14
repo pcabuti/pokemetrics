@@ -175,7 +175,13 @@ fun AppNavHost() {
             composable(Section.MOVES.route) { entry ->
                 MovesScreen(
                     vm = vm,
-                    onOpen = { id -> if (entry.isActive()) nav.navigate("move/$id") },
+                    // Con un Pokémon elegido en "Lo aprende", la ficha explica cómo lo aprende él.
+                    onOpen = { id ->
+                        if (entry.isActive()) {
+                            val mon = vm.moveQuery.value.learner?.takeIf { it.learning }?.mon
+                            nav.navigate(if (mon != null) "move/$id?mon=$mon" else "move/$id")
+                        }
+                    },
                     onFilters = { if (entry.isActive()) nav.navigate("moveFilters") },
                 )
             }
@@ -245,6 +251,7 @@ fun AppNavHost() {
                     onBack = { if (entry.isActive()) nav.popBackStack() },
                     onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
                     onOpenMove = { id -> if (entry.isActive()) nav.navigate("move/$id") },
+                    onOpenMoveOf = { id, mon -> if (entry.isActive()) nav.navigate("move/$id?mon=$mon") },
                     onOpenAbility = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
                     onShowMoves = { id ->
                         if (entry.isActive()) {
@@ -254,10 +261,20 @@ fun AppNavHost() {
                     },
                 )
             }
-            composable("move/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
+            composable(
+                "move/{id}?mon={mon}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.IntType },
+                    navArgument("mon") {
+                        type = NavType.IntType
+                        defaultValue = -1
+                    },
+                ),
+            ) { entry ->
                 MoveDetailScreen(
                     vm = vm,
                     id = entry.arguments?.getInt("id") ?: 0,
+                    monId = entry.arguments?.getInt("mon")?.takeIf { it >= 0 },
                     onBack = { if (entry.isActive()) nav.popBackStack() },
                     onOpenMon = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
                     onShowInList = { move ->

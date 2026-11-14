@@ -15,6 +15,8 @@ enum class MoveSort(val label: String, val header: String) {
     EFFECT("Eficacia", "Efic."),
     /** Cuándo se tiene en el juego (solo con juego). */
     ACCESS("Medallas", "Med."),
+    /** Cómo lo aprende el Pokémon elegido en "Lo aprende un Pokémon" (solo si hay). */
+    HOW("Cómo lo aprende", "Cómo"),
 }
 
 /**
@@ -32,20 +34,35 @@ class MoveEnv(
     val ways: Map<Int, Set<LearnWay>>? = null,
     val access: Map<Int, MoveAccess>? = null,
     val learnerWays: ((Int) -> Map<Int, Set<MonLearnWay>>?)? = null,
+    /** Como [learnerWays], con el detalle de cada forma y, con juego, cuándo y con quién ([MonLearn]). */
+    val learnerRoutes: ((Int) -> Map<Int, List<MonRoute>>?)? = null,
 ) {
     fun accessOf(m: Move): MoveAccess = access?.get(m.id) ?: MoveAccess.EMPTY
+
+    /** Cómo tiene [m] el Pokémon [mon] (vacío si no lo aprende; null si aún no se sabe). */
+    fun routesOf(mon: Int, m: Move): List<MonRoute>? {
+        val index = learnerRoutes ?: return null
+        return index(mon)?.get(m.id).orEmpty()
+    }
 }
 
 /**
  * El filtro "Lo aprende un Pokémon": [mon] (su id), si lo aprende o no
  * ([learns]: con, tachado o, null, da igual: el Pokémon queda elegido pero no
- * filtra) y, si lo aprende, de qué formas sí y de cuáles no ([ways]).
+ * filtra) y, si lo aprende, de qué formas sí y de cuáles no ([ways]). Con
+ * juego, [inGame] (suyo, 0.10.0: "lo aprende sin intercambios"): con, que lo
+ * pueda tener con lo que hay en el juego (por alguna de las formas pedidas);
+ * tachado, que solo intercambiando o trayendo algo de otro juego.
  */
 data class LearnerFilter(
     val mon: Int,
     val learns: Boolean? = true,
     val ways: Pick<MonLearnWay> = Pick(),
-)
+    val inGame: Boolean? = null,
+) {
+    /** Hay un Pokémon elegido y lo que se mira es lo que aprende (no lo que no aprende). */
+    val learning: Boolean get() = learns != false
+}
 
 /**
  * La búsqueda, el orden y los filtros de la lista de movimientos. Casi todo
@@ -89,9 +106,27 @@ data class MoveQuery(
 ) {
     val gameFiltered: Boolean get() = progress != null || phases.isNotEmpty
 
-    /** Cuándo se tiene, por las formas pedidas en "Cómo se aprende" (si hay). */
-    fun accessIn(env: MoveEnv, m: Move): Access =
-        env.accessOf(m).let { if (ways.yes.isEmpty()) it.best else it.bestOf(ways.yes) }
+    /**
+     * Cuándo se tiene: con un Pokémon elegido en "Lo aprende", cuándo lo tiene
+     * él (por las formas pedidas ahí, si hay); si no, cualquiera, por las
+     * formas pedidas en "Cómo se aprende" (si hay).
+     */
+    fun accessIn(env: MoveEnv, m: Move): Access {
+        val l = learner
+        if (l != null && l.learning) {
+            val routes = env.routesOf(l.mon, m)
+            if (routes != null) {
+                return MonLearn.admitted(routes, l.ways).mapNotNull { it.access }.minOrNull() ?: Access.NONE
+            }
+        }
+        return env.accessOf(m).let { if (ways.yes.isEmpty()) it.best else it.bestOf(ways.yes) }
+    }
+
+    /** Con un Pokémon elegido en "Lo aprende": la mejor forma de que lo tenga (de las pedidas ahí, si hay). */
+    fun bestRoute(env: MoveEnv, m: Move): MonRoute? {
+        val l = learner?.takeIf { it.learning } ?: return null
+        return MonLearn.admitted(env.routesOf(l.mon, m) ?: return null, l.ways).firstOrNull()
+    }
 
     fun matches(m: Move, env: MoveEnv): Boolean {
         val gen = m.gen
@@ -122,6 +157,15 @@ data class MoveQuery(
                     true -> if (how.isEmpty() || !l.ways.admitsAny(how)) return false
                     false -> if (how.isNotEmpty()) return false
                     null -> Unit
+                }
+            }
+            // Sin intercambios: alguna de sus formas (de las pedidas) se tiene en el juego; tachado, ninguna.
+            val inGame = l.inGame
+            if (inGame != null && l.learns == true && env.access != null) {
+                val routes = env.routesOf(l.mon, m)
+                if (routes != null) {
+                    val ok = MonLearn.admitted(routes, l.ways).any { it.inGame }
+                    if (routes.isEmpty() || ok != inGame) return false
                 }
             }
         }
@@ -205,6 +249,7 @@ data class MoveQuery(
     fun effectiveSort(env: MoveEnv): MoveSort = when {
         sort == MoveSort.EFFECT && against.isEmpty() -> MoveSort.NAME
         sort == MoveSort.ACCESS && env.access == null -> MoveSort.NAME
+        sort == MoveSort.HOW && learner?.learning != true -> MoveSort.NAME
         else -> sort
     }
 
@@ -230,6 +275,7 @@ data class MoveQuery(
                 val a = accessIn(env, m)
                 if (a.phase == Phase.NONE) null else a.phase.ordinal * 100_000 + (a.order ?: 99_999)
             }
+            MoveSort.HOW -> { m -> bestRoute(env, m)?.rank }
             MoveSort.NAME -> { _ -> 0 }
         }
         return Comparator<Move> { a, b ->
@@ -335,6 +381,11 @@ fun MoveQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean, learnerName: S
                 if (l.ways.no.isNotEmpty()) append(if (l.ways.yes.isEmpty()) ", no " else "; no ")
                     .append(joinWords(l.ways.no.sorted().map { lower(it.label) }, "ni"))
             }
+        } + when {
+            !hasGame || l.learns != true -> ""
+            l.inGame == true -> ", sin intercambios"
+            l.inGame == false -> ", solo intercambiando"
+            else -> ""
         }
         add(MoveFilterGroup.LEARNER, text) { q -> q.copy(learner = null) }
     }

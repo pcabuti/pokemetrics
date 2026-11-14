@@ -102,6 +102,9 @@ class MoveAccess(val routes: Map<LearnWay, MoveRoute>, always: Boolean = false) 
  */
 object MoveAccessCalc {
 
+    /** Solo cuándo se tiene cada movimiento (lo de [computeAll] sin las crías ni los padres). */
+    fun compute(ls: Learnsets, game: GameJson, mons: List<Mon>): Map<Int, MoveAccess> = computeAll(ls, game, mons).access
+
     /**
      * Entre dos formas igual de buenas, la del Pokémon que antes se tiene (con
      * una MT, el primero que puede aprenderla), al nivel más bajo, el de menor número.
@@ -114,46 +117,24 @@ object MoveAccessCalc {
         { it.mon.id },
     )
 
-    /** Nidoran♂ y Volbeat nacen de hembras de otra especie (Nidoran♀, Illumise). */
     /** Forcejeo. */
     const val STRUGGLE = 165
 
-    private val EXTRA_MOTHERS = mapOf(32 to listOf(29), 313 to listOf(314))
-
-    fun compute(ls: Learnsets, game: GameJson, mons: List<Mon>): Map<Int, MoveAccess> {
+    /**
+     * Todo lo del juego: cuándo se tiene cada movimiento ([GameMoves.access]),
+     * la mejor forma de que nazca cada cría con él y cómo lo sabe cada padre
+     * (para explicar cómo lo tiene un Pokémon concreto: [MonLearn]).
+     */
+    fun computeAll(ls: Learnsets, game: GameJson, mons: List<Mon>): GameMoves {
         val version = game.vg
         val byId = mons.associateBy { it.id }
-        val species = mons.filter { !it.isForm }.associateBy { it.number }
+        val breeding = Breeding(mons)
         val dayCare = game.dayCare?.let { Access(Phase.PRE, it.order) } ?: Access.NONE
-
-        // Familias: por la especie de la que viene todo.
-        fun root(n: Int): Int {
-            var cur = n
-            var guard = 0
-            while (guard++ < 5) cur = species[cur]?.pre ?: break
-            return cur
-        }
-        val families = species.values.groupBy { root(it.number) }
-        fun family(n: Int): List<Mon> = families[root(n)].orEmpty()
-        fun descendants(m: Mon): List<Mon> {
-            val out = ArrayList<Mon>()
-            val queue = ArrayDeque(listOf(m.number))
-            while (queue.isNotEmpty()) {
-                val n = queue.removeFirst()
-                val s = species[n] ?: continue
-                out += s
-                queue.addAll(s.next)
-            }
-            return out
-        }
-        fun breedable(m: Mon) = "no-eggs" !in m.speciesEntry.eg
-        fun canBeMale(m: Mon) = m.genderRate in 0..7
-        fun canBeFemale(m: Mon) = m.genderRate in 1..8
-        fun eggGroups(m: Mon) = m.speciesEntry.eg.filter { it != "no-eggs" && it != "ditto" }
-        fun mothers(child: Mon): List<Mon> {
-            val extra = EXTRA_MOTHERS[child.number].orEmpty().flatMap { family(it) }
-            return (family(child.number) + extra).filter { canBeFemale(it) && breedable(it) }
-        }
+        fun descendants(m: Mon) = breeding.descendants(m)
+        fun breedable(m: Mon) = breeding.breedable(m)
+        fun canBeMale(m: Mon) = breeding.canBeMale(m)
+        fun eggGroups(m: Mon) = breeding.eggGroups(m)
+        fun mothers(child: Mon) = breeding.mothers(child)
 
         // Quién aprende qué en el juego, y cómo.
         class Direct(val mon: Mon, val way: LearnWay, val level: Int?)
@@ -180,6 +161,8 @@ object MoveAccessCalc {
         }
 
         val out = HashMap<Int, MoveAccess>()
+        val eggOut = HashMap<Int, Map<Int, MoveRoute>>()
+        val fatherOut = HashMap<Int, Map<Int, MoveRoute>>()
         for (move in direct.keys + eggChildren.keys) {
             val sources = game.moveSources[move].orEmpty()
             val machine = sources.firstOrNull { it.key.startsWith("MT") || it.key.startsWith("MO") }
@@ -189,16 +172,24 @@ object MoveAccessCalc {
                 val cur = routes[r.way]
                 if (cur == null || ROUTE_ORDER.compare(r, cur) < 0) routes[r.way] = r
             }
-            // Padres posibles, por grupo huevo: lo antes que se tiene uno que lo sepa.
+            // Padres posibles, por grupo huevo: lo antes que se tiene uno que lo sepa. También
+            // los que no están en el juego (para decir con quién se podría, trayéndolo de otro).
             val fathers = HashMap<String, Pair<Access, Mon>>()
-            fun offerFather(m: Mon, acc: Access): Boolean {
-                if (!canBeMale(m) || !breedable(m) || acc.phase == Phase.NONE) return false
+            // Cómo lo sabe cada padre (lo mejor de cada uno).
+            val fatherHow = HashMap<Int, MoveRoute>()
+            fun offerFather(m: Mon, acc: Access, how: MoveRoute): Boolean {
+                if (!canBeMale(m) || !breedable(m)) return false
+                val known = fatherHow[m.id]
+                if (known == null || acc < known.access) fatherHow[m.id] = how.copy(access = acc)
                 var changed = false
                 for (g in eggGroups(m)) {
                     val cur = fathers[g]
                     if (cur == null || acc < cur.first) {
                         fathers[g] = acc to m
                         changed = true
+                    } else if (acc.compareTo(cur.first) == 0 && m.number < cur.second.number) {
+                        // A la par, el de menor número (Cottonee antes que Whimsicott): no cambia nada más.
+                        fathers[g] = acc to m
                     }
                 }
                 return changed
@@ -215,8 +206,9 @@ object MoveAccessCalc {
                     LearnWay.TUTOR -> tutor
                     else -> null
                 }
-                offer(MoveRoute(d.way, acc, d.mon, level = d.level, source = source))
-                offerFather(d.mon, acc)
+                val route = MoveRoute(d.way, acc, d.mon, level = d.level, source = source)
+                offer(route)
+                offerFather(d.mon, acc, route)
             }
 
             val children = eggChildren[move].orEmpty()
@@ -237,22 +229,92 @@ object MoveAccessCalc {
                             for ((acc, father) in candidates) {
                                 val cur = eggBest[child.id]
                                 if (cur == null || acc < cur.access) {
-                                    eggBest[child.id] = MoveRoute(LearnWay.EGG, acc, child, father = father)
+                                    val route = MoveRoute(LearnWay.EGG, acc, child, father = father)
+                                    eggBest[child.id] = route
                                     // La cría (y sus evoluciones) ya puede ser padre.
                                     for (d in descendants(child)) {
                                         val a = if (d.id == child.id) acc else acc and Access.of(d.availability)
-                                        if (offerFather(d, a)) changed = true
+                                        if (offerFather(d, a, route)) changed = true
                                     }
                                 }
                             }
                         }
                     }
                 }
-                eggBest.values.forEach(::offer)
+                // Lo que no se consigue en el juego no cuenta para cuándo se tiene (sí para explicarlo).
+                eggBest.values.filter { it.access.phase != Phase.NONE }.forEach(::offer)
+                eggOut[move] = eggBest
             }
+            if (fatherHow.isNotEmpty()) fatherOut[move] = fatherHow
             if (routes.isNotEmpty()) out[move] = MoveAccess(routes)
         }
         out[STRUGGLE] = MoveAccess(emptyMap(), always = true)
+        return GameMoves(game, out, eggOut, fatherOut, breeding)
+    }
+}
+
+/**
+ * Lo calculado de un juego: cuándo se tiene cada movimiento ([access]), por
+ * movimiento la mejor forma de que nazca cada cría con él ([egg], por id de la
+ * cría; también si el padre no está en el juego, con fase NONE) y cómo lo sabe
+ * cada padre posible ([fatherHow], por id del padre).
+ */
+class GameMoves(
+    val game: GameJson,
+    val access: Map<Int, MoveAccess>,
+    val egg: Map<Int, Map<Int, MoveRoute>>,
+    val fatherHow: Map<Int, Map<Int, MoveRoute>>,
+    val breeding: Breeding,
+) {
+    /** La MT/MO o el tutor de [move] en el juego (dónde y cuándo). */
+    fun machineOf(move: Int): MoveSourceJson? =
+        game.moveSources[move].orEmpty().firstOrNull { it.key.startsWith("MT") || it.key.startsWith("MO") }
+
+    fun tutorOf(move: Int): MoveSourceJson? = game.moveSources[move].orEmpty().firstOrNull { it.key == "tutor" }
+}
+
+/** Familias y cría: quién puede ser madre de quién y quién puede ser padre. */
+class Breeding(mons: List<Mon>) {
+    private val species = mons.filter { !it.isForm }.associateBy { it.number }
+
+    /** La especie de la que viene toda la familia. */
+    fun root(n: Int): Int {
+        var cur = n
+        var guard = 0
+        while (guard++ < 5) cur = species[cur]?.pre ?: break
+        return cur
+    }
+
+    private val families = species.values.groupBy { root(it.number) }
+
+    fun family(n: Int): List<Mon> = families[root(n)].orEmpty()
+
+    /** Él y todo lo que viene de él. */
+    fun descendants(m: Mon): List<Mon> {
+        val out = ArrayList<Mon>()
+        val queue = ArrayDeque(listOf(m.number))
+        while (queue.isNotEmpty()) {
+            val n = queue.removeFirst()
+            val s = species[n] ?: continue
+            out += s
+            queue.addAll(s.next)
+        }
         return out
+    }
+
+    fun breedable(m: Mon) = "no-eggs" !in m.speciesEntry.eg
+    fun canBeMale(m: Mon) = m.genderRate in 0..7
+    fun canBeFemale(m: Mon) = m.genderRate in 1..8
+    fun eggGroups(m: Mon) = m.speciesEntry.eg.filter { it != "no-eggs" && it != "ditto" }
+
+    /** Las hembras de las que nace [child] (las de su familia; Nidoran♂ y Volbeat, de Nidoran♀ e Illumise). */
+    fun mothers(child: Mon): List<Mon> {
+        val extra = EXTRA_MOTHERS[child.number].orEmpty().flatMap { family(it) }
+        return (family(child.number) + extra).filter { canBeFemale(it) && breedable(it) }
+    }
+
+    private companion object {
+        /** Nidoran♂ y Volbeat nacen de hembras de otra especie (Nidoran♀, Illumise). */
+        val EXTRA_MOTHERS = mapOf(32 to listOf(29), 313 to listOf(314))
     }
 }

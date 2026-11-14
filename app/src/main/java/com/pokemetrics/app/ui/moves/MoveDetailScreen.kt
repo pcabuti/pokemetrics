@@ -57,11 +57,14 @@ import com.pokemetrics.app.data.Learnsets
 import com.pokemetrics.app.data.MoveVariantJson
 import com.pokemetrics.app.data.NoteJson
 import com.pokemetrics.app.model.Access
+import com.pokemetrics.app.model.Breeding
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.Learning
 import com.pokemetrics.app.model.Mon
+import com.pokemetrics.app.model.MonLearnWay
+import com.pokemetrics.app.model.MonRoute
 import com.pokemetrics.app.model.Move
 import com.pokemetrics.app.model.MoveAccess
 import com.pokemetrics.app.model.MoveCategory
@@ -104,6 +107,7 @@ fun MoveDetailScreen(
     onBack: () -> Unit,
     onOpenMon: (Int) -> Unit,
     onShowInList: (Int) -> Unit,
+    monId: Int? = null,
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
@@ -111,7 +115,13 @@ fun MoveDetailScreen(
     val learnsets by vm.learnsets.collectAsStateWithLifecycle()
     val version by vm.version.collectAsStateWithLifecycle()
     val access by vm.moveAccess.collectAsStateWithLifecycle()
+    val routesIndex by vm.learnerRoutes.collectAsStateWithLifecycle()
+    val gameMoves by vm.gameMoves.collectAsStateWithLifecycle()
     val d = dex
+    // De quién se explica cómo lo aprende: el de "Lo aprende" o el de la ficha de la que se viene.
+    val learner = remember(mons, monId) { monId?.let { id -> mons.firstOrNull { it.id == id } } }
+    val learnerRoutes = remember(routesIndex, learner) { learner?.let { routesIndex?.invoke(it.id) } }
+    val breeding = remember(gameMoves, mons) { gameMoves?.breeding ?: Breeding(mons) }
 
     val ids = remember(id) {
         val list = vm.moveResults.value.map { it.id }
@@ -179,6 +189,16 @@ fun MoveDetailScreen(
                     move, d, ctx, mons, learnsets, version,
                     access = if (ctx.game == null) null else (access?.get(move.id) ?: if (access == null) null else MoveAccess.EMPTY),
                     accessLoading = ctx.game != null && access == null,
+                    learner = learner?.let { mon ->
+                        LearnerInfo(
+                            mon = mon,
+                            routes = learnerRoutes?.get(move.id),
+                            breeding = breeding,
+                            dayCare = gameMoves?.game?.dayCare?.where,
+                            gameName = ctx.game?.let { d.games[it]?.n },
+                            versionName = version?.let { d.version(it)?.n },
+                        )
+                    },
                     onVersion = { v -> vm.setVersion(gen, v) },
                     onOpenMon = onOpenMon,
                     onShowInList = { onShowInList(move.id) },
@@ -198,6 +218,7 @@ private fun MovePage(
     version: Int?,
     access: MoveAccess?,
     accessLoading: Boolean,
+    learner: LearnerInfo?,
     onVersion: (Int) -> Unit,
     onOpenMon: (Int) -> Unit,
     onShowInList: () -> Unit,
@@ -220,6 +241,10 @@ private fun MovePage(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
     ) {
         item { MoveHeader(m, version) }
+        if (learner != null) {
+            item { Spacer(Modifier.height(12.dp)) }
+            item { LearnerCard(learner, onOpenMon) }
+        }
         item { Spacer(Modifier.height(12.dp)) }
         item { WhatItDoes(m) }
         val concepts = m.mechanicKeys.mapNotNull { d.mechanic(it, m.gen) }
@@ -381,6 +406,111 @@ private fun RouteRow(r: MoveRoute, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         AccessTag(r.access)
+    }
+}
+
+/** Lo que hace falta para explicar cómo lo aprende un Pokémon concreto. */
+private class LearnerInfo(
+    val mon: Mon,
+    /** Sus formas de tenerlo (vacío: no lo aprende; null: aún sin leer). */
+    val routes: List<MonRoute>?,
+    val breeding: Breeding,
+    val dayCare: String?,
+    val gameName: String?,
+    val versionName: String?,
+)
+
+/**
+ * Cómo lo aprende el Pokémon elegido en "Lo aprende" (o el de la ficha de la
+ * que se viene), explicado (suyo, 0.10.0: "que quede claro cómo lo aprende"):
+ * cada forma con lo que hace falta (el nivel, la MT y dónde está, la madre y
+ * el padre de la cría y cómo lo sabe él...) y, con juego, cuándo; tocar el
+ * padre o la preevolución abre su ficha.
+ */
+@Composable
+private fun LearnerCard(info: LearnerInfo, onOpenMon: (Int) -> Unit) {
+    val routes = info.routes
+    val mon = info.mon
+    val best = routes?.firstOrNull()?.access
+    Section(
+        "Cómo lo aprende ${mon.displayName}",
+        subtitle = when {
+            routes == null -> "Cargando…"
+            routes.isEmpty() -> "No lo aprende" + (info.versionName?.let { " en $it" } ?: "")
+            info.gameName == null -> info.versionName?.let { "En $it" }
+            best == null -> "En ${info.gameName}"
+            best.obtainable -> "En ${info.gameName} · como pronto: ${best.label.replaceFirstChar { it.lowercase() }}"
+            best.phase == Phase.TRADE -> "En ${info.gameName}, solo intercambiando"
+            else -> "En ${info.gameName}, solo trayendo algo de otro juego"
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PokeImage(Sprites.icon(mon.id, mon.gen), Modifier.size(40.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                when {
+                    routes == null -> ""
+                    routes.isEmpty() -> "Ni subiendo de nivel, ni con MT/MO, tutor o cría, ni antes de evolucionar (sin contar eventos)."
+                    routes.size == 1 -> "De una forma:"
+                    else -> "De ${routes.size} formas (la que antes se tiene, primero):"
+                },
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        routes.orEmpty().forEachIndexed { i, r ->
+            Spacer(Modifier.height(8.dp))
+            if (i > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(Modifier.height(8.dp))
+            }
+            val (title, lines) = r.explain(mon, info.breeding, info.dayCare)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                r.access?.let { AccessTag(it) }
+            }
+            lines.forEach { line ->
+                Spacer(Modifier.height(3.dp))
+                Text(line, style = MaterialTheme.typography.bodyMedium)
+            }
+            // Con quién: el padre de la cría o la preevolución (tocar abre su ficha).
+            val who = when (r.way) {
+                MonLearnWay.EGG -> r.father
+                MonLearnWay.PREVO -> r.via
+                else -> null
+            }
+            if (who != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+                        .clickable { onOpenMon(who.id) }
+                        .padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PokeImage(Sprites.icon(who.id, who.gen), Modifier.size(32.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        (if (r.way == MonLearnWay.EGG) "Padre: " else "Antes: ") + who.displayName,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val whoAccess = if (r.way == MonLearnWay.EGG) r.fatherHow?.access else Access.of(who.availability).takeIf { r.access != null }
+                    whoAccess?.let {
+                        Spacer(Modifier.width(8.dp))
+                        AccessTag(it)
+                    }
+                }
+            }
+        }
     }
 }
 

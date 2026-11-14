@@ -17,6 +17,7 @@ import com.pokemetrics.app.model.AbilityInfo
 import com.pokemetrics.app.model.AbilityQuery
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.GameMoves
 import com.pokemetrics.app.model.Learning
 import com.pokemetrics.app.model.Move
 import com.pokemetrics.app.model.MoveIndex
@@ -24,7 +25,9 @@ import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.MoveAccess
 import com.pokemetrics.app.model.MoveAccessCalc
 import com.pokemetrics.app.model.MoveEnv
+import com.pokemetrics.app.model.MonLearn
 import com.pokemetrics.app.model.MonLearnWay
+import com.pokemetrics.app.model.MonRoute
 import com.pokemetrics.app.model.MoveQuery
 import com.pokemetrics.app.model.way
 import com.pokemetrics.app.model.MoveSort
@@ -46,6 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -102,10 +106,6 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
             if (ls == null || ms.isEmpty()) null else Learning.index(ls, listVersions(d, c), ms)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** La lista: filtrada, buscada y ordenada. */
-    val results: StateFlow<List<Mon>> = combine(mons, _query, learnIndex) { m, q, li -> q.apply(m, li) }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -163,30 +163,72 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
      * Con juego (Pokémon Blanco): cuándo se puede tener cada movimiento y cómo
      * (con quién, la MT, el tutor o la cría). Sin juego, null.
      */
-    val moveAccess: StateFlow<Map<Int, MoveAccess>?> = combine(_dex.filterNotNull(), _context, mons, _learnsets) { d, c, ms, ls ->
+    val gameMoves: StateFlow<GameMoves?> = combine(_dex.filterNotNull(), _context, mons, _learnsets) { d, c, ms, ls ->
         val game = c.game?.let { d.games[it] }
-        if (game == null || ls == null || ms.isEmpty()) null else MoveAccessCalc.compute(ls, game, ms)
+        if (game == null || ls == null || ms.isEmpty()) null else MoveAccessCalc.computeAll(ls, game, ms)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Para el filtro "Lo aprende": cómo tiene cada movimiento un Pokémon (por su id), en el juego de referencia. */
-    private val learnerWays: StateFlow<((Int) -> Map<Int, Set<MonLearnWay>>?)?> =
-        combine(_learnsets, version, mons) { ls, v, ms ->
+    val moveAccess: StateFlow<Map<Int, MoveAccess>?> = gameMoves.map { it?.access }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * Cómo tiene cada movimiento un Pokémon (por su id), en el juego de
+     * referencia: para el filtro "Lo aprende", la columna "Cómo" y las fichas.
+     * Con juego, también cuándo y con quién (en cuanto está calculado; antes, sin ello).
+     */
+    val learnerRoutes: StateFlow<((Int) -> Map<Int, List<MonRoute>>?)?> =
+        combine(_dex.filterNotNull(), _learnsets, version, mons, gameMoves) { d, ls, v, ms, g ->
             if (ls == null || v == null || ms.isEmpty()) {
                 null
             } else {
                 val byId = ms.associateBy { it.id }
                 val species = ms.filter { !it.isForm }.associateBy { it.number }
-                val cache = HashMap<Int, Map<Int, Set<MonLearnWay>>>()
-                val index: (Int) -> Map<Int, Set<MonLearnWay>>? = { id ->
-                    byId[id]?.let { mon -> synchronized(cache) { cache.getOrPut(id) { Learning.waysOf(mon, species, ls, v) } } }
+                val cache = HashMap<Int, Map<Int, List<MonRoute>>>()
+                val index: (Int) -> Map<Int, List<MonRoute>>? = { id ->
+                    byId[id]?.let { mon -> synchronized(cache) { cache.getOrPut(id) { MonLearn.routesOf(mon, species, ls, v, d, g) } } }
                 }
                 index
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /**
+     * Con juego, lo que puede tener cada uno con lo que hay en el juego, sin
+     * intercambios (para "Aprende… sin intercambios" de la lista).
+     */
+    private val learnInGame: StateFlow<MoveIndex?> = combine(learnerRoutes, gameMoves) { routes, g ->
+        if (routes == null || g == null) {
+            null
+        } else {
+            val cache = HashMap<Int, Set<Int>>()
+            MoveIndex { m ->
+                synchronized(cache) { cache[m.id] } ?: routes(m.id).orEmpty()
+                    .filterValues { l -> l.any { it.inGame } }.keys
+                    .also { k -> synchronized(cache) { cache[m.id] = k } }
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** La lista: filtrada, buscada y ordenada. */
+    val results: StateFlow<List<Mon>> = combine(mons, _query, learnIndex, learnInGame) { m, q, li, ig -> q.apply(m, li, ig) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Para el filtro "Lo aprende": las formas en que tiene cada movimiento un Pokémon (por su id). */
+    private val learnerWays: StateFlow<((Int) -> Map<Int, Set<MonLearnWay>>?)?> = learnerRoutes.map { routes ->
+        routes?.let { r ->
+            val cache = HashMap<Int, Map<Int, Set<MonLearnWay>>>()
+            val index: (Int) -> Map<Int, Set<MonLearnWay>>? = { id ->
+                synchronized(cache) { cache[id] } ?: r(id)?.let(MonLearn::waysOf)?.also { w -> synchronized(cache) { cache[id] = w } }
+            }
+            index
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** Todo lo que hace falta para filtrar y ordenar los movimientos. */
-    val moveEnv: StateFlow<MoveEnv?> = combine(_dex.filterNotNull(), version, moveWays, moveAccess, learnerWays) { d, v, w, a, l ->
-        MoveEnv(d, v, w, a, l)
+    val moveEnv: StateFlow<MoveEnv?> = combine(
+        _dex.filterNotNull(), version, moveWays, moveAccess, combine(learnerWays, learnerRoutes) { w, r -> w to r },
+    ) { d, v, w, a, (lw, lr) ->
+        MoveEnv(d, v, w, a, lw, lr)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val moveResults: StateFlow<List<Move>> = combine(moves, _moveQuery, moveEnv) { ms, q, env ->

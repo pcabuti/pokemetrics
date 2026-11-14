@@ -67,6 +67,7 @@ import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.LearnerFilter
 import com.pokemetrics.app.model.Mark
 import com.pokemetrics.app.model.Mon
+import com.pokemetrics.app.model.MonLearn
 import com.pokemetrics.app.model.MonLearnWay
 import com.pokemetrics.app.model.Move
 import com.pokemetrics.app.model.MoveEnv
@@ -381,6 +382,25 @@ private fun LearnerFilters(
             "Huevo: también los de la especie de la que nace. Antes de evolucionar: los que solo aprenden sus " +
                 "preevoluciones (hay que enseñárselos antes).",
         )
+        // Con juego: si se puede con lo que hay en él (suyo, 0.10.0: "lo aprende sin intercambios").
+        if (env != null && env.access != null) {
+            val inGame = remember(env, l.mon, l.ways) {
+                env.learnerRoutes?.invoke(l.mon).orEmpty().values.count { routes ->
+                    routes.any { it.way in l.ways.no } == false && MonLearn.admitted(routes, l.ways).any { it.inGame }
+                }
+            }
+            FieldLabel("En $contextLabel")
+            TriPill("Sin intercambios $inGame", l.inGame.toMark()) {
+                update { mq -> mq.copy(learner = mq.learner?.let { f -> f.copy(inGame = f.inGame.cycle()) }) }
+            }
+            Hint(
+                when (l.inGame) {
+                    false -> "Tachado: los que solo puede tener intercambiando o trayendo algo de otro juego (Poké Transfer)."
+                    else -> "Los que puede tener con lo que hay en $contextLabel, sin intercambiar ni Poké Transfer: " +
+                        "él, la MT o el tutor y, en la cría, el padre. En la tabla, la columna «Cómo» dice cómo."
+                },
+            )
+        }
     }
 }
 

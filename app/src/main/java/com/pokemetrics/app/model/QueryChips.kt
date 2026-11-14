@@ -111,6 +111,11 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
     chips(FilterGroup.MOVES, moves, { dex.moveName(it) }, "Aprende ", "No aprende ", "y", compareBy { dex.moveName(it) }) { q, f ->
         q.copy(moves = f(q.moves))
     }
+    if (hasGame && moves.yes.isNotEmpty()) {
+        movesInGame?.let {
+            add(FilterGroup.MOVES, if (it) "Sin intercambios" else "Alguno, solo intercambiando") { q -> q.copy(movesInGame = null) }
+        }
+    }
     if (gen >= 2) {
         chips(FilterGroup.BREEDING, eggGroups, { dex.eggGroupName(it) }, "Huevo ", "Sin huevo ", order = compareBy { dex.eggGroupName(it) }) { q, f ->
             q.copy(eggGroups = f(q.eggGroups))
@@ -168,7 +173,7 @@ enum class FilterGroup(val label: String) {
             DEFENSE -> q.copy(ranges = ranges, weakTo = Pick(), resists = Pick(), immuneTo = Pick(), x4 = null)
             EVOLUTION -> q.copy(stages = Pick(), evoStates = Pick(), evolvesBy = Pick(), reachedBy = Pick())
             ABILITIES -> q.copy(abilities = Pick())
-            MOVES -> q.copy(moves = Pick())
+            MOVES -> q.copy(moves = Pick(), movesInGame = null)
             BODY -> q.copy(ranges = ranges)
             ORIGIN -> q.copy(showForms = false, gens = Pick(), categories = Pick(), colors = Pick())
             BREEDING -> q.copy(eggGroups = Pick(), genders = Pick())

@@ -488,6 +488,19 @@ private fun MoveFilters(d: Dex, gen: Int, hasGame: Boolean, q: Query, update: Up
         nameOf = { d.moveName(it) },
         empty = "Ninguno se llama así.",
     ) { p -> update { it.copy(moves = p(it.moves)) } }
+    // Con juego: que pueda tenerlos con lo que hay en él (suyo, 0.10.0: "lo aprende sin intercambios").
+    if (hasGame && q.moves.yes.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        TriPill("Sin intercambios", q.movesInGame.toMark()) { update { it.copy(movesInGame = it.movesInGame.cycle()) } }
+        Hint(
+            if (q.movesInGame == false) {
+                "Tachado: los que solo pueden tener alguno intercambiando o trayendo algo de otro juego (Poké Transfer)."
+            } else {
+                "Que pueda tenerlos todos con lo que hay en el juego, sin intercambiar ni Poké Transfer: él, la MT o el " +
+                    "tutor y, en la cría, el padre. En la ficha del movimiento, abierta desde la suya, sale cómo."
+            },
+        )
+    }
 }
 
 /**
@@ -757,4 +770,15 @@ private fun RangeRow(
             Spacer(Modifier.height(6.dp))
         }
     }
+}
+
+/** Una aclaración pequeña debajo de un control. */
+@Composable
+private fun Hint(text: String) {
+    Text(
+        text,
+        Modifier.padding(top = 6.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

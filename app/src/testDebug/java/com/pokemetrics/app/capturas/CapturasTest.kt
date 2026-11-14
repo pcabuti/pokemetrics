@@ -10,7 +10,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.pokemetrics.app.model.AbilityBoost
@@ -690,6 +693,89 @@ class CapturasTest {
         shadowOf(Looper.getMainLooper()).idle()
         screen { TypeScreen(vm, "ghost", {}, {}, {}, {}, {}) }
         shot("72-tipo-fantasma-gen1-letra-grande")
+    }
+
+    /** Espera a que se sepa cómo tiene cada movimiento [mon] en el juego (con quién y cuándo). */
+    private fun waitRoutes(vm: DexViewModel, mon: Int) {
+        waitAccess(vm)
+        val end = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val ok = vm.learnerRoutes.value?.invoke(mon)?.values?.any { l -> l.any { it.access != null } } == true
+            if (ok) break
+            Thread.sleep(25)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun movimientosHuevoDeMusharna() {
+        val vm = vm()
+        vm.updateMoveQuery { it.copy(learner = LearnerFilter(518, ways = Pick.of(MonLearnWay.EGG))) }
+        waitRoutes(vm, 518)
+        screen { MovesScreen(vm, {}, {}) }
+        shot("73-movimientos-huevo-musharna")
+    }
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun movimientosDeFerrothornLetraGrande() {
+        val vm = vm()
+        vm.updateMoveQuery { it.copy(learner = LearnerFilter(598), sort = MoveSort.HOW) }
+        waitRoutes(vm, 598)
+        screen { MovesScreen(vm, {}, {}) }
+        shot("74-movimientos-ferrothorn-letra-grande")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaBarreraDeMusharna() {
+        val vm = vm()
+        waitRoutes(vm, 518)
+        screen { MoveDetailScreen(vm, 112, {}, {}, {}, monId = 518) }
+        shot("75-ficha-barrera-musharna")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun fichaDrenadorasDeFerrothorn() {
+        val vm = vm()
+        waitRoutes(vm, 598)
+        screen { MoveDetailScreen(vm, 73, {}, {}, {}, monId = 598) }
+        shot("76-ficha-drenadoras-ferrothorn")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun filtrosLoAprendeSinIntercambios() {
+        val vm = vm()
+        vm.updateMoveQuery { it.copy(learner = LearnerFilter(518, inGame = true)) }
+        waitRoutes(vm, 518)
+        screen { MoveFiltersScreen(vm) {} }
+        compose.onNodeWithText("Lo aprende un Pokémon").performClick()
+        shot("77-filtros-lo-aprende-sin-intercambios")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun fichaFerrothornHuevo() {
+        val vm = vm()
+        waitRoutes(vm, 598)
+        screen { DetailScreen(vm, 598, {}, {}) }
+        runCatching { compose.onAllNodesWithText("Huevo 8").onFirst().performScrollTo().performClick() }
+        shot("78-ficha-ferrothorn-huevo")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun listaAprendeSinIntercambios() {
+        val vm = vm()
+        vm.updateQuery { it.copy(moves = Pick.of(112), movesInGame = false) }
+        waitRoutes(vm, 518)
+        screen { FiltersScreen(vm) {} }
+        runCatching { compose.onNodeWithText("Movimientos").performClick() }
+        shot("79-filtros-lista-aprende-sin-intercambios")
     }
 
     private companion object {

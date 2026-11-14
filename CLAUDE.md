@@ -109,6 +109,23 @@ banco de ideas.
   tiene (como normal / oculta, de qué tipos, cuántos, de una sola familia),
   Qué hace (30 opciones curadas en tres grupos: qué hace, clima, cuándo
   actúa; al marcar, la lista de las que entran) y Generación.
+- CÓMO LO APRENDE ESE POKÉMON (suyo, 0.10.0, tras preguntar por la Drenadoras
+  de Ferrothorn y la Barrera de Musharna: "añadiría un lo aprende, o lo
+  aprende sin intercambios... que quede claro cuando pongo como filtro un
+  Pokémon que lo aprende cómo lo aprende"): `model/MonLearn.kt` (`MonRoute`,
+  `MonLearn.routesOf`): por Pokémon y movimiento, cada forma (nivel, MT/MO y
+  dónde, tutor, huevo con la especie que nace, el padre y cómo lo sabe él,
+  antes de evolucionar con la preevolución) y, con juego, cuándo
+  (`GameMoves` de `MoveAccessCalc.computeAll`: la mejor cría por movimiento
+  y cómo lo sabe cada padre; también padres que NO están en el juego, fase
+  NONE, para decir "Glaceon: solo trayéndolo de otro"). En "Lo aprende un
+  Pokémon": "Sin intercambios" con/sin (`LearnerFilter.inGame`); con él
+  elegido, la columna "Cómo" de la tabla (forma arriba, padre o preevolución
+  debajo; se ordena por ella: `MoveSort.HOW`) y "Med." y los filtros de fase
+  son los de ÉL; la ficha del movimiento (`move/{id}?mon=`) abre con "Cómo lo
+  aprende X" explicado (se abre así desde la tabla y desde la ficha del
+  Pokémon); en la ficha del Pokémon, bajo cada movimiento huevo, el padre en
+  Blanco. En la lista de Pokémon, "Aprende... Sin intercambios" (`Query.movesInGame`).
 - CUÁNDO SE TIENE UN MOVIMIENTO EN BLANCO (`model/MoveAccess.kt`, de Claude,
   0.6.0): con quién lo aprende (su `availability`) y cómo: nivel (o forma de
   Rotom), MT/MO o tutor (y dónde están: `games.white.msrc`), o huevo (una
@@ -408,7 +425,11 @@ banco de ideas.
   huevo YA en Negro/Blanco (no solo desde Negro 2/Blanco 2): PokeAPI
   (black-white), Serebii (padres "in Black & White": Snivy, Cottonee...) y
   pokemondb; en Blanco, padre Snivy/Servine/Serperior (Nv. 19/20, grupos Campo
-  y Planta) o el Cottonee del intercambio de Ciudad Esmalte.
+  y Planta) o Cottonee (el del intercambio de Ciudad Esmalte es HEMBRA, según
+  Serebii: hay que criar un macho; la app trata la especie, no el ejemplar).
+  Barrera de Munna/Musharna: su único padre en Negro/Blanco es Glaceon (Nv.
+  78; en Diamante/Perla no la aprende, desde Platino sí), y en Blanco no hay
+  Eevee ni Glaceon: solo con Poké Transfer o intercambio (Serebii, pokemondb).
 - **Orden de la aventura** (`ord`): cada lugar tiene su número (`LOC`); el
   progreso por medallas (`Progress` en `Query.kt`) corta en 50, 80, 100, 150,
   190, 230, 250, 284 y 310 (de 0 a 8 medallas).
@@ -418,6 +439,10 @@ banco de ideas.
 - `data/DexJson.kt`: el fichero de datos y su lectura (también movimientos,
   habilidades y juegos). `data/Learnsets.kt`: `learnsets.txt` (`Learnset`,
   `LearnMethod`, `Learner`).
+- `model/MonLearn.kt`: `MonRoute` (una forma de que un Pokémon tenga un
+  movimiento: corto para la tabla, `explain` para la ficha) y `MonLearn`
+  (`routesOf`, `waysOf`, `admitted`). `MoveAccess.kt`: además `GameMoves` y
+  `Breeding` (familias, madres, padres).
 - `model/`: `Dex` (los datos, la tabla de tipos), `GameContext`, `Mon` (un
   Pokémon en un contexto) y `Resolver` (de los datos a los `Mon`; también sus
   evoluciones y las que le quedan), `Metric` (todo lo medible: ordenar y
@@ -482,6 +507,17 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.10.0** (`versionCode` 13; MENOR: cómo lo aprende cada Pokémon).
+  Sus preguntas (en castellano): Ferrothorn y Drenadoras en Blanco (sí se
+  puede: Snivy de padre) y Musharna y Barrera (solo con un Glaceon de fuera);
+  su lista: "un lo aprende, o lo aprende sin intercambios... que quede claro
+  cómo lo aprende" (ver "CÓMO LO APRENDE ESE POKÉMON"). De Claude: la columna
+  "Cómo" con el padre, "Med." del Pokémon elegido, la ficha del movimiento
+  con la explicación, el padre en la ficha del Pokémon, "Sin intercambios"
+  también en la lista de Pokémon y ordenar por "Cómo". Espera que la pruebe.
+  Desde esta ronda, el informe lleva SIEMPRE el enlace de descarga directa
+  del APK (suyo: "¿ya no me das links de descarga?"):
+  `https://github.com/pcabuti/pokemetrics/releases/download/v<versión>/Pokemetrics-<versión>.apk`.
 - Versión **0.9.0** (`versionCode` 12; MENOR: el modo defensa y la página de
   cada tipo). Su lista (en castellano): el modo defensa en Tipos (ver "TIPOS →
   DEFENSA") y la página de cada tipo al tocarlo (ver "LA PÁGINA DE CADA
@@ -592,9 +628,11 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - MOVIMIENTOS, lo que falta (suyo): columna y filtro "nº de MO que aprende",
   ordenar por ello; columnas de movimientos en la lista (aprende X: sí/no).
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
-- En la ficha del Pokémon, con cada movimiento huevo, quién se lo pasa en
-  Blanco (el padre, y si hace falta cadena de cría): que se vea por qué sale
-  (salió con Ferrothorn y Drenadoras, que él creía imposible en Blanco).
+- Cadenas de cría enteras en la explicación (ahora: el padre y cómo lo sabe
+  él; si lo hereda, de quién, pero no la cadena completa) y las alternativas
+  de padre (Servine/Serperior además de Snivy).
+- El sexo de los Pokémon de intercambios del juego (el Cottonee de Ciudad
+  Esmalte es hembra): la app razona por especie.
 - En la ficha del Pokémon, también lo que aprende antes de evolucionar (como
   pestaña de sus movimientos).
 - "Lo aprende" con varios Pokémon (un equipo: lo que aprende alguno / todos).
@@ -662,3 +700,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   generaciones; todos los filtros en positivo; filtros de las habilidades.
 - 0.9.0 — modo defensa en Tipos (qué le hace cada tipo, con qué combinarlo, los
   Pokémon así); la página de cada tipo, que se abre tocando cualquier tipo.
+- 0.10.0 — cómo aprende cada Pokémon cada movimiento en Blanco (columna "Cómo",
+  ficha del movimiento explicada, padre de los movimientos huevo); "Sin
+  intercambios" en "Lo aprende un Pokémon" y en "Aprende" de la lista.
