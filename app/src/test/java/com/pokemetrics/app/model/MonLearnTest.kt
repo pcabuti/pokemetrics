@@ -125,6 +125,17 @@ class MonLearnTest {
     }
 
     @Test
+    fun eggWithoutAnyFather() {
+        // Daño Secreto de Munna: en Negro/Blanco no lo sabe ningún padre posible (era MT en la Gen 3-4).
+        val r = routes(tepig, "Musharna", "secret-power").single()
+        assertNull(r.father)
+        assertEquals("sin padre", r.shortDetail)
+        assertEquals(Phase.NONE, r.access?.phase)
+        val (_, lines) = r.explain(tepig.mons.named("Musharna"), tepig.game.breeding, null)
+        assertTrue(lines.any { "ningún padre posible" in it })
+    }
+
+    @Test
     fun sameWaysAsLearningForEveryone() {
         val w = tepig
         for (mon in w.mons) {

@@ -13,7 +13,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.pokemetrics.app.model.AbilityBoost
@@ -763,7 +762,8 @@ class CapturasTest {
         val vm = vm()
         waitRoutes(vm, 598)
         screen { DetailScreen(vm, 598, {}, {}) }
-        runCatching { compose.onAllNodesWithText("Huevo 8").onFirst().performScrollTo().performClick() }
+        runCatching { compose.onAllNodesWithText("Huevo 8").onFirst().performClick() }
+            .onFailure { runCatching { compose.onAllNodesWithText("Huevo 8", useUnmergedTree = true).onFirst().performClick() } }
         shot("78-ficha-ferrothorn-huevo")
     }
 

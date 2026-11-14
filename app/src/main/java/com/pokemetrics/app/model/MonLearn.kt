@@ -49,7 +49,11 @@ data class MonRoute(
      */
     val shortDetail: String?
         get() = when (way) {
-            MonLearnWay.EGG -> father?.let { "♂ ${it.name}" } ?: if (lightBall) "Bola Luminosa" else null
+            MonLearnWay.EGG -> father?.let { "♂ ${it.name}" } ?: when {
+                lightBall -> "Bola Luminosa"
+                access != null -> "sin padre"
+                else -> null
+            }
             MonLearnWay.PREVO -> via?.let { v ->
                 val how = when (viaWay) {
                     LearnWay.LEVEL -> level?.let { "Nv. $it" }
@@ -131,7 +135,9 @@ data class MonRoute(
                         fatherHow?.let { lines += fatherLine(f, it) }
                     } else {
                         lines += "Nace ${child.name} con él si el padre lo sabe (deja $mother con un macho que lo sepa$where)."
-                        if (access != null) lines += "Ningún Pokémon que pueda ser su padre lo sabe en este juego."
+                        if (access != null) {
+                            lines += "En este juego no lo sabe ningún padre posible: haría falta uno traído de otro juego que lo aprendiera allí."
+                        }
                     }
                 }
                 if (child.id != mon.id) lines += "Lo conserva al evolucionar en ${mon.displayName}."
