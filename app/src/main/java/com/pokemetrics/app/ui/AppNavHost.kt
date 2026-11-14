@@ -307,6 +307,7 @@ fun AppNavHost() {
                     onOpenMove = { id -> if (entry.isActive()) nav.navigate("move/$id") },
                     onOpenMoveOf = { id, mon -> if (entry.isActive()) nav.navigate("move/$id?mon=$mon") },
                     onOpenAbility = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
+                    onNewBuild = { mon -> if (entry.isActive()) nav.navigate("build/${vm.newBuild(mon)}") },
                     onShowMoves = { id ->
                         if (entry.isActive()) {
                             vm.updateMoveQuery { it.cleared().copy(search = "", learner = LearnerFilter(id)) }

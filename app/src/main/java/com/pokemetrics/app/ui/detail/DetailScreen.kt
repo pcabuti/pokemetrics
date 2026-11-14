@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -99,6 +100,8 @@ fun DetailScreen(
     onShowMoves: ((Int) -> Unit)? = null,
     /** Abrir un movimiento sabiendo desde qué Pokémon (su ficha explica cómo lo aprende él). */
     onOpenMoveOf: ((move: Int, mon: Int) -> Unit)? = null,
+    /** Hacer un build con este Pokémon (0.13.0). */
+    onNewBuild: ((Int) -> Unit)? = null,
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
@@ -141,6 +144,13 @@ fun DetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    }
+                },
+                actions = {
+                    if (onNewBuild != null && m != null) {
+                        IconButton(onClick = { onNewBuild(m.id) }) {
+                            Icon(Icons.Filled.Build, contentDescription = "Hacer un build con ${m.name}")
+                        }
                     }
                 },
             )

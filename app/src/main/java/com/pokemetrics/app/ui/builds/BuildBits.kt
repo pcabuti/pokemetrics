@@ -94,7 +94,7 @@ internal fun itemEffect(item: ItemJson, gen: Int, dex: Dex): String? {
 private val ITEM_NOTES = mapOf(
     "choice-band" to "solo puede usar el primer movimiento que elija",
     "choice-specs" to "solo puede usar el primer movimiento que elija",
-    "life-orb" to "pierde un 10 % de sus PS cada vez que ataca",
+    "life-orb" to "pierde un 10 % de sus PS cada vez que hace daño",
 )
 
 /**

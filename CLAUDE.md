@@ -240,7 +240,9 @@ banco de ideas.
   color de la eficacia; y "Le paran". Elegir movimiento (`buildMove/{id}/{slot}`:
   los que aprende o todos, con su potencia final en este build, los más
   fuertes primero; "Sin intercambios"), objeto (`buildItem/{id}`: los que
-  cambian la potencia primero, con lo que hacen) y Pokémon (`buildMon/{id}`).
+  le mejoran algún ataque primero, con lo que gana cada uno; luego los que
+  cambian la potencia, con lo que hacen) y Pokémon (`buildMon/{id}`). En la
+  ficha de cada Pokémon, la llave de arriba hace un build con él.
   Se resuelve en el contexto de cada momento: lo que no existe en él se avisa
   y no cuenta. Gen 1-2: DV 15 sin experiencia de stats (aún no se eligen).
   `model/Build.kt` (`Build`, `Nature`, `StatCalc`, `HiddenPower`),
@@ -603,7 +605,8 @@ banco de ideas.
   lo que la habilidad hace a veces como interruptor, Poder Oculto según los
   IV, Acróbata/Lanzamiento/Don Natural/Sentencia según el objeto, la rejilla
   de naturalezas, el nivel 50 de primeras, la cobertura con la potencia de
-  cada ataque contra cada tipo o combinación, "Le paran"; arreglado:
+  cada ataque contra cada tipo o combinación, "Le paran", los objetos que le
+  mejoran sus ataques primero y la llave de la ficha del Pokémon; arreglado:
   Technician se llama Experto (en el filtro de movimientos ponía "Técnico").
   Espera que la pruebe.
 - Versión **0.12.0** (`versionCode` 15; MENOR: tipos dobles en la
@@ -732,7 +735,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   (sol, lluvia, arena, granizo: Fuego/Agua ×1,5, Meteorobola, Rayo Solar);
   equipos de builds (3 o 6, para la Metro Batalla) con sus debilidades y su
   cobertura juntas; DV y experiencia de stats en la Gen 1-2; comparar dos
-  builds; "Hacer un build" desde la ficha del Pokémon; la velocidad frente a
+  builds; la velocidad frente a
   otros (a quién adelanta); calculadora de IV a partir de los stats.
 - Las descripciones de los objetos (en castellano solo desde X/Y: habría que
   contrastarlas como las de los movimientos).

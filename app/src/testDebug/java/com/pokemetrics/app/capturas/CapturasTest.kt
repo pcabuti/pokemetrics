@@ -1057,6 +1057,13 @@ class CapturasTest {
     }
 
     @Test
+    fun fichaConBuild() {
+        val vm = vm()
+        screen { DetailScreen(vm, 445, {}, {}, onNewBuild = {}) }
+        shot("99-ficha-con-boton-de-build")
+    }
+
+    @Test
     @Config(qualifiers = DARK, fontScale = 1.3f)
     fun buildsBarraLetraGrande() {
         screen { AppNavHost() }
