@@ -83,7 +83,15 @@ private val PpWidth = 26.dp
  * tabla corta. Tocar uno abre su ficha.
  */
 @Composable
-fun MovesCard(m: Mon, d: Dex, ctx: GameContext, input: MovesInput, onOpenMove: (Int) -> Unit) {
+fun MovesCard(
+    m: Mon,
+    d: Dex,
+    ctx: GameContext,
+    input: MovesInput,
+    onOpenMove: (Int) -> Unit,
+    /** La pestaña con la que se abre (si no, la primera). */
+    initial: LearnMethod? = null,
+) {
     val version = input.version
     val choices = remember(d, ctx) { d.versionChoices(ctx) }
     val learnsets = input.learnsets
@@ -100,7 +108,7 @@ fun MovesCard(m: Mon, d: Dex, ctx: GameContext, input: MovesInput, onOpenMove: (
         }
         LearnMethod.entries.mapNotNull { k -> out[k]?.let { k to it } }.toMap()
     }
-    var method by rememberSaveable(m.id) { mutableStateOf<LearnMethod?>(null) }
+    var method by rememberSaveable(m.id) { mutableStateOf(initial) }
     val shown = method?.takeIf { it in groups } ?: groups.keys.firstOrNull()
     // Con juego, en los movimientos huevo: quién se lo pasa (suyo, 0.10.0: que quede claro cómo lo aprende).
     val routes = remember(input.routes, m.id) { input.routes?.invoke(m.id) }

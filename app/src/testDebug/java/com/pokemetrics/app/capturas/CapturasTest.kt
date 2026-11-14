@@ -8,6 +8,17 @@ import android.os.Looper
 import android.view.PixelCopy
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.pokemetrics.app.data.LearnMethod
+import com.pokemetrics.app.ui.detail.MovesCard
+import com.pokemetrics.app.ui.detail.MovesInput
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -765,6 +776,29 @@ class CapturasTest {
         runCatching { compose.onAllNodesWithText("Huevo 8").onFirst().performClick() }
             .onFailure { runCatching { compose.onAllNodesWithText("Huevo 8", useUnmergedTree = true).onFirst().performClick() } }
         shot("78-ficha-ferrothorn-huevo")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun movimientosHuevoEnLaFichaDeFerrothorn() {
+        val vm = vm()
+        waitRoutes(vm, 598)
+        val mons = vm.mons.value
+        val m = mons.first { it.id == 598 }
+        val species = mons.filter { !it.isForm }.associateBy { it.number }
+        val input = MovesInput(vm.learnsets.value, vm.version.value, species, routes = vm.learnerRoutes.value) {}
+        screen {
+            Surface(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
+                ) {
+                    MovesCard(m, vm.dex.value!!, vm.context.value, input, {}, initial = LearnMethod.EGG)
+                }
+            }
+        }
+        shot("78b-ficha-ferrothorn-movimientos-huevo")
     }
 
     @Test
