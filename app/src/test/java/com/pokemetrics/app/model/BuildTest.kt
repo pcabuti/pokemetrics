@@ -180,6 +180,67 @@ class BuildTest {
     }
 
     @Test
+    fun variablePowerByGroup() {
+        val field = white.filter { !it.isForm }
+        fun v(name: String, move: String, item: String? = null, ability: String? = null): BuildAttack {
+            val mon = white.named(name)
+            val b = Build(1, mon.id, moves = listOf(dex.moves.first { it.k == move }.id, null, null, null), item = item,
+                ability = ability?.let { ability(mon, it) })
+            return BuildCalc.of(b, mon, dex, false, field).attacks[0]!!
+        }
+        // Hierba Lazo: la media contra los de aquí (por su peso) y, aparte, el multiplicador (STAB y eficacia).
+        val knot = v("Serperior", "grass-knot")
+        assertEquals(AttackKind.VARIABLE, knot.kind)
+        assertTrue(knot.main!!.approx)
+        assertTrue(knot.showTimes)
+        assertEquals(field.map { BuildCalc.weightPower(it.weight) }.average() * 1.5, knot.power!!, 0.001)
+        assertEquals(3.0, knot.timesAgainst(200), 0.0)
+        assertEquals(1.0, knot.spread.sumOf { it.share ?: 0.0 }, 0.0001)
+        assertEquals(20, BuildCalc.weightPower(99))
+        assertEquals(120, BuildCalc.weightPower(2000))
+        // Azote: sin media; la tabla de PS (Gen 5: 48avos) y "con menos del 4,17 %": 200.
+        val flail = v("Magikarp", "flail")
+        assertNull(flail.main)
+        assertEquals(6, flail.spread.size)
+        assertEquals(200.0, flail.extra.single().power, 0.0)
+        assertTrue(flail.spread.first().condition.contains("4,17"))
+        // Fachada: la normal y la doble con un problema de estado.
+        val facade = v("Ursaring", "facade")
+        assertEquals(70.0, facade.main!!.power, 0.0)
+        assertEquals(140.0, facade.extra.single().power, 0.0)
+        // Rodar: la primera vez y el 5.º turno.
+        val rollout = v("Golem", "rollout")
+        assertEquals(30.0, rollout.main!!.power, 0.0)
+        assertEquals(480.0, rollout.extra.single().power, 0.0)
+        // Meteorobola: con cada clima, su tipo (y su STAB: Ninetales, con sol).
+        val ball = v("Ninetales", "weather-ball")
+        assertEquals(listOf("fire", "water", "rock", "ice"), ball.extra.map { it.type!!.key })
+        assertEquals(1.5, ball.extra[0].times, 0.0)
+        assertEquals(1.0, ball.extra[1].times, 0.0)
+        // Giro Bola en uno lento: mucha potencia de media.
+        val gyro = v("Ferrothorn", "gyro-ball")
+        assertTrue(gyro.main!!.approx)
+        assertTrue(gyro.main!!.power > 40) // con IV 31 y sin naturaleza; con IV 0 y Audaz, bastante más
+        // Experto: cuenta en cada cifra solo hasta 60 (Corte Furia: 20 sí, 160 no).
+        val cutter = v("Scizor", "fury-cutter", ability = "Experto")
+        assertEquals(20 * 1.5 * 1.5, cutter.power!!, 0.001)
+        assertEquals(160 * 1.5, cutter.against(cutter.extra.single(), 100), 0.001)
+        // Acróbata con objeto: la normal y la doble sin él.
+        val acro = v("Unfezant", "acrobatics", item = "leftovers")
+        assertEquals(55.0, acro.main!!.power, 0.0)
+        assertEquals(110.0, acro.extra.single().power, 0.0)
+    }
+
+    @Test
+    fun statFactorSaysItOnBothSides() {
+        val mon = white.named("Garchomp")
+        val b = Build(1, mon.id, moves = listOf("earthquake", "draco-meteor").map { k -> dex.moves.first { it.k == k }.id } + listOf(null, null))
+        val v = BuildCalc.of(b, mon, dex, true)
+        assertTrue(v.attacks[0]!!.factors.any { it.label.contains("el más alto") && it.times == 1.0 })
+        assertTrue(v.attacks[1]!!.factors.any { it.times < 1.0 })
+    }
+
+    @Test
     fun coverageAndWalls() {
         val v = view("Garchomp", listOf("earthquake", "dragon-claw"))
         val flying = listOf(dex.type("flying"))

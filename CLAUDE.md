@@ -248,6 +248,33 @@ banco de ideas.
   `model/Build.kt` (`Build`, `Nature`, `StatCalc`, `HiddenPower`),
   `model/BuildCalc.kt` (`BuildCalc.of` → `BuildView`, `BuildAttack`,
   `Factor`); se guardan en `builds` (`StateCodec.encodeBuilds`).
+- POTENCIA QUE NO ES UNA SOLA EN EL BUILD (suyo, 0.13.1: "aplica un criterio
+  específico pensado para cada grupo de casos. Hierba Lazo... quiero ver el
+  multiplicador por STAB + eficacia, y por otro lado una potencia media"):
+  `BuildCalc.variants` (fórmulas de Showdown por generación). Cada ataque
+  tiene una línea principal (`PowerLine`, la que cuenta en la cobertura),
+  otras (`extra`) y los casos (`PowerShare`, en fichas bajo el ataque); si
+  depende del rival o del azar, además la línea "Multiplicador" (STAB,
+  objeto, habilidad y eficacia: ×6 ×3 ×1,5...). Por grupos: peso del rival
+  (Patada Baja, Hierba Lazo) y de los dos (Cuerpo Pesado, Golpe Calor):
+  media contra los Pokémon de aquí y cuántos en cada tramo; velocidad (Giro
+  Bola, Bola Voltio): la suya frente a la de los de aquí al mismo nivel con
+  IV 31 sin EV ni naturaleza; sus PS (Azote/Inversión: tabla, 48avos y 64avos
+  en la Gen 4; Estallido/Salpicar: llena y a la mitad); PS del rival
+  (Agarrón/Estrujón 121 en la Gen 4, 120 en la 5; Salmuera); se dobla con un
+  estado (Fachada, Infortunio, Carga Tóxica, Estímulo, Espabila) o según el
+  turno (Vendetta, Desquite, Alud, Buena Baza, Represalia, Persecución): la
+  normal y la doble; sube al repetirlo (Rodar, Bola Hielo, Corte Furia, Eco
+  Voz, Escupir, As Oculto): la primera y a tope; subidas (Poder Reserva,
+  Castigo); azar (Magnitud 71 de media; Presente 52 contando que cura);
+  clima (Meteorobola con cada clima, su tipo y su STAB; Rayo Solar a la
+  mitad); Acróbata con objeto (sin él, el doble); Paliza (Gen 5). Experto
+  cuenta en cada cifra solo si esa potencia es 60 o menos. Lo de dónde está
+  el rival (Excavar, Buceo, Vuelo, Reducción), como nota concreta. Con el
+  interruptor de Ataque/At. Esp., el lado fuerte también lo dice (×1).
+  En la cobertura del build, la columna "Mejor" (suyo, 0.13.1: "el valor más
+  alto que recibe de los ataques cada tipo"; tocarla ordena los tipos de lo
+  que peor llevas a lo que mejor).
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
   Compose: lista (`list`), movimientos (`moves`), habilidades (`abilities`),
   tipos (`types`), builds (`builds`), filtros (`filters`), columnas
@@ -598,6 +625,14 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.13.1** (`versionCode` 17; ARREGLO). Su lista (en castellano):
+  la potencia de los ataques que no son "tan simples", con un criterio por
+  grupo (ver "POTENCIA QUE NO ES UNA SOLA EN EL BUILD"); la columna "Mejor"
+  en la cobertura del build; y su duda de por qué Ida y Vuelta no cambiaba
+  con el factor Ataque/At. Esp. (no es un error: es el lado fuerte, ×1;
+  ahora lo dice). De Claude: los casos en fichas con cuántos Pokémon de aquí
+  caen en cada uno, Meteorobola con su tipo en cada clima, Experto en cada
+  cifra, ordenar por "Mejor". Espera que la pruebe.
 - Versión **0.13.0** (`versionCode` 16; MENOR: la sección Builds). Ver
   "BUILDS". Empezada sola tras publicar la 0.12.0, como pidió. De Claude: la
   lista de builds guardados (duplicar, borrar con deshacer), la tabla de
@@ -836,3 +871,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   IV y EV; sus 4 ataques con la potencia final (×4 … ×¼, STAB, objeto,
   habilidad, Ataque/At. Esp.); cobertura por tipo o combinación y quién le
   para. Objetos de la Gen 2-5 en los datos.
+- 0.13.1 — en el build, la potencia que no es una sola, por grupos de casos
+  (media contra los de aquí, multiplicador, la normal y la doble, a tope, la
+  tabla de PS...); la columna "Mejor" en su cobertura.

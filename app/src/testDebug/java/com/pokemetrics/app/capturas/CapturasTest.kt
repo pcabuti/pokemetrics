@@ -1057,6 +1057,30 @@ class CapturasTest {
     }
 
     @Test
+    @Config(qualifiers = TALL)
+    fun buildPotenciasVariables() {
+        val vm = vm()
+        waitRoutes(vm, 76)
+        val id = build(vm, 76, listOf("rollout", "magnitude", "heavy-slam", "gyro-ball"))
+        vm.setBuildStatFactor(false)
+        vm.setBuildScope(CoverageScope.TYPES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("100-build-golem-potencias-variables")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun buildHierbaLazoYMeteorobola() {
+        val vm = vm()
+        waitRoutes(vm, 497)
+        val id = build(vm, 497, listOf("grass-knot", "weather-ball", "leaf-storm", "facade"), "miracle-seed")
+        vm.setBuildStatFactor(true)
+        vm.setBuildScope(CoverageScope.TYPES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("101-build-serperior-hierba-lazo")
+    }
+
+    @Test
     fun fichaConBuild() {
         val vm = vm()
         screen { DetailScreen(vm, 445, {}, {}, onNewBuild = {}) }

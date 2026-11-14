@@ -138,14 +138,15 @@ fun BuildMoveScreen(vm: DexViewModel, id: Long, slot: Int, onBack: () -> Unit) {
             value = if (r == null) null else withContext(Dispatchers.Default) { r(mon.id) }
         }
         val game = ctx.game?.let { d.games[it]?.n }
+        val field = remember(mons) { mons.filter { !it.isForm } }
         // Cada candidato con lo que haría en este build (con el objeto, la habilidad...).
-        val rows = remember(d, mon, build, routes, all, statFactor) {
+        val rows = remember(d, mon, build, routes, all, statFactor, field) {
             val pool = when {
                 all -> d.movesIn(gen)
                 routes == null -> emptyList()
                 else -> routes.orEmpty().keys.mapNotNull { d.move(it, gen) }
             }
-            pool.map { m -> m to BuildCalc.attack(m, build, mon, d, statFactor) }
+            pool.map { m -> m to BuildCalc.attack(m, build, mon, d, statFactor, field) }
                 .sortedWith(
                     compareBy<Pair<Move, BuildAttack>> { if (it.first.category == MoveCategory.STATUS) 1 else 0 }
                         .thenByDescending { it.second.power ?: -1.0 }
@@ -243,7 +244,13 @@ private fun MovePickRow(a: BuildAttack, route: String?, learned: Boolean, select
             }
             Text(
                 buildList {
-                    a.basePower?.let { add(if (a.hits != 1.0) "Pot. $it × ${BuildCalc.decimal(a.hits)} golpes" else "Pot. $it") }
+                    val main = a.main
+                    when {
+                        main == null -> a.basePower?.let { add("Pot. $it") }
+                        main.approx -> add("Pot. media ≈${powerText(main.power)}")
+                        a.hits != 1.0 -> add("Pot. ${powerText(main.power)} × ${BuildCalc.decimal(a.hits)} golpes")
+                        else -> add("Pot. ${powerText(main.power)}")
+                    }
                     if (elsewhere != null) add("Ya está en el hueco ${elsewhere + 1}")
                     else if (route != null) add(route)
                 }.joinToString(" · ").ifEmpty { a.move.category.label },
@@ -256,9 +263,8 @@ private fun MovePickRow(a: BuildAttack, route: String?, learned: Boolean, select
         Spacer(Modifier.width(8.dp))
         Text(
             when (a.kind) {
-                AttackKind.POWER -> powerText(a.power)
+                AttackKind.POWER, AttackKind.VARIABLE -> a.power?.let { p -> (if (a.main?.approx == true) "≈" else "") + powerText(p) } ?: "Var."
                 AttackKind.STATUS -> ""
-                AttackKind.VARIABLE -> "Var."
                 AttackKind.FIXED -> "Fijo"
                 AttackKind.OHKO -> "KO"
                 AttackKind.FAILS -> "Falla"
@@ -300,10 +306,11 @@ fun BuildItemScreen(vm: DexViewModel, id: Long, onBack: () -> Unit) {
         val gen = mon.gen
         val needle = TextSearch.normalize(text)
         // Lo que gana cada ataque con cada objeto, frente a no llevar nada ("Terremoto 150 → 180").
-        val gains = remember(d, mon, build, statFactor) {
-            val bare = BuildCalc.of(build.copy(item = null), mon, d, statFactor).attacks
+        val field = remember(mons) { mons.filter { !it.isForm } }
+        val gains = remember(d, mon, build, statFactor, field) {
+            val bare = BuildCalc.of(build.copy(item = null), mon, d, statFactor, field).attacks
             d.itemsIn(gen).associate { item ->
-                val held = BuildCalc.of(build.copy(item = item.k), mon, d, statFactor).attacks
+                val held = BuildCalc.of(build.copy(item = item.k), mon, d, statFactor, field).attacks
                 item.k to bare.indices.mapNotNull { i ->
                     val before = bare[i]?.power ?: return@mapNotNull null
                     val after = held[i]?.power ?: return@mapNotNull null

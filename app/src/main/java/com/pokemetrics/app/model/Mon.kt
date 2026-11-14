@@ -109,6 +109,8 @@ class Mon(
     val spAttack: Int get() = stats[3]
     val spDefense: Int get() = stats[4]
     val speed: Int get() = stats[5]
+    /** Lo que pesa, en hectogramos (como en los datos: 69 = 6,9 kg). */
+    val weight: Int get() = entry.w
 
     /** En la Gen 1 el Especial cuenta una vez. */
     val total: Int = if (gen == 1) stats[0] + stats[1] + stats[2] + stats[3] + stats[5] else stats.sum()

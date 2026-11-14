@@ -71,6 +71,7 @@ import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.MonRoute
 import com.pokemetrics.app.model.Nature
 import com.pokemetrics.app.model.PokeType
+import com.pokemetrics.app.model.PowerLine
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.TypeCombo
 import com.pokemetrics.app.ui.DexViewModel
@@ -90,6 +91,7 @@ import com.pokemetrics.app.ui.theme.tabular
 import com.pokemetrics.app.ui.types.ShareBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** El ancho de cada columna de números de la tabla de ataques (×4 … ×¼). */
 private val Cell = 42.dp
@@ -204,14 +206,15 @@ fun BuildScreen(
             }
             return@Scaffold
         }
-        val view = remember(build, mon, d, statFactor) { BuildCalc.of(build, mon, d, statFactor) }
+        val species = remember(mons) { mons.filter { !it.isForm } }
+        // Con los Pokémon de aquí, para las medias (Hierba Lazo por el peso, Giro Bola por la velocidad...).
+        val view = remember(build, mon, d, statFactor, species) { BuildCalc.of(build, mon, d, statFactor, species) }
         // Cómo aprende cada movimiento (en el juego de referencia): se calcula aparte.
         val routes by produceState<Map<Int, List<MonRoute>>?>(null, mon.id, learnerRoutes) {
             val r = learnerRoutes
             value = if (r == null) null else withContext(Dispatchers.Default) { r(mon.id) }
         }
         val versionName = version?.let { d.version(it)?.n }
-        val species = remember(mons) { mons.filter { !it.isForm } }
 
         LazyColumn(
             Modifier
@@ -479,7 +482,10 @@ private fun routeText(a: BuildAttack, routes: Map<Int, List<MonRoute>>?, version
 
 /** Todo lo que sale en la línea de debajo: potencia, multiplicadores y lo que hay que saber. */
 private fun detailLine(a: BuildAttack): String = buildList {
-    if (a.basePower != null && (a.kind == AttackKind.POWER || a.kind == AttackKind.VARIABLE)) add("Pot. ${a.basePower}")
+    val main = a.main
+    if (main != null && (a.kind == AttackKind.POWER || a.kind == AttackKind.VARIABLE)) {
+        add(if (main.approx) "Pot. media ≈${powerText(main.power)}" else "Pot. ${powerText(main.power)}")
+    }
     a.factors.forEach { add("${it.label} ${timesText(it.times)}") }
     a.superFactor?.let { add("${it.label} ${timesText(it.times)} si es superefectivo") }
     a.resistedFactor?.let { add("${it.label} ${timesText(it.times)} si lo resiste") }
@@ -509,20 +515,11 @@ private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onCli
                 Spacer(Modifier.width(4.dp))
                 CategoryIcon(a.category, 14.dp)
             }
-            if (a.kind == AttackKind.POWER) {
-                TIMES.forEach { t ->
-                    Text(
-                        powerText(a.against(t)),
-                        Modifier.width(Cell),
-                        style = MaterialTheme.typography.bodyMedium.tabular(),
-                        fontWeight = if (t == 100) FontWeight.Bold else FontWeight.Normal,
-                        color = if (t == 100) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                    )
-                }
-            } else {
-                Text(
+            val main = a.main
+            when {
+                main != null -> PowerCells(a, main, bold = true)
+                a.showTimes -> TimesCells(a)
+                else -> Text(
                     when (a.kind) {
                         AttackKind.STATUS -> "De estado"
                         AttackKind.VARIABLE -> "Potencia variable"
@@ -539,6 +536,14 @@ private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onCli
                 )
             }
         }
+        // Si la potencia no es una sola: el multiplicador (STAB, eficacia, objeto...) en su línea.
+        if (a.showTimes && a.main != null) {
+            LineRow("Multiplicador", null) { TimesCells(a) }
+        }
+        // Las otras líneas: con la condición, a tope, con cada clima...
+        a.extra.forEach { line ->
+            LineRow(line.label.orEmpty(), line.type) { PowerCells(a, line, bold = false) }
+        }
         val detail = detailLine(a)
         if (detail.isNotEmpty()) {
             Text(
@@ -548,6 +553,7 @@ private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onCli
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (a.spread.isNotEmpty()) SpreadView(a)
         if (route != null) {
             Text(
                 route,
@@ -556,6 +562,100 @@ private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onCli
                 color = if (notLearned) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
             )
+        }
+    }
+}
+
+/** Las cifras de una línea: la potencia final contra ×4 … ×¼ ("≈" si es una media). */
+@Composable
+private fun PowerCells(a: BuildAttack, line: PowerLine, bold: Boolean) {
+    TIMES.forEach { t ->
+        Text(
+            (if (line.approx) "≈" else "") + powerText(a.against(line, t)),
+            Modifier.width(Cell),
+            style = (if (bold) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall).tabular(),
+            fontWeight = if (bold && t == 100) FontWeight.Bold else FontWeight.Normal,
+            color = if (bold && t == 100) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Los multiplicadores contra ×4 … ×¼: STAB, objeto, habilidad y eficacia juntos ("×3"). */
+@Composable
+private fun TimesCells(a: BuildAttack) {
+    TIMES.forEach { t ->
+        Text(
+            timesText(a.timesAgainst(t)),
+            Modifier.width(Cell),
+            style = MaterialTheme.typography.labelMedium.tabular(),
+            color = if (t == 100) MaterialTheme.colorScheme.onSurface else hitColor(Hit.of(t)),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Una línea más de un ataque: a la izquierda, cuándo (con el tipo, si cambia); a la derecha, sus cifras. */
+@Composable
+private fun LineRow(label: String, type: PokeType?, cells: @Composable () -> Unit) {
+    Row(Modifier.padding(start = 26.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (type != null) {
+                TypeIcon(type, 14.dp)
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        cells()
+    }
+}
+
+/** De qué depende la potencia: cada caso con su potencia (y qué parte de los Pokémon de aquí, si se sabe). */
+@Composable
+private fun SpreadView(a: BuildAttack) {
+    Column(Modifier.padding(start = 26.dp, top = 6.dp)) {
+        a.spreadTitle?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FlowRow(
+            Modifier.padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            a.spread.forEach { sh ->
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(sh.power, style = MaterialTheme.typography.labelMedium.tabular(), fontWeight = FontWeight.Bold)
+                    if (sh.condition.isNotEmpty()) {
+                        Text(
+                            " · ${sh.condition}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    sh.share?.let { x ->
+                        Text(
+                            " · " + if (x > 0 && x < 0.005) "<1 %" else "${(x * 100).roundToInt()} %",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -856,6 +956,7 @@ private fun CoverageCard(
 ) {
     val attacks = view.counting
     var all by rememberSaveable { mutableStateOf(false) }
+    var byBest by rememberSaveable { mutableStateOf(false) }
     Section("Cobertura", subtitle = "Lo que le quita cada ataque a cada uno (la mejor, en negrita)") {
         Spacer(Modifier.height(8.dp))
         Segmented(
@@ -919,12 +1020,38 @@ private fun CoverageCard(
                     )
                 }
             }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 4.dp, end = 6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = scope == CoverageScope.TYPES) { byBest = !byBest },
+                horizontalAlignment = Alignment.End,
+            ) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    if (scope == CoverageScope.TYPES && byBest) "Mejor ↑" else "Mejor",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
         }
         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
         if (scope == CoverageScope.TYPES) {
-            dex.typesIn(gen).forEach { t ->
+            // En el orden de la tabla o, tocando "Mejor", de lo que peor llevas a lo que mejor.
+            val types = remember(view, byBest) {
+                val all = dex.typesIn(gen)
+                if (!byBest) all
+                else all.sortedWith(
+                    compareBy<PokeType>({ view.bestTimes(dex, listOf(it)) ?: 100 }, { view.best(dex, listOf(it))?.second ?: 0.0 }),
+                )
+            }
+            types.forEach { t ->
                 MatrixRow(view, dex, listOf(t), attacks, label = { DefenderLabel(listOf(t), null) })
             }
+            Note("Toca \"Mejor\" para ordenar de lo que peor llevas a lo que mejor.")
         } else {
             // Las combinaciones de los Pokémon de aquí: las que peor llevas, primero.
             val combos = remember(view, species) {
@@ -1017,7 +1144,7 @@ private fun MatrixRow(
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Text(
-                    if (p != null) powerText(p) else timesLabel(e),
+                    cellText(cell.first, e, p),
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     fontWeight = if (cell === best) FontWeight.Bold else FontWeight.Normal,
                     color = when (hit) {
@@ -1028,7 +1155,34 @@ private fun MatrixRow(
                 )
             }
         }
+        // La mejor, en su columna (suyo, 0.13.1: "el valor más alto que recibe de los ataques cada tipo").
+        val hit = Hit.of(best?.second ?: 100)
+        Box(
+            Modifier
+                .weight(1f)
+                .padding(start = 4.dp)
+                .height(26.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(hitColor(hit).copy(alpha = if (hit == Hit.NEUTRAL) 0.12f else 0.28f))
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Text(
+                best?.let { cellText(it.first, it.second, it.third) } ?: "—",
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                fontWeight = FontWeight.Bold,
+                color = if (hit == Hit.NEUTRAL) MaterialTheme.colorScheme.onSurface else hitColor(hit),
+                maxLines = 1,
+            )
+        }
     }
+}
+
+/** Lo que va en una casilla: la potencia final ("≈" si es una media) o, si no tiene, el multiplicador. */
+private fun cellText(a: BuildAttack, times: Int, power: Double?): String = when {
+    power == null -> timesLabel(times)
+    a.main?.approx == true && times > 0 -> "≈" + powerText(power)
+    else -> powerText(power)
 }
 
 // ---- Quién le para
