@@ -38,10 +38,10 @@ banco de ideas.
   entran y salen con el eje horizontal de Material (y el gesto de atrás de
   Android). Dos toques rápidos nunca navegan dos veces (`isActive`).
 - SECCIONES (abajo, barra propia de 64 dp, `SectionBar` en `AppNavHost`):
-  Pokémon (la lista), Movimientos, Habilidades (0.5.0) y Tipos (suyo, 0.4.0:
-  "Calculadora de tipus. Hi hauran totes les ajudes pertinents als tipus").
-  Las demás pantallas (fichas, filtros, columnas) se abren encima, sin la
-  barra. Herramientas nuevas: o una sección nueva abajo, o una pestaña dentro
+  Pokémon (la lista), Movimientos, Habilidades (0.5.0), Tipos (suyo, 0.4.0:
+  "Calculadora de tipus. Hi hauran totes les ajudes pertinents als tipus") y
+  Builds (0.13.0). Las demás pantallas (fichas, filtros, columnas, la página
+  de un build y sus selectores) se abren encima, sin la barra. Herramientas nuevas: o una sección nueva abajo, o una pestaña dentro
   de la suya (Tipos tendrá más).
 - MOVIMIENTOS Y HABILIDADES (suyo, 0.5.0: "Vamos a añadir la totalidad de las
   habilidades (hasta gen 5), y la totalidad de los movimientos hasta gen 5
@@ -74,7 +74,7 @@ banco de ideas.
   circunstancias en dos grupos: del usuario/rival y del combate; daño que no
   sale de la potencia; tipo que cambia), Efectos (estados, cambios de stats
   hacia dónde y cuáles, otros), Características (todas a la vez), habilidades
-  que lo potencian (Técnico, Puño Férreo, Audaz, Encadenado, Dicha), a quién
+  que lo potencian (Experto, Puño Férreo, Audaz, Encadenado, Dicha), a quién
   va, y Generación. Dentro de una sección, lo marcado suma (o); entre
   secciones, todo (y); las características, todas. Los puestos, en fichas
   sobre la tabla. Con juego, la columna "Med." (medallas para tenerlo).
@@ -219,10 +219,38 @@ banco de ideas.
   SVG). Sus colores son los de los tipos en toda la app (`typeColor`), texto
   blanco o casi negro según el contraste (`onTypeColor`). `TypeIcon` pinta
   siempre el círculo de color y encima el símbolo cuando llega.
+- BUILDS (suyo, 0.13.0, pedido para después de la 0.12.0: "una nueva
+  sección que es el build de un Pokémon. Poder seleccionar un Pokémon. Sus IV
+  y/o EV si quiero, su nivel si quiero, sus movimientos y objetos. De momento
+  lo usaré más que para stats, para visualizar los 4 movimientos, qué
+  potencia final tienen según si es superefectivo, normal o poco eficaz (y
+  STAB si aplica, etc.) y poder aplicar o no un factor basado en su ataque vs
+  ataque especial. Y ver coberturas"). La sección (`builds`) lista los
+  guardados (el último, primero; ⋮ Duplicar / Borrar con Deshacer) y arriba
+  "Nuevo build" buscando el Pokémon. La página (`build/{id}`): Pokémon
+  (Cambiar), habilidad (y "Contar…" lo que hace solo a veces: Mar Llamas con
+  pocos PS, Agallas, Poder Arena...), objeto; ATAQUES: tabla con ×4 ×2 ×1 ×½
+  ×¼ de potencia final (= potencia × golpes × STAB × objeto × habilidad; la
+  línea de debajo dice de dónde sale cada cosa y cómo lo aprende) y el
+  interruptor "Contar su Ataque y su At. Esp." (el lado más flojo ×
+  su stat / el más alto); STATS: nivel (de primeras 50, el de la Metro
+  Batalla), naturaleza (rejilla 5×5 de los juegos), IV y EV (nunca más de 510)
+  y lo que sale; COBERTURA: por tipo (o combinación de los Pokémon de aquí, de
+  la que peor llevas a la que mejor), lo que le quita cada ataque, con el
+  color de la eficacia; y "Le paran". Elegir movimiento (`buildMove/{id}/{slot}`:
+  los que aprende o todos, con su potencia final en este build, los más
+  fuertes primero; "Sin intercambios"), objeto (`buildItem/{id}`: los que
+  cambian la potencia primero, con lo que hacen) y Pokémon (`buildMon/{id}`).
+  Se resuelve en el contexto de cada momento: lo que no existe en él se avisa
+  y no cuenta. Gen 1-2: DV 15 sin experiencia de stats (aún no se eligen).
+  `model/Build.kt` (`Build`, `Nature`, `StatCalc`, `HiddenPower`),
+  `model/BuildCalc.kt` (`BuildCalc.of` → `BuildView`, `BuildAttack`,
+  `Factor`); se guardan en `builds` (`StateCodec.encodeBuilds`).
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
   Compose: lista (`list`), movimientos (`moves`), habilidades (`abilities`),
-  tipos (`types`), filtros (`filters`), columnas (`columns`), fichas
-  (`detail/{id}`, `move/{id}`, `ability/{id}`). minSdk 26, targetSdk 35. Sin
+  tipos (`types`), builds (`builds`), filtros (`filters`), columnas
+  (`columns`), fichas (`detail/{id}`, `move/{id}`, `ability/{id}`), un build
+  (`build/{id}` y sus selectores). minSdk 26, targetSdk 35. Sin
   base de datos: los datos van en `app/src/main/assets/pokedex.json` y
   `learnsets.txt` (solo lectura; el segundo se lee aparte, después) y el
   estado (contexto, filtros, columnas, cobertura, filtros de movimientos y
@@ -468,6 +496,21 @@ banco de ideas.
   Barrera de Munna/Musharna: su único padre en Negro/Blanco es Glaceon (Nv.
   78; en Diamante/Perla no la aprende, desde Platino sí), y en Blanco no hay
   Eevee ni Glaceon: solo con Poké Transfer o intercambio (Serebii, pokemondb).
+- **Objetos** (0.13.0, para el build; `items` del JSON): los de cada
+  generación (Gen 2-5) según Showdown (`tools/showdown_items.js` →
+  `sd_items_<gen>.json`; sin Poké Balls, fósiles, tesoros ni piedras), con su
+  nombre de PokeAPI (Gen 2: Lazo Rosa y Cintalunares, de WikiDex; las bayas
+  de la Gen 2 no tienen nombre en PokeAPI y no salen). Lo que hacen con la
+  potencia, CURADO en `ITEM_POWER` (por generación: los de tipo ×1,1 en la
+  Gen 2-3 y ×1,2 desde la 4; Incienso Marino ×1,05 en la 3; en la Gen 2 el
+  Colmillo de Dragón no hace nada y la Escama Dragón sí; gemas ×1,5 en la 5;
+  Bola Luminosa: At. Esp. ×2 hasta la 3, también Ataque desde la 4...) y
+  COMPROBADO con el código de Showdown al construir (si no cuadra, para).
+  También la potencia de Lanzamiento, Don Natural de las bayas y el tipo de
+  las tablas y los discos. Los movimientos llevan `sf` (efecto secundario,
+  Gen 5: lo que potencia Potencia Bruta). Las descripciones de los objetos en
+  castellano empiezan en X/Y: no se enseñan (solo lo que hacen con la
+  potencia, en palabras de la app).
 - **Orden de la aventura** (`ord`): cada lugar tiene su número (`LOC`); el
   progreso por medallas (`Progress` en `Query.kt`) corta en 50, 80, 100, 150,
   190, 230, 250, 284 y 310 (de 0 a 8 medallas).
@@ -544,10 +587,24 @@ banco de ideas.
   contexto y buscador; `MoveBits`: icono de categoría dibujado, `TypeTag`;
   `Cards`: tarjeta partida para listas largas en LazyColumn y `MonRow`).
   `ui/theme/`: colores y tema.
+- `ui/build/`: `BuildsScreen` (la sección), `BuildScreen` (la página: tabla de
+  ataques, stats, `NatureGrid`, cobertura, "Le paran"), `BuildPickers`
+  (elegir movimiento, objeto y Pokémon), `BuildBits` (`MonSearch`,
+  `NumberField`, `itemEffect`).
 - `PokemetricsApp`: el cargador de imágenes (Coil 2, con GIF).
 
 ## Ahora mismo
 
+- Versión **0.13.0** (`versionCode` 16; MENOR: la sección Builds). Ver
+  "BUILDS". Empezada sola tras publicar la 0.12.0, como pidió. De Claude: la
+  lista de builds guardados (duplicar, borrar con deshacer), la tabla de
+  ataques con ×4 y ×¼, de dónde sale cada número, cómo lo aprende (o que no),
+  lo que la habilidad hace a veces como interruptor, Poder Oculto según los
+  IV, Acróbata/Lanzamiento/Don Natural/Sentencia según el objeto, la rejilla
+  de naturalezas, el nivel 50 de primeras, la cobertura con la potencia de
+  cada ataque contra cada tipo o combinación, "Le paran"; arreglado:
+  Technician se llama Experto (en el filtro de movimientos ponía "Técnico").
+  Espera que la pruebe.
 - Versión **0.12.0** (`versionCode` 15; MENOR: tipos dobles en la
   calculadora). Ver "TIPOS DOBLES". Empezada sola tras publicar la 0.11.0,
   como pidió. De Claude: "Contra dos tipos" en la página de cada tipo, tocar
@@ -669,6 +726,16 @@ banco de ideas.
 
 Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 
+- BUILDS, lo que falta: el daño de verdad contra un Pokémon concreto (sus
+  stats, su habilidad, % de PS que quita, golpes para debilitarlo); el clima
+  (sol, lluvia, arena, granizo: Fuego/Agua ×1,5, Meteorobola, Rayo Solar);
+  equipos de builds (3 o 6, para la Metro Batalla) con sus debilidades y su
+  cobertura juntas; DV y experiencia de stats en la Gen 1-2; comparar dos
+  builds; "Hacer un build" desde la ficha del Pokémon; la velocidad frente a
+  otros (a quién adelanta); calculadora de IV a partir de los stats.
+- Las descripciones de los objetos (en castellano solo desde X/Y: habría que
+  contrastarlas como las de los movimientos).
+
 - Efectos de los movimientos fuera de combate (MO, Teletransporte, Excavar
   como Cuerda Huida, Dulce Aroma, Ovocuración/Batido para dar PS...) y lo de
   Ladrón/Antojo con los objetos de los salvajes.
@@ -700,8 +767,8 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   columna "Med."; en la ficha de la habilidad, sus "qué hace" como fichas que
   abren la lista filtrada.
 - Comparar dos o tres Pokémon lado a lado.
-- Calculadora de stats a un nivel (con IVs, EVs y naturaleza), y de IVs a
-  partir de los stats (él cría y anota EVs).
+- Calculadora de IVs a partir de los stats (él cría y anota EVs); los stats a
+  un nivel ya están en el build.
 - Equipos: guardar equipos y ver sus debilidades en conjunto.
 - Favoritos / marcar los que ya tiene en su partida.
 - Imágenes: el sprite de espaldas y las diferencias de hembra; elegir qué se
@@ -761,3 +828,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.12.0 — tipos dobles en la cobertura (contra cada combinación, las de los
   Pokémon o todas; recomendación contando combinaciones); "Contra dos tipos"
   en la página de cada tipo.
+- 0.13.0 — sección Builds: Pokémon con habilidad, objeto, nivel, naturaleza,
+  IV y EV; sus 4 ataques con la potencia final (×4 … ×¼, STAB, objeto,
+  habilidad, Ataque/At. Esp.); cobertura por tipo o combinación y quién le
+  para. Objetos de la Gen 2-5 en los datos.

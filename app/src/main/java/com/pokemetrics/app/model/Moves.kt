@@ -142,6 +142,8 @@ class Move(
     val ignoresImmunity: Boolean get() = v.ii
     /** Daño sin tipo (×1 contra todo). */
     val typeless: Boolean get() = v.nt
+    /** Tiene efecto secundario (Gen 5): lo que potencia Potencia Bruta. */
+    val secondary: Boolean get() = v.sf
 
     /**
      * La probabilidad de su efecto: la de los datos si no es seguro; 100 si lo

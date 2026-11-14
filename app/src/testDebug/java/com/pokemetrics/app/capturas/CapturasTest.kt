@@ -41,6 +41,8 @@ import com.pokemetrics.app.model.MoveEffect
 import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.Pick
 import com.pokemetrics.app.model.Bounds
+import com.pokemetrics.app.model.Build
+import com.pokemetrics.app.model.Nature
 import com.pokemetrics.app.model.FixedDamage
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Hit
@@ -56,6 +58,11 @@ import com.pokemetrics.app.model.StatKey
 import com.pokemetrics.app.ui.AppNavHost
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
+import com.pokemetrics.app.ui.build.BuildItemScreen
+import com.pokemetrics.app.ui.build.BuildMoveScreen
+import com.pokemetrics.app.ui.build.BuildScreen
+import com.pokemetrics.app.ui.build.BuildsScreen
+import com.pokemetrics.app.ui.build.NatureGrid
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
@@ -940,6 +947,120 @@ class CapturasTest {
         val vm = vm()
         screen { TypeScreen(vm, "fire", {}, {}, {}, {}, {}) }
         shot("90-tipo-fuego-contra-dos-tipos")
+    }
+
+    // ---- Builds (0.13.0)
+
+    /** Un build guardado: Pokémon, movimientos (por clave), objeto, habilidad (por nombre) y lo demás. */
+    private fun build(
+        vm: DexViewModel,
+        mon: Int,
+        moves: List<String>,
+        item: String? = null,
+        ability: String? = null,
+        change: (Build) -> Build = { it },
+    ): Long {
+        val dex = vm.dex.value!!
+        val id = vm.newBuild(mon)
+        val m = vm.mons.value.first { it.id == mon }
+        vm.updateBuild(id) { b ->
+            change(
+                b.copy(
+                    moves = moves.map { k -> dex.moves.first { it.k == k }.id } + List(4 - moves.size) { null },
+                    item = item,
+                    ability = ability?.let { n -> m.abilities.first { it.name == n }.id },
+                ),
+            )
+        }
+        return id
+    }
+
+    @Test
+    fun buildsLista() {
+        val vm = vm()
+        build(vm, 212, listOf("bullet-punch", "u-turn", "superpower", "pursuit"), "choice-band", "Experto") { it.copy(nature = Nature.ADAMANT) }
+        build(vm, 445, listOf("earthquake", "outrage", "fire-blast", "swords-dance"), "life-orb") { it.copy(nature = Nature.JOLLY) }
+        build(vm, 609, listOf("shadow-ball", "flamethrower"), "choice-specs", "Absorbe Fuego")
+        screen { BuildsScreen(vm) {} }
+        shot("91-builds-lista")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildGarchomp() {
+        val vm = vm()
+        waitRoutes(vm, 445)
+        val id = build(vm, 445, listOf("earthquake", "outrage", "fire-blast", "stone-edge"), "life-orb") {
+            it.copy(nature = Nature.JOLLY, evs = listOf(4, 252, 0, 0, 0, 252))
+        }
+        vm.setBuildStatFactor(true)
+        vm.setBuildScope(CoverageScope.TYPES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("92-build-garchomp")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun buildScizorCombinaciones() {
+        val vm = vm()
+        waitRoutes(vm, 212)
+        val id = build(vm, 212, listOf("bullet-punch", "u-turn", "superpower", "pursuit"), "choice-band", "Experto") {
+            it.copy(nature = Nature.ADAMANT, level = 100)
+        }
+        vm.setBuildStatFactor(false)
+        vm.setBuildScope(CoverageScope.COMBOS)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("93-build-scizor-combinaciones")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildElegirMovimiento() {
+        val vm = vm()
+        waitRoutes(vm, 445)
+        val id = build(vm, 445, listOf("earthquake", "outrage"), "choice-band")
+        screen { BuildMoveScreen(vm, id, 2) {} }
+        shot("94-build-elegir-movimiento")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildElegirObjeto() {
+        val vm = vm()
+        val id = build(vm, 445, listOf("earthquake", "fling"), "life-orb")
+        screen { BuildItemScreen(vm, id) {} }
+        shot("95-build-elegir-objeto")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL, fontScale = 1.3f)
+    fun buildLetraGrande() {
+        val vm = vm()
+        waitRoutes(vm, 637)
+        val id = build(vm, 637, listOf("bug-buzz", "fiery-dance", "quiver-dance", "hidden-power"), "bug-gem") {
+            it.copy(nature = Nature.TIMID, ivs = listOf(31, 30, 31, 30, 31, 30))
+        }
+        vm.setBuildStatFactor(false)
+        vm.setBuildScope(CoverageScope.TYPES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("96-build-volcarona-letra-grande")
+    }
+
+    @Test
+    fun buildNaturalezas() {
+        screen {
+            Surface {
+                Column(Modifier.padding(16.dp)) { NatureGrid(Nature.ADAMANT) {} }
+            }
+        }
+        shot("97-build-naturalezas")
+    }
+
+    @Test
+    @Config(qualifiers = DARK, fontScale = 1.3f)
+    fun buildsBarraLetraGrande() {
+        screen { AppNavHost() }
+        shot("98-barra-con-builds-letra-grande")
     }
 
     private companion object {

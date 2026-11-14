@@ -15,6 +15,7 @@ import com.pokemetrics.app.data.Learnsets
 import com.pokemetrics.app.model.AbilityIndex
 import com.pokemetrics.app.model.AbilityInfo
 import com.pokemetrics.app.model.AbilityQuery
+import com.pokemetrics.app.model.Build
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.CoverageScope
@@ -459,6 +460,81 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_DEFENSE, types.joinToString(",")).apply()
     }
 
+    // ---- Builds (suyo, 0.13.0: "el build de un Pokémon")
+
+    /** Los builds guardados, el último creado primero. */
+    private val _builds = MutableStateFlow(StateCodec.decodeBuilds(prefs.getString(KEY_BUILDS, null)))
+    val builds: StateFlow<List<Build>> = _builds.asStateFlow()
+
+    private fun saveBuilds(list: List<Build>) {
+        _builds.value = list
+        prefs.edit().putString(KEY_BUILDS, StateCodec.encodeBuilds(list)).apply()
+    }
+
+    private fun freshBuildId(): Long {
+        var id = System.currentTimeMillis()
+        while (_builds.value.any { it.id == id }) id++
+        return id
+    }
+
+    /** Un build nuevo con este Pokémon (el primero de la lista); su id. */
+    fun newBuild(mon: Int): Long {
+        val id = freshBuildId()
+        saveBuilds(listOf(Build(id = id, mon = mon)) + _builds.value)
+        return id
+    }
+
+    fun updateBuild(id: Long, change: (Build) -> Build) {
+        saveBuilds(_builds.value.map { if (it.id == id) change(it) else it })
+    }
+
+    /** Otro Pokémon para el build: la habilidad vuelve a la suya; lo demás se queda (lo que no aprenda, se avisa). */
+    fun setBuildMon(id: Long, mon: Int) = updateBuild(id) { it.copy(mon = mon, ability = null, situational = false) }
+
+    /** Una copia justo debajo; su id. */
+    fun duplicateBuild(id: Long): Long? {
+        val list = _builds.value
+        val i = list.indexOfFirst { it.id == id }
+        if (i < 0) return null
+        val copy = list[i].copy(id = freshBuildId())
+        saveBuilds(list.toMutableList().also { it.add(i + 1, copy) })
+        return copy.id
+    }
+
+    /** Lo borra; devuelve dónde estaba (para deshacerlo). */
+    fun deleteBuild(id: Long): Pair<Build, Int>? {
+        val list = _builds.value
+        val i = list.indexOfFirst { it.id == id }
+        if (i < 0) return null
+        saveBuilds(list.filterIndexed { j, _ -> j != i })
+        return list[i] to i
+    }
+
+    fun restoreBuild(b: Build, index: Int) {
+        if (_builds.value.any { it.id == b.id }) return
+        saveBuilds(_builds.value.toMutableList().also { it.add(index.coerceIn(0, it.size), b) })
+    }
+
+    /** Contar el Ataque y el Ataque Especial en la potencia final (se guarda). */
+    private val _buildStatFactor = MutableStateFlow(prefs.getBoolean(KEY_BUILD_STAT_FACTOR, false))
+    val buildStatFactor: StateFlow<Boolean> = _buildStatFactor.asStateFlow()
+
+    fun setBuildStatFactor(on: Boolean) {
+        _buildStatFactor.value = on
+        prefs.edit().putBoolean(KEY_BUILD_STAT_FACTOR, on).apply()
+    }
+
+    /** La cobertura del build, contra tipos solos o combinaciones (se guarda). */
+    private val _buildScope = MutableStateFlow(
+        CoverageScope.entries.firstOrNull { it.name == prefs.getString(KEY_BUILD_SCOPE, null) } ?: CoverageScope.TYPES,
+    )
+    val buildScope: StateFlow<CoverageScope> = _buildScope.asStateFlow()
+
+    fun setBuildScope(scope: CoverageScope) {
+        _buildScope.value = scope
+        prefs.edit().putString(KEY_BUILD_SCOPE, scope.name).apply()
+    }
+
     /** El modo de la sección Tipos: cobertura (false) o defensa (true). Se guarda. */
     private val _defenseMode = MutableStateFlow(prefs.getBoolean(KEY_DEFENSE_MODE, false))
     val defenseMode: StateFlow<Boolean> = _defenseMode.asStateFlow()
@@ -577,5 +653,8 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_VERSIONS = "versions"
         const val KEY_MOVE_QUERY = "moveQuery"
         const val KEY_ABILITY_QUERY = "abilityQuery"
+        const val KEY_BUILDS = "builds"
+        const val KEY_BUILD_STAT_FACTOR = "buildStatFactor"
+        const val KEY_BUILD_SCOPE = "buildScope"
     }
 }

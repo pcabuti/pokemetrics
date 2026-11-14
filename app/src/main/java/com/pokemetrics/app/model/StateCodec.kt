@@ -14,6 +14,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -274,6 +275,50 @@ object StateCodec {
             val vg = (v as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
             g to vg
         }.toMap()
+    }
+
+    // ---- Los builds (0.13.0): una lista; si uno no se entiende, se salta (los demás, intactos).
+
+    fun encodeBuilds(list: List<Build>): String = JsonArray(
+        list.map { b ->
+            buildJsonObject {
+                put("id", b.id)
+                put("mon", b.mon)
+                put("moves", JsonArray(b.moves.map { m -> m?.let { JsonPrimitive(it) } ?: JsonNull }))
+                put("item", b.item)
+                put("ability", b.ability)
+                put("level", b.level)
+                put("nature", b.nature?.key)
+                put("ivs", ints(b.ivs))
+                put("evs", ints(b.evs))
+                put("situational", b.situational)
+            }
+        },
+    ).toString()
+
+    fun decodeBuilds(text: String?): List<Build> {
+        val arr = text?.let { runCatching { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() } ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o.prim("id")?.longOrNull ?: return@mapNotNull null
+            val mon = o.int("mon") ?: return@mapNotNull null
+            val d = Build(id = id, mon = mon)
+            val moves = o.list("moves").map { (it as? JsonPrimitive)?.intOrNull }.take(4)
+            val ivs = o.list("ivs").mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+            val evs = o.list("evs").mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+            Build(
+                id = id,
+                mon = mon,
+                moves = moves + List(4 - moves.size) { null },
+                item = o.string("item"),
+                ability = o.int("ability"),
+                level = o.int("level")?.takeIf { it in 1..100 } ?: d.level,
+                nature = Nature.of(o.string("nature")),
+                ivs = ivs.takeIf { l -> l.size == 6 && l.all { it in 0..Build.MAX_IV } } ?: d.ivs,
+                evs = evs.takeIf { l -> l.size == 6 && l.all { it in 0..Build.MAX_EV } } ?: d.evs,
+                situational = o.bool("situational") ?: false,
+            )
+        }.distinctBy { it.id }
     }
 
     private fun JsonObjectBuilder.pickStrings(key: String, p: Pick<String>) {

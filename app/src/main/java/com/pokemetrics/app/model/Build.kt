@@ -1,0 +1,164 @@
+package com.pokemetrics.app.model
+
+/**
+ * Las naturalezas (desde la Gen 3): suben un stat un 10 % y bajan otro (las
+ * cinco neutras, ninguno). En el orden de los juegos, que es una rejilla de
+ * 5 × 5: fila, el que sube (Ataque, Defensa, Velocidad, At. Esp., Def. Esp.);
+ * columna, el que baja (en el mismo orden). Los stats, como en [Mon.stats]
+ * (0 PS, 1 Ataque, 2 Defensa, 3 At. Esp., 4 Def. Esp., 5 Velocidad).
+ */
+enum class Nature(val key: String, val label: String, val up: Int, val down: Int) {
+    HARDY("hardy", "Fuerte", 1, 1),
+    LONELY("lonely", "Huraña", 1, 2),
+    BRAVE("brave", "Audaz", 1, 5),
+    ADAMANT("adamant", "Firme", 1, 3),
+    NAUGHTY("naughty", "Pícara", 1, 4),
+    BOLD("bold", "Osada", 2, 1),
+    DOCILE("docile", "Dócil", 2, 2),
+    RELAXED("relaxed", "Plácida", 2, 5),
+    IMPISH("impish", "Agitada", 2, 3),
+    LAX("lax", "Floja", 2, 4),
+    TIMID("timid", "Miedosa", 5, 1),
+    HASTY("hasty", "Activa", 5, 2),
+    SERIOUS("serious", "Seria", 5, 5),
+    JOLLY("jolly", "Alegre", 5, 3),
+    NAIVE("naive", "Ingenua", 5, 4),
+    MODEST("modest", "Modesta", 3, 1),
+    MILD("mild", "Afable", 3, 2),
+    QUIET("quiet", "Mansa", 3, 5),
+    BASHFUL("bashful", "Tímida", 3, 3),
+    RASH("rash", "Alocada", 3, 4),
+    CALM("calm", "Serena", 4, 1),
+    GENTLE("gentle", "Amable", 4, 2),
+    SASSY("sassy", "Grosera", 4, 5),
+    CAREFUL("careful", "Cauta", 4, 3),
+    QUIRKY("quirky", "Rara", 4, 4);
+
+    val neutral: Boolean get() = up == down
+
+    /** Lo que hace con el stat [i]: ×110, ×90 o ×100. */
+    fun percent(i: Int): Int = when {
+        neutral -> 100
+        i == up -> 110
+        i == down -> 90
+        else -> 100
+    }
+
+    companion object {
+        /** El orden de las filas y columnas de la rejilla (el de los juegos). */
+        val GRID_STATS = listOf(1, 2, 5, 3, 4)
+
+        fun of(key: String?): Nature? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/**
+ * Un build (suyo, 0.13.0: "el build de un Pokémon. Poder seleccionar un
+ * Pokémon. Sus IV y/o EV si quiero, su nivel si quiero, sus movimientos y
+ * objetos"): lo que elige el usuario, tal cual se guarda. Se resuelve en el
+ * contexto de cada momento ([BuildCalc]): lo que no existe en él se avisa y
+ * no cuenta.
+ */
+data class Build(
+    /** Para siempre (se guarda): el momento en que se creó. */
+    val id: Long,
+    /** El Pokémon (su id: la forma, si es una). */
+    val mon: Int,
+    /** Los cuatro huecos de movimientos (null: vacío). */
+    val moves: List<Int?> = List(4) { null },
+    /** El objeto (su clave), si lleva. */
+    val item: String? = null,
+    /** La habilidad elegida (null: la primera que tenga). */
+    val ability: Int? = null,
+    val level: Int = DEFAULT_LEVEL,
+    /** null: sin naturaleza elegida (como una neutra). */
+    val nature: Nature? = null,
+    /** En el orden de los stats; en la Gen 1-2 no se usan (DV 15). */
+    val ivs: List<Int> = List(6) { MAX_IV },
+    val evs: List<Int> = List(6) { 0 },
+    /** Contar lo que su habilidad hace solo a veces (Mar Llamas con pocos PS...). */
+    val situational: Boolean = false,
+) {
+    val evTotal: Int get() = evs.sum()
+
+    fun withMove(slot: Int, move: Int?): Build = copy(moves = moves.toMutableList().also { it[slot] = move })
+
+    companion object {
+        /** El de la Metro Batalla (y del Combate Club): de primeras, nivel 50. */
+        const val DEFAULT_LEVEL = 50
+        const val MAX_IV = 31
+        const val MAX_EV = 255
+        const val MAX_EV_TOTAL = 510
+        /** Más de 252 no sirve: cada 4 EV es un punto, y 252 ya da el último. */
+        const val USEFUL_EV = 252
+    }
+}
+
+/** Los stats de verdad, a un nivel (Bulbapedia, "Stat"). */
+object StatCalc {
+    /**
+     * Desde la Gen 3: PS = ⌊(2·base + IV + ⌊EV/4⌋)·nivel/100⌋ + nivel + 10; los
+     * demás, ⌊(⌊(2·base + IV + ⌊EV/4⌋)·nivel/100⌋ + 5)·naturaleza⌋ (Shedinja,
+     * siempre 1 PS).
+     */
+    fun stat(i: Int, base: Int, iv: Int, ev: Int, level: Int, nature: Nature?, shedinja: Boolean = false): Int {
+        val core = (2 * base + iv + ev / 4) * level / 100
+        if (i == 0) return if (shedinja) 1 else core + level + 10
+        return (core + 5) * (nature?.percent(i) ?: 100) / 100
+    }
+
+    /**
+     * Gen 1-2, con DV (0-15) y sin experiencia de stats: ⌊(base + DV)·2·nivel/100⌋
+     * + 5 (los PS, + nivel + 10). La experiencia de stats aún no se elige aquí.
+     */
+    fun statOld(i: Int, base: Int, dv: Int, level: Int): Int {
+        val core = (base + dv) * 2 * level / 100
+        return if (i == 0) core + level + 10 else core + 5
+    }
+
+    /** Los seis de un build en la generación [gen] (en la Gen 1-2, con DV 15 y sin experiencia de stats). */
+    fun all(mon: Mon, b: Build): List<Int> = mon.stats.mapIndexed { i, base ->
+        if (mon.gen <= 2) statOld(i, base, 15, b.level)
+        else stat(i, base, b.ivs[i], b.evs[i], b.level, b.nature, shedinja = mon.number == SHEDINJA)
+    }
+
+    const val SHEDINJA = 292
+}
+
+/** El tipo y la potencia de Poder Oculto (Bulbapedia, "Hidden Power"). */
+object HiddenPower {
+    /** El orden de sus tipos (nunca Normal). */
+    val TYPES = listOf(
+        "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel",
+        "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark",
+    )
+
+    /**
+     * Desde la Gen 3, con los IV (en el orden de los stats: PS, Ataque,
+     * Defensa, At. Esp., Def. Esp., Velocidad): el tipo sale del último bit de
+     * cada uno y la potencia (30-70) del penúltimo, en el orden PS, Ataque,
+     * Defensa, Velocidad, At. Esp., Def. Esp.
+     */
+    fun of(ivs: List<Int>): Pair<String, Int> {
+        val order = listOf(ivs[0], ivs[1], ivs[2], ivs[5], ivs[3], ivs[4])
+        var t = 0
+        var p = 0
+        order.forEachIndexed { k, iv ->
+            t += (iv and 1) shl k
+            p += ((iv shr 1) and 1) shl k
+        }
+        return TYPES[t * 15 / 63] to p * 40 / 63 + 30
+    }
+
+    /**
+     * Gen 2, con los DV (Ataque, Defensa, Velocidad, Especial): el tipo, de los
+     * dos últimos bits del Ataque y la Defensa; la potencia (31-70), del bit
+     * alto de los cuatro y los dos últimos del Especial.
+     */
+    fun ofDv(atk: Int, def: Int, spe: Int, spc: Int): Pair<String, Int> {
+        val type = TYPES[4 * (atk % 4) + def % 4]
+        val high = { dv: Int -> if (dv >= 8) 1 else 0 }
+        val x = high(spc) + 2 * high(spe) + 4 * high(def) + 8 * high(atk)
+        return type to (5 * x + spc % 4) / 2 + 31
+    }
+}

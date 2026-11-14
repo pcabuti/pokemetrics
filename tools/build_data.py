@@ -17,7 +17,9 @@ Fuentes:
 - Pokémon Showdown (paquete npm "pokemon-showdown"; la carpeta tiene los
   sd_moves_<gen>.json que saca tools/showdown_moves.js): los datos de combate
   de cada movimiento en cada generación, cruzados con los de PokeAPI (ver
-  "movimientos" más abajo).
+  "movimientos" más abajo); y los sd_items_<gen>.json de
+  tools/showdown_items.js: los objetos de cada generación (Gen 2-5) y su
+  código, con el que se comprueba lo curado en ITEM_POWER.
 - Curado a mano (ver CURADO más abajo), contrastado con guías de Blanco/Negro
   (Thonky, Bulbapedia, WikiDex, Serebii): fase de cada lugar (antes o después
   de la Liga), el Bosque Blanco, las apariciones masivas, los eventos, etc.
@@ -905,6 +907,8 @@ def move_in(mid, g):
         v['chx'] = 1  # "hasta"
     if ch is not None and ch < 100:
         v['ch'] = ch
+    if g >= 5 and s['chance'] is not None:
+        v['sf'] = 1  # tiene efecto secundario: Potencia Bruta (Gen 5) lo potencia y se lo quita
     if g >= 3:
         v['tg'] = TARGET[s['target']]
     fx = [k for k in s['flags'] if k in FLAGS and g >= FLAGS[k]]
@@ -1700,12 +1704,163 @@ for e in out_pokemon:
                                         'estatuas de la Zona Desierto, que despiertan con un Caramelo Furia (uno, en '
                                         'Ciudad Teja en invierno; otro te lo da la Profesora Encina tras la historia)')
 
+# ---- Objetos (0.13.0, para el build): los que existen en cada generación
+# (Gen 2-5, según Showdown), su nombre en castellano (PokeAPI) y, curado, lo
+# que hacen con la potencia de los ataques.
+
+# CURADO (Bulbapedia; comprobado con el código de Showdown más abajo): por
+# objeto, [desde, hasta, qué, argumento, ×100]. Qué: "type" (ataques de ese
+# tipo), "gem" (el primer ataque de ese tipo; se gasta), "phys"/"spec"
+# (físicos/especiales), "atk"/"spa" (el Ataque o el Ataque Especial: lo mismo
+# para sus ataques físicos o especiales), "all" (todos sus ataques), "dmg"
+# (el daño de todos), "se" (el daño de los superefectivos).
+TYPE_ITEMS = {
+    'blackbelt': 'fighting', 'blackglasses': 'dark', 'charcoal': 'fire', 'dragonfang': 'dragon',
+    'hardstone': 'rock', 'magnet': 'electric', 'metalcoat': 'steel', 'miracleseed': 'grass',
+    'mysticwater': 'water', 'nevermeltice': 'ice', 'poisonbarb': 'poison', 'sharpbeak': 'flying',
+    'silverpowder': 'bug', 'softsand': 'ground', 'spelltag': 'ghost', 'twistedspoon': 'psychic',
+    'silkscarf': 'normal',
+}
+ITEM_POWER = defaultdict(list)
+for _i, _t in TYPE_ITEMS.items():
+    if _i not in ('dragonfang', 'silkscarf'):  # en la Gen 2, el Colmillo de Dragón no hace nada (un fallo del juego)
+        ITEM_POWER[_i].append([2, 2, 'type', _t, 110])
+    ITEM_POWER[_i] += [[3, 3, 'type', _t, 110], [4, 5, 'type', _t, 120]]
+ITEM_POWER['dragonscale'].append([2, 2, 'type', 'dragon', 110])  # en su lugar, la Escama Dragón
+ITEM_POWER['pinkbow'].append([2, 2, 'type', 'normal', 110])
+ITEM_POWER['polkadotbow'].append([2, 2, 'type', 'normal', 110])
+ITEM_POWER['seaincense'] += [[3, 3, 'type', 'water', 105], [4, 5, 'type', 'water', 120]]
+for _i, _t in {'waveincense': 'water', 'oddincense': 'psychic', 'rockincense': 'rock', 'roseincense': 'grass'}.items():
+    ITEM_POWER[_i].append([4, 5, 'type', _t, 120])
+for _i, _t in {'dracoplate': 'dragon', 'dreadplate': 'dark', 'earthplate': 'ground', 'fistplate': 'fighting',
+               'flameplate': 'fire', 'icicleplate': 'ice', 'insectplate': 'bug', 'ironplate': 'steel',
+               'meadowplate': 'grass', 'mindplate': 'psychic', 'skyplate': 'flying', 'splashplate': 'water',
+               'spookyplate': 'ghost', 'stoneplate': 'rock', 'toxicplate': 'poison', 'zapplate': 'electric'}.items():
+    ITEM_POWER[_i].append([4, 5, 'type', _t, 120])
+for _t in TYPES:
+    ITEM_POWER[_t + 'gem'].append([5, 5, 'gem', _t, 150])  # Gen 5: ×1,5 (Showdown: la condición "gem")
+ITEM_POWER['choiceband'].append([3, 5, 'atk', None, 150])
+ITEM_POWER['choicespecs'].append([4, 5, 'spa', None, 150])
+ITEM_POWER['muscleband'].append([4, 5, 'phys', None, 110])
+ITEM_POWER['wiseglasses'].append([4, 5, 'spec', None, 110])
+ITEM_POWER['lifeorb'].append([4, 5, 'dmg', None, 130])
+ITEM_POWER['expertbelt'].append([4, 5, 'se', None, 120])
+ITEM_POWER['lightball'] += [[2, 3, 'spa', None, 200], [4, 4, 'all', None, 200], [5, 5, 'atk', None, 200], [5, 5, 'spa', None, 200]]
+ITEM_POWER['thickclub'].append([2, 5, 'atk', None, 200])
+ITEM_POWER['deepseatooth'].append([3, 5, 'spa', None, 200])
+ITEM_POWER['souldew'].append([3, 5, 'spa', None, 150])
+for _i, _ts in {'adamantorb': ('steel', 'dragon'), 'lustrousorb': ('water', 'dragon'), 'griseousorb': ('ghost', 'dragon')}.items():
+    ITEM_POWER[_i] += [[4, 5, 'type', _t, 120] for _t in _ts]
+# CURADO: quién tiene que llevarlo para que haga algo (número nacional).
+ITEM_USERS = {'lightball': [25], 'thickclub': [104, 105], 'deepseatooth': [366], 'souldew': [380, 381],
+              'adamantorb': [483], 'lustrousorb': [484], 'griseousorb': [487]}
+# En la Gen 2, Showdown los hace en el cálculo de los stats (scripts), no en el objeto.
+ITEM_POWER_SCRIPTED = {('lightball', 2), ('thickclub', 2)}
+# Los que tocan el daño pero no siempre: el Metrónomo (usando el mismo movimiento seguido).
+ITEM_POWER_SKIP = {'metronome'}
+# CURADO: nombres de los objetos que PokeAPI no tiene (WikiDex).
+ITEM_NAME_FIX = {'pinkbow': 'Lazo Rosa', 'polkadotbow': 'Cintalunares'}
+# Categorías de PokeAPI que no se ponen en el build: Poké Balls, fósiles, tesoros, piedras de evolución...
+ITEM_SKIP_CATS = {'standard-balls', 'special-balls', 'apricorn-balls', 'dex-completion', 'loot', 'evolution'}
+
+SD_ITEMS = {}
+for g in range(2, MAX_GEN + 1):
+    with open(os.path.join(SD_DIR, f'sd_items_{g}.json'), encoding='utf-8') as f:
+        SD_ITEMS[g] = {x['id']: x for x in json.load(f)}
+
+
+def _sd_power(h):
+    """Lo que hace un objeto de Showdown con el daño, leído de su código: {(qué, tipo, ×100)}."""
+    import re
+    out = set()
+    for name, code in h.items():
+        if name.startswith('condition.'):
+            continue
+        m = re.search(r'chainModify\(\[(\d+), 4096\]\)', code)
+        if m:
+            x = round(int(m.group(1)) * 100 / 4096)
+        else:
+            m = re.search(r'chainModify\(([\d.]+)\)|damage \* ([\d.]+)|modify\(\w+, ([\d.]+)\)', code)
+            if not m:
+                continue  # no cambia nada (la Vidasfera de la Gen 4 solo se apunta aquí)
+            x = round(float(next(v for v in m.groups() if v)) * 100)
+        types = [t.lower() for t in re.findall(r'move\??\.type === "(\w+)"', code)]
+        if types:
+            out |= {('type', t, x) for t in types}
+        elif 'category === "Physical"' in code:
+            out.add(('phys', None, x))
+        elif 'category === "Special"' in code:
+            out.add(('spec', None, x))
+        elif 'typeMod > 0' in code:
+            out.add(('se', None, x))
+        else:
+            out.add(({'onModifyAtk': 'atk', 'onModifySpA': 'spa', 'onBasePower': 'all'}.get(name, 'dmg'), None, x))
+    return out
+
+
+item_rows = {}
+for r in rd('items'):
+    item_rows[''.join(ch for ch in r['identifier'] if ch.isalnum())] = r
+item_es = {r['item_id']: r['name'] for r in rd('item_names') if r['local_language_id'] == ES}
+item_cat = {r['id']: r['identifier'] for r in rd('item_categories')}
+
+out_items = []
+for iid in sorted({i for g in SD_ITEMS for i in SD_ITEMS[g]}):
+    gens = [g for g in SD_ITEMS if iid in SD_ITEMS[g]]
+    row = item_rows.get(iid)
+    name = ITEM_NAME_FIX.get(iid) or (item_es.get(row['id']) if row else None)
+    sd = SD_ITEMS[gens[-1]][iid]
+    if sd.get('ball') or name is None or (row and item_cat[row['category_id']] in ITEM_SKIP_CATS and iid not in ITEM_POWER):
+        continue
+    # Lo curado tiene que ser justo lo que hace en Showdown, generación a generación.
+    for g in gens:
+        mine = {(k, a, x) for lo, hi, k, a, x in ITEM_POWER.get(iid, []) if lo <= g <= hi and k != 'gem'}
+        theirs = _sd_power(SD_ITEMS[g][iid].get('h', {})) if iid not in ITEM_POWER_SKIP else set()
+        if (iid, g) in ITEM_POWER_SCRIPTED:
+            theirs = mine
+        if mine != theirs:
+            raise SystemExit(f'Objeto sin cuadrar: {iid} gen {g}: curado {sorted(mine, key=str)} / Showdown {sorted(theirs, key=str)}')
+        gem = SD_ITEMS[g][iid].get('gem')
+        if gem and [5, 5, 'gem', gem, 150] not in ITEM_POWER.get(iid, []):
+            raise SystemExit(f'Gema sin cuadrar: {iid}')
+    for lo, hi, k, a, x in ITEM_POWER.get(iid, []):
+        if not set(range(lo, hi + 1)) <= set(gens):
+            raise SystemExit(f'Efecto de un objeto en una generación en que no existe: {iid} {lo}-{hi}')
+    e = {'k': row['identifier'] if row else iid, 'n': name}
+    if gens == list(range(gens[0], gens[-1] + 1)):
+        e['g'] = [gens[0], gens[-1]]
+    else:
+        e['gs'] = gens
+    if ITEM_POWER.get(iid):
+        e['pw'] = ITEM_POWER[iid]
+    if iid in ITEM_USERS:
+        e['u'] = ITEM_USERS[iid]
+    fl = {SD_ITEMS[g][iid]['fling'] for g in gens if g >= 4 and 'fling' in SD_ITEMS[g][iid]}
+    if len(fl) > 1:
+        raise SystemExit(f'Lanzamiento distinto según la generación: {iid}')
+    if fl:
+        e['fl'] = fl.pop()
+    ng = {tuple(SD_ITEMS[g][iid]['ng']) for g in gens if g >= 4 and 'ng' in SD_ITEMS[g][iid]}
+    if len(ng) > 1:
+        raise SystemExit(f'Don Natural distinto según la generación: {iid}')
+    if ng:
+        e['ng'] = list(ng.pop())
+    for f, sk in (('pl', 'plate'), ('dr', 'drive')):
+        if sd.get(sk):
+            e[f] = sd[sk]
+    if sd.get('berry'):
+        e['b'] = 1
+    out_items.append(e)
+assert {i for i in ITEM_POWER} <= {i for g in SD_ITEMS for i in SD_ITEMS[g]}, 'ITEM_POWER con objetos que no existen'
+out_items.sort(key=lambda e: e['n'])
+
 data = {
     'v': 1,
     'types': [{'k': t, 'n': type_es[i + 1]} for i, t in enumerate(TYPES)],
     'chart': chart,
     'abilities': out_abilities,
     'moves': out_moves,
+    'items': out_items,
     'mechanics': {k: {'n': t, 't': [list(r) for r in rs]} for k, (t, rs) in MECHANICS.items()},
     'versions': [{'id': vg, 'n': VG_INFO[vg][0], 's': VG_INFO[vg][1], 'g': vg_gen[vg]} for vg in VGS],
     'eggGroups': {egg_groups[k]: egg_es[k] for k in egg_groups if k in egg_es},
@@ -1722,7 +1877,7 @@ assert {str(a) for a in used_abilities} <= set(out_abilities)
 with open(OUT, 'w', encoding='utf-8') as f:
     json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
 print('Pokémon (con formas):', len(out_pokemon), '· movimientos:', len(out_moves),
-      '· habilidades:', len(out_abilities), '· bytes:', os.path.getsize(OUT))
+      '· habilidades:', len(out_abilities), '· objetos:', len(out_items), '· bytes:', os.path.getsize(OUT))
 
 LEARN_OUT = os.path.join(os.path.dirname(OUT), 'learnsets.txt')
 lines = 0

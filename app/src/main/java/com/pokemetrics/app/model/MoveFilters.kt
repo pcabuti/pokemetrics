@@ -180,7 +180,7 @@ enum class MoveFeature(val label: String, val sinceGen: Int = 1) {
 
 /** Movimientos que potencia una habilidad del usuario (Bulbapedia). */
 enum class AbilityBoost(val label: String, val hint: String, val sinceGen: Int) {
-    TECHNICIAN("Técnico", "Potencia 60 o menos: ×1,5", 4),
+    TECHNICIAN("Experto", "Potencia 60 o menos: ×1,5", 4),
     IRON_FIST("Puño Férreo", "Puñetazos: ×1,2", 4),
     RECKLESS("Audaz", "Con retroceso o daño al fallar: ×1,2", 4),
     SKILL_LINK("Encadenado", "De 2 a 5 golpes: siempre 5", 4),

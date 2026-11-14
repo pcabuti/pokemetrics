@@ -3,6 +3,7 @@ package com.pokemetrics.app.model
 import com.pokemetrics.app.data.AbilityJson
 import com.pokemetrics.app.data.DexJson
 import com.pokemetrics.app.data.GameJson
+import com.pokemetrics.app.data.ItemJson
 import com.pokemetrics.app.data.MoveJson
 import com.pokemetrics.app.data.PokemonJson
 import com.pokemetrics.app.data.VersionJson
@@ -88,6 +89,14 @@ class Dex(val json: DexJson) {
         val own = ctx.game?.let { g -> games[g]?.vg }?.takeIf { it > 0 }
         return if (own != null) listOfNotNull(version(own)) else versionsIn(ctx.effectiveGen(this))
     }
+    // ---- Objetos (para el build)
+
+    private val itemByKey: Map<String, ItemJson> = json.items.associateBy { it.k }
+    fun item(key: String): ItemJson? = itemByKey[key]
+
+    /** Los objetos que existen en una generación (ninguno en la 1), por nombre. */
+    fun itemsIn(gen: Int): List<ItemJson> = json.items.filter { gen in it.gens }
+
     fun eggGroupName(key: String): String = json.eggGroups[key] ?: key
     fun growthName(key: String): String = json.growth[key] ?: key
     fun colorName(key: String): String = json.colors[key] ?: key

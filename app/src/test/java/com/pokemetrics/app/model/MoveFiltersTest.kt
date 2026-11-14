@@ -101,7 +101,7 @@ class MoveFiltersTest {
         assertTrue("surf" in noContact && "tackle" !in noContact)
         val technician = keys(MoveQuery(boosts = Pick.of(AbilityBoost.TECHNICIAN)))
         assertTrue("bullet-seed" in technician && "earthquake" !in technician && "struggle" !in technician)
-        assertTrue(keys(MoveQuery(boosts = Pick.of(AbilityBoost.TECHNICIAN)), 3).isEmpty()) // Técnico es de la Gen 4
+        assertTrue(keys(MoveQuery(boosts = Pick.of(AbilityBoost.TECHNICIAN)), 3).isEmpty()) // Experto es de la Gen 4
         val skillLink = keys(MoveQuery(boosts = Pick.of(AbilityBoost.SKILL_LINK)))
         assertTrue("bullet-seed" in skillLink && "double-kick" !in skillLink)
         val spread = keys(MoveQuery(targets = Pick.of(TargetGroup.SPREAD)))

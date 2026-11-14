@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -31,6 +32,8 @@ data class DexJson(
     val versions: List<VersionJson> = emptyList(),
     /** Conceptos que se explican en las fichas de los movimientos (la parálisis, tocar el suelo...), por clave. */
     val mechanics: Map<String, MechanicJson> = emptyMap(),
+    /** Los objetos que se pueden equipar (Gen 2-5), por nombre. */
+    val items: List<ItemJson> = emptyList(),
 ) {
     companion object {
         fun parse(text: String): DexJson {
@@ -87,6 +90,30 @@ data class DexJson(
                     val x = m.jsonObject
                     MechanicJson(x.str("n"), notes(x.getValue("t")))
                 }.orEmpty(),
+                items = o["items"]?.jsonArray?.map { el ->
+                    val x = el.jsonObject
+                    ItemJson(
+                        k = x.str("k"),
+                        n = x.str("n"),
+                        gens = x["gs"]?.intList() ?: x.array("g").intList().let { (a, b) -> (a..b).toList() },
+                        power = x["pw"]?.jsonArray?.map { p ->
+                            val a = p.jsonArray
+                            ItemPowerJson(
+                                from = a[0].jsonPrimitive.int,
+                                to = a[1].jsonPrimitive.int,
+                                kind = a[2].jsonPrimitive.content,
+                                arg = a[3].jsonPrimitive.contentOrNull,
+                                times = a[4].jsonPrimitive.int,
+                            )
+                        }.orEmpty(),
+                        users = x["u"]?.intList().orEmpty(),
+                        fling = x["fl"]?.jsonPrimitive?.intOrNull,
+                        naturalGift = x["ng"]?.jsonArray?.let { it[0].jsonPrimitive.int to it[1].jsonPrimitive.content },
+                        plate = x["pl"]?.jsonPrimitive?.contentOrNull,
+                        drive = x["dr"]?.jsonPrimitive?.contentOrNull,
+                        berry = x.intOr("b", 0) == 1,
+                    )
+                }.orEmpty(),
             )
         }
 
@@ -128,6 +155,7 @@ data class DexJson(
                     vt = v.intOr("vt", 0) == 1,
                     ii = v.intOr("ii", 0) == 1,
                     nt = v.intOr("nt", 0) == 1,
+                    sf = v.intOr("sf", 0) == 1,
                     nb = v["nb"]?.stringList().orEmpty(),
                 )
             },
@@ -272,10 +300,39 @@ data class MoveVariantJson(
     val ii: Boolean = false,
     /** Daño sin tipo: ×1 contra todo (Premonición hasta la Gen 4, Paliza...). */
     val nt: Boolean = false,
+    /** Tiene efecto secundario (Gen 5): Potencia Bruta lo potencia. */
+    val sf: Boolean = false,
     /** Los conceptos que se explican en su ficha ("par", "tox", "ground"...). */
     val nb: List<String> = emptyList(),
 ) {
     operator fun contains(gen: Int) = gen >= g[0] && gen <= g[1]
+}
+
+/**
+ * Un objeto que se puede equipar: en qué generaciones existe y lo que hace
+ * con la potencia de los ataques (curado en build_data.py, comprobado con
+ * Showdown).
+ */
+data class ItemJson(
+    val k: String,
+    val n: String,
+    val gens: List<Int>,
+    val power: List<ItemPowerJson>,
+    /** Solo hace algo si lo lleva uno de estos (número nacional); vacío: cualquiera. */
+    val users: List<Int>,
+    /** La potencia de Lanzamiento con él (Gen 4-5). */
+    val fling: Int?,
+    /** Don Natural con ella (bayas, Gen 4-5): potencia y tipo. */
+    val naturalGift: Pair<Int, String>?,
+    /** El tipo que da a Sentencia (tablas) o a Tecno Shock (discos). */
+    val plate: String?,
+    val drive: String?,
+    val berry: Boolean,
+)
+
+/** Lo que hace un objeto con la potencia en unas generaciones: qué ("type", "gem", "atk"...), de qué tipo y ×100. */
+data class ItemPowerJson(val from: Int, val to: Int, val kind: String, val arg: String?, val times: Int) {
+    operator fun contains(gen: Int) = gen in from..to
 }
 
 data class GameJson(

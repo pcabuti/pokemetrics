@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CatchingPokemon
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Psychology
@@ -65,6 +66,11 @@ import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.ui.components.LocalTypeLink
 import com.pokemetrics.app.ui.types.TypeScreen
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
+import com.pokemetrics.app.ui.build.BuildItemScreen
+import com.pokemetrics.app.ui.build.BuildMonScreen
+import com.pokemetrics.app.ui.build.BuildMoveScreen
+import com.pokemetrics.app.ui.build.BuildScreen
+import com.pokemetrics.app.ui.build.BuildsScreen
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
@@ -83,14 +89,15 @@ private enum class Section(val route: String, val label: String, val icon: Image
     MOVES("moves", "Movimientos", Icons.Filled.SportsMma),
     ABILITIES("abilities", "Habilidades", Icons.Filled.Psychology),
     TYPES("types", "Tipos", Icons.Filled.Category),
+    BUILDS("builds", "Builds", Icons.Filled.Build),
 }
 
 private val topLevel = Section.entries.map { it.route }.toSet()
 
 /**
- * Las pantallas. Abajo, las secciones (Pokémon, Movimientos, Habilidades y
- * Tipos); encima de ellas se abren las fichas, los filtros y las columnas
- * (sin la barra de abajo).
+ * Las pantallas. Abajo, las secciones (Pokémon, Movimientos, Habilidades,
+ * Tipos y Builds); encima de ellas se abren las fichas, los filtros, las
+ * columnas y la página de cada build (sin la barra de abajo).
  */
 @Composable
 fun AppNavHost() {
@@ -205,6 +212,44 @@ fun AppNavHost() {
                         }
                     },
                 )
+            }
+            composable(Section.BUILDS.route) { entry ->
+                BuildsScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("build/$id") })
+            }
+            composable("build/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                val id = entry.arguments?.getLong("id") ?: 0L
+                BuildScreen(
+                    vm = vm,
+                    id = id,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onPickMove = { slot -> if (entry.isActive()) nav.navigate("buildMove/$id/$slot") },
+                    onPickItem = { if (entry.isActive()) nav.navigate("buildItem/$id") },
+                    onChangeMon = { if (entry.isActive()) nav.navigate("buildMon/$id") },
+                    onOpenMon = { mon -> if (entry.isActive()) nav.navigate("detail/$mon") },
+                    // La copia (Duplicar) ocupa el sitio de la página: atrás, a la lista.
+                    onOpenBuild = { copy ->
+                        if (entry.isActive()) {
+                            nav.navigate("build/$copy") { popUpTo(entry.destination.id) { inclusive = true } }
+                        }
+                    },
+                )
+            }
+            composable(
+                "buildMove/{id}/{slot}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType }, navArgument("slot") { type = NavType.IntType }),
+            ) { entry ->
+                BuildMoveScreen(
+                    vm = vm,
+                    id = entry.arguments?.getLong("id") ?: 0L,
+                    slot = entry.arguments?.getInt("slot") ?: 0,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                )
+            }
+            composable("buildItem/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                BuildItemScreen(vm = vm, id = entry.arguments?.getLong("id") ?: 0L, onBack = { if (entry.isActive()) nav.popBackStack() })
+            }
+            composable("buildMon/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                BuildMonScreen(vm = vm, id = entry.arguments?.getLong("id") ?: 0L, onBack = { if (entry.isActive()) nav.popBackStack() })
             }
             composable("type/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { entry ->
                 TypeScreen(
@@ -356,7 +401,7 @@ private fun SectionBar(selected: String?, onSelect: (Section) -> Unit) {
                             Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                .padding(horizontal = 18.dp, vertical = 3.dp),
+                                .padding(horizontal = 16.dp, vertical = 3.dp),
                         ) {
                             Icon(
                                 s.icon,
@@ -372,6 +417,8 @@ private fun SectionBar(selected: String?, onSelect: (Section) -> Unit) {
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                             color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
