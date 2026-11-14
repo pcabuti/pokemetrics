@@ -166,6 +166,17 @@ banco de ideas.
   no recomendar / nada: `coverageOut`); "Qué tipo añadir" solo entre los suyos
   y sin tachados, con el ataque con que lo haría; "Con qué ataca X" bajo la
   rejilla. Se guarda: `coverageMon`, `coverageInGame`, `coverageHp`.
+- TIPOS DOBLES (suyo, 0.12.0, pedido para después de la 0.11.0: "empieza
+  automáticamente otra, contemplando dobles tipos en la calculadora de
+  tipos"): en Cobertura, "Tipos solos | Combinaciones" (`CoverageScope`, se
+  guarda; por defecto, Combinaciones). Con combinaciones (`TypeCombo`: uno o
+  dos tipos, en el orden de la tabla: "Tierra/Agua"), "Contra cada
+  combinación": las que tienen los Pokémon del contexto (con cuántos) o
+  "Todas las posibles" (153; 120 en la Gen 1), por grupos, ×4 y ×¼ marcados,
+  las largas plegadas; tocar una la abre en Defensa. "Qué tipo añadir" cuenta
+  combinaciones (`Suggestion.byCombos`, `newSuperCombos`). De Claude: en la
+  página de cada tipo, "Contra dos tipos" (las combinaciones de los Pokémon
+  que reciben ×4 y ×¼, `TypeFacts.comboAttack`).
 - EXPLICACIONES LEGIBLES (suyo, 0.11.0: "has pegado una parrafada de
   campeonato. Usa tablas, negritas, links... ordena los párrafos, organiza"):
   `model/HowText.kt` ordena cada texto de "Cómo funciona" (y Conceptos y "En
@@ -537,6 +548,11 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.12.0** (`versionCode` 15; MENOR: tipos dobles en la
+  calculadora). Ver "TIPOS DOBLES". Empezada sola tras publicar la 0.11.0,
+  como pidió. De Claude: "Contra dos tipos" en la página de cada tipo, tocar
+  una combinación abre Defensa, las tablas de las explicaciones con columnas
+  a la medida. Espera que la pruebe.
 - Versión **0.11.0** (`versionCode` 14; MENOR: la cobertura con un Pokémon y
   las explicaciones legibles). Su lista (en castellano): ver "COBERTURA CON UN
   POKÉMON" y "EXPLICACIONES LEGIBLES". De Claude: lo de daño fijo no cuenta,
@@ -742,3 +758,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.11.0 — cobertura con un Pokémon (solo sus tipos de ataque) y tipos tachados
   que no se recomiendan; las explicaciones de los movimientos ordenadas, con
   tablas, negritas y enlaces.
+- 0.12.0 — tipos dobles en la cobertura (contra cada combinación, las de los
+  Pokémon o todas; recomendación contando combinaciones); "Contra dos tipos"
+  en la página de cada tipo.
