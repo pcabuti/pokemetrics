@@ -293,7 +293,7 @@ object BuildCalc {
                 val (t, p) = if (c.gen == 2) HiddenPower.ofDv(15, 15, 15, 15) else HiddenPower.of(c.build.ivs)
                 type = c.dex.type(t)
                 basePower = p
-                notes += if (c.gen == 2) "Con DV 15 en todo: ${type.name}, $p" else "Según sus IV: ${type.name}, $p"
+                notes += if (c.gen == 2) "Tipo y potencia con DV 15 en todo" else "Tipo y potencia según sus IV"
             }
             "return" -> {
                 basePower = 102

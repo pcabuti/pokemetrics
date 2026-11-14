@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -376,6 +377,7 @@ private fun NavBackStackEntry.isActive(): Boolean = lifecycle.currentState == Li
  */
 @Composable
 private fun SectionBar(selected: String?, onSelect: (Section) -> Unit) {
+    val fontScale = LocalDensity.current.fontScale
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -412,9 +414,11 @@ private fun SectionBar(selected: String?, onSelect: (Section) -> Unit) {
                             )
                         }
                         Spacer(Modifier.height(2.dp))
+                        // Con la letra grande del sistema, cinco nombres no caben: aquí no crecen.
+                        val label = MaterialTheme.typography.labelMedium
                         Text(
                             s.label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = label.copy(fontSize = label.fontSize / maxOf(1f, fontScale)),
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                             color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

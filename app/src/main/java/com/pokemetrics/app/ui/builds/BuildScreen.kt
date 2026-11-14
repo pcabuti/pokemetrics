@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -501,7 +502,7 @@ private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onCli
                     Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(4.dp))
@@ -551,7 +552,7 @@ private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onCli
                 route,
                 Modifier.padding(start = 26.dp, top = 1.dp),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (notLearned) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                color = if (notLearned) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -605,12 +606,20 @@ private fun StatsCard(view: BuildView, update: ((Build) -> Build) -> Unit) {
     val modern = gen >= 3
     var natures by rememberSaveable { mutableStateOf(false) }
     Section("Stats", subtitle = "A nivel ${b.level}") {
-        FieldLabel("Nivel")
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Nivel",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+            )
+            IconButton(onClick = { update { it.copy(level = (it.level - 1).coerceAtLeast(1)) } }, enabled = b.level > 1) {
+                Icon(Icons.Filled.Remove, contentDescription = "Un nivel menos")
+            }
             NumberField(b.level, 1..100, Modifier.width(56.dp)) { lv -> update { it.copy(level = lv) } }
-            Spacer(Modifier.width(10.dp))
-            listOf(5, 50, 100).forEach { lv ->
-                Pill("$lv", b.level == lv, Modifier.padding(end = 6.dp)) { update { it.copy(level = lv) } }
+            IconButton(onClick = { update { it.copy(level = (it.level + 1).coerceAtMost(100)) } }, enabled = b.level < 100) {
+                Icon(Icons.Filled.Add, contentDescription = "Un nivel más")
             }
         }
         if (modern) {
@@ -889,13 +898,18 @@ private fun CoverageCard(
         Row(verticalAlignment = Alignment.Bottom) {
             Spacer(Modifier.width(DefenderWidth))
             attacks.forEach { a ->
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 4.dp, end = 6.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
                     TypeIcon(a.type, 16.dp)
                     Text(
                         a.move.name,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End,
                     )
@@ -940,13 +954,17 @@ private fun DefenderLabel(types: List<PokeType>, count: Int?) {
     Row(Modifier.width(DefenderWidth), verticalAlignment = Alignment.CenterVertically) {
         types.forEach { TypeIcon(it, 16.dp, Modifier.padding(end = 2.dp)) }
         Spacer(Modifier.width(2.dp))
-        Text(
-            types.joinToString("/") { it.name },
-            Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        // Dos tipos: uno encima del otro (en una línea no caben).
+        Column(Modifier.weight(1f, fill = false)) {
+            types.forEach { t ->
+                Text(
+                    t.name,
+                    style = if (types.size > 1) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (count != null) {
             Text(
                 " $count",
@@ -972,9 +990,9 @@ private fun MatrixRow(
         Triple(a, e, a.against(e))
     }
     // La mejor: la que más quita; si ninguna tiene potencia, la de más eficacia.
-    val best = cells.maxByOrNull { it.third ?: -1.0 }?.takeIf { it.third != null }
+    val best = cells.filter { it.third != null }.maxWithOrNull(compareBy<Triple<BuildAttack, Int, Double?>>({ it.third }, { it.second }))
         ?: cells.maxByOrNull { it.second }
-    Row(Modifier.padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = if (defender.size > 1) 2.dp else 1.dp), verticalAlignment = Alignment.CenterVertically) {
         label()
         cells.forEach { cell ->
             val (_, e, p) = cell

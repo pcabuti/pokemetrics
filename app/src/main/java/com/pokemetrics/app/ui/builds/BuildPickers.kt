@@ -243,7 +243,7 @@ private fun MovePickRow(a: BuildAttack, route: String?, learned: Boolean, select
             }
             Text(
                 buildList {
-                    a.basePower?.let { add("Pot. $it") }
+                    a.basePower?.let { add(if (a.hits != 1.0) "Pot. $it × ${BuildCalc.decimal(a.hits)} golpes" else "Pot. $it") }
                     if (elsewhere != null) add("Ya está en el hueco ${elsewhere + 1}")
                     else if (route != null) add(route)
                 }.joinToString(" · ").ifEmpty { a.move.category.label },
@@ -290,6 +290,8 @@ fun BuildItemScreen(vm: DexViewModel, id: Long, onBack: () -> Unit) {
         onBack()
     }
 
+    val statFactor by vm.buildStatFactor.collectAsStateWithLifecycle()
+
     Scaffold(topBar = { PickerBar("Objeto", mon?.displayName, onBack) }) { padding ->
         if (d == null || build == null || mon == null) {
             Loading(padding)
@@ -297,12 +299,37 @@ fun BuildItemScreen(vm: DexViewModel, id: Long, onBack: () -> Unit) {
         }
         val gen = mon.gen
         val needle = TextSearch.normalize(text)
-        val groups = remember(d, gen, mon) {
+        // Lo que gana cada ataque con cada objeto, frente a no llevar nada ("Terremoto 150 → 180").
+        val gains = remember(d, mon, build, statFactor) {
+            val bare = BuildCalc.of(build.copy(item = null), mon, d, statFactor).attacks
+            d.itemsIn(gen).associate { item ->
+                val held = BuildCalc.of(build.copy(item = item.k), mon, d, statFactor).attacks
+                item.k to bare.indices.mapNotNull { i ->
+                    val before = bare[i]?.power ?: return@mapNotNull null
+                    val after = held[i]?.power ?: return@mapNotNull null
+                    // Con superefectivos, la Cinta Experto: se cuenta contra un ×2.
+                    val b2 = bare[i]?.against(200) ?: before
+                    val a2 = held[i]?.against(200) ?: after
+                    when {
+                        after > before + 0.01 -> "${bare[i]!!.move.name} ${powerText(before)} → ${powerText(after)}"
+                        a2 > b2 + 0.01 -> "${bare[i]!!.move.name} ${powerText(b2)} → ${powerText(a2)} contra ×2"
+                        else -> null
+                    }
+                }
+            }
+        }
+        val groups = remember(d, gen, mon, gains) {
             val items = d.itemsIn(gen)
-            // Los que cambian algo para él, primero; los que son de otro (la Bola Luminosa), con lo demás.
-            val power = items.filter { i -> i.power.any { gen in it } && (i.users.isEmpty() || mon.number in i.users) }
-            val rest = items - power.toSet()
+            // Los que mejoran algún ataque suyo, primero (los que más, antes); luego los demás que cambian la
+            // potencia (los que son de otro, como la Bola Luminosa, van con lo demás); luego bayas y lo demás.
+            val forMoves = items.filter { gains[it.k].orEmpty().isNotEmpty() }
+                .sortedByDescending { gains[it.k].orEmpty().size }
+            val power = items.filter { i ->
+                i !in forMoves && i.power.any { gen in it } && (i.users.isEmpty() || mon.number in i.users)
+            }
+            val rest = items - (forMoves + power).toSet()
             listOf(
+                "Para sus ataques" to forMoves,
                 "Cambian la potencia" to power,
                 "Bayas" to rest.filter { it.berry },
                 "Otros" to rest.filter { !it.berry },
@@ -326,7 +353,7 @@ fun BuildItemScreen(vm: DexViewModel, id: Long, onBack: () -> Unit) {
                 )
             }
             if (needle.isEmpty()) {
-                item { ItemRow("Sin objeto", null, build.item == null) { pick(null) } }
+                item { ItemRow("Sin objeto", null, null, build.item == null) { pick(null) } }
             }
             groups.forEach { (title, list) ->
                 val found = list.filter { needle.isEmpty() || needle.split(' ').all { w -> w in TextSearch.normalize(it.n) } }
@@ -341,7 +368,12 @@ fun BuildItemScreen(vm: DexViewModel, id: Long, onBack: () -> Unit) {
                         )
                     }
                     items(found, key = { it.k }) { item ->
-                        ItemRow(item.n, itemText(item, gen, build.moves, d), build.item == item.k) { pick(item.k) }
+                        ItemRow(
+                            item.n,
+                            itemText(item, gen, build.moves, d),
+                            gains[item.k].orEmpty().joinToString(" · ").ifEmpty { null },
+                            build.item == item.k,
+                        ) { pick(item.k) }
                     }
                 }
             }
@@ -362,7 +394,7 @@ private fun itemText(item: ItemJson, gen: Int, moves: List<Int?>, dex: Dex): Str
 }
 
 @Composable
-private fun ItemRow(name: String, text: String?, selected: Boolean, onClick: () -> Unit) {
+private fun ItemRow(name: String, text: String?, gain: String?, selected: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -374,6 +406,9 @@ private fun ItemRow(name: String, text: String?, selected: Boolean, onClick: () 
         Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
         if (text != null) {
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (gain != null) {
+            Text(gain, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         }
     }
 }
