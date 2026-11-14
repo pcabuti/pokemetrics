@@ -66,11 +66,11 @@ import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.ui.components.LocalTypeLink
 import com.pokemetrics.app.ui.types.TypeScreen
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
-import com.pokemetrics.app.ui.build.BuildItemScreen
-import com.pokemetrics.app.ui.build.BuildMonScreen
-import com.pokemetrics.app.ui.build.BuildMoveScreen
-import com.pokemetrics.app.ui.build.BuildScreen
-import com.pokemetrics.app.ui.build.BuildsScreen
+import com.pokemetrics.app.ui.builds.BuildItemScreen
+import com.pokemetrics.app.ui.builds.BuildMonScreen
+import com.pokemetrics.app.ui.builds.BuildMoveScreen
+import com.pokemetrics.app.ui.builds.BuildScreen
+import com.pokemetrics.app.ui.builds.BuildsScreen
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen

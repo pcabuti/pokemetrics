@@ -58,11 +58,11 @@ import com.pokemetrics.app.model.StatKey
 import com.pokemetrics.app.ui.AppNavHost
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
-import com.pokemetrics.app.ui.build.BuildItemScreen
-import com.pokemetrics.app.ui.build.BuildMoveScreen
-import com.pokemetrics.app.ui.build.BuildScreen
-import com.pokemetrics.app.ui.build.BuildsScreen
-import com.pokemetrics.app.ui.build.NatureGrid
+import com.pokemetrics.app.ui.builds.BuildItemScreen
+import com.pokemetrics.app.ui.builds.BuildMoveScreen
+import com.pokemetrics.app.ui.builds.BuildScreen
+import com.pokemetrics.app.ui.builds.BuildsScreen
+import com.pokemetrics.app.ui.builds.NatureGrid
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen

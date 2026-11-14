@@ -587,10 +587,11 @@ banco de ideas.
   contexto y buscador; `MoveBits`: icono de categoría dibujado, `TypeTag`;
   `Cards`: tarjeta partida para listas largas en LazyColumn y `MonRow`).
   `ui/theme/`: colores y tema.
-- `ui/build/`: `BuildsScreen` (la sección), `BuildScreen` (la página: tabla de
+- `ui/builds/`: `BuildsScreen` (la sección), `BuildScreen` (la página: tabla de
   ataques, stats, `NatureGrid`, cobertura, "Le paran"), `BuildPickers`
   (elegir movimiento, objeto y Pokémon), `BuildBits` (`MonSearch`,
-  `NumberField`, `itemEffect`).
+  `NumberField`, `itemEffect`). Ojo: `ui/builds`, no `ui/build` (el
+  .gitignore ignora toda carpeta `build/`).
 - `PokemetricsApp`: el cargador de imágenes (Coil 2, con GIF).
 
 ## Ahora mismo
