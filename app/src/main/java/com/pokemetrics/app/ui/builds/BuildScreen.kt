@@ -610,7 +610,7 @@ private fun LineRow(label: String, type: PokeType?, cells: @Composable () -> Uni
                 label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
         }
