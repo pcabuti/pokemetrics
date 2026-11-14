@@ -60,6 +60,7 @@ import com.pokemetrics.app.model.Access
 import com.pokemetrics.app.model.Breeding
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.HowText
 import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.Learning
 import com.pokemetrics.app.model.Mon
@@ -108,6 +109,8 @@ fun MoveDetailScreen(
     onOpenMon: (Int) -> Unit,
     onShowInList: (Int) -> Unit,
     monId: Int? = null,
+    /** Abrir otro movimiento o una habilidad desde un enlace de las explicaciones. */
+    links: HowLinks = HowLinks(),
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
@@ -202,6 +205,7 @@ fun MoveDetailScreen(
                     onVersion = { v -> vm.setVersion(gen, v) },
                     onOpenMon = onOpenMon,
                     onShowInList = { onShowInList(move.id) },
+                    links = links,
                 )
             }
         }
@@ -222,6 +226,7 @@ private fun MovePage(
     onVersion: (Int) -> Unit,
     onOpenMon: (Int) -> Unit,
     onShowInList: () -> Unit,
+    links: HowLinks,
 ) {
     val choices = remember(d, ctx) { d.versionChoices(ctx) }
     val learners = remember(learnsets, m.id, version, mons) {
@@ -246,11 +251,11 @@ private fun MovePage(
             item { LearnerCard(learnerInfo, onOpenMon) }
         }
         item { Spacer(Modifier.height(12.dp)) }
-        item { WhatItDoes(m) }
+        item { WhatItDoes(m, d, links) }
         val concepts = m.mechanicKeys.mapNotNull { d.mechanic(it, m.gen) }
         if (concepts.isNotEmpty()) {
             item { Spacer(Modifier.height(12.dp)) }
-            item { ConceptsCard(concepts, m.gen) }
+            item { ConceptsCard(concepts, m.gen, d, links) }
         }
         val gameName = ctx.game?.let { d.games[it]?.n }
         if (gameName != null) {
@@ -265,7 +270,7 @@ private fun MovePage(
         val elsewhere = m.howElsewhere
         if (elsewhere.isNotEmpty()) {
             item { Spacer(Modifier.height(12.dp)) }
-            item { ElsewhereCard(elsewhere) }
+            item { ElsewhereCard(elsewhere, m, d, links) }
         }
         if (m.json.mt.isNotEmpty()) {
             item { Spacer(Modifier.height(12.dp)) }
@@ -617,14 +622,16 @@ private fun androidx.compose.foundation.layout.RowScope.Tile(label: String, valu
  * relacionada con su efecto en sus fichas") y sus características.
  */
 @Composable
-private fun WhatItDoes(m: Move) {
+private fun WhatItDoes(m: Move, d: Dex, links: HowLinks) {
     Section("Qué hace") {
         Text(m.description, style = MaterialTheme.typography.bodyLarge)
         m.how?.let { how ->
             Spacer(Modifier.height(14.dp))
             Overline("Cómo funciona · Gen ${m.gen}")
-            Spacer(Modifier.height(4.dp))
-            Text(how, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(6.dp))
+            // Ordenado (suyo, 0.11.0): la idea, las tablas, los apartados; cifras en negrita y enlaces.
+            val blocks = remember(d, m.id, m.gen, how) { HowText.of(d, m.gen).parse(how, m.id) }
+            HowView(blocks, d, m.gen, links)
         }
         val features = m.features()
         val target = m.target?.labelIn(m.gen)
@@ -651,26 +658,29 @@ private fun Overline(text: String) {
 
 /** Lo que causa o de lo que depende (la parálisis, tocar el suelo...), explicado para esta generación. */
 @Composable
-private fun ConceptsCard(concepts: List<Pair<String, String>>, gen: Int) {
+private fun ConceptsCard(concepts: List<Pair<String, String>>, gen: Int, d: Dex, links: HowLinks) {
+    val how = remember(d, gen) { HowText.of(d, gen) }
     Section("Conceptos", subtitle = "Cómo funcionan en la Gen $gen") {
         concepts.forEachIndexed { i, (name, text) ->
-            Spacer(Modifier.height(if (i == 0) 10.dp else 14.dp))
+            Spacer(Modifier.height(if (i == 0) 10.dp else 16.dp))
             Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(4.dp))
+            HowView(remember(how, text) { how.parse(text) }, d, gen, links)
         }
     }
 }
 
 /** Cómo funciona en las demás generaciones, por tramos (lo de la del contexto está en "Qué hace"). */
 @Composable
-private fun ElsewhereCard(notes: List<NoteJson>) {
+private fun ElsewhereCard(notes: List<NoteJson>, m: Move, d: Dex, links: HowLinks) {
     Section("En otras generaciones", subtitle = "Cómo funciona en cada una (en esta, arriba)") {
         notes.forEachIndexed { i, n ->
-            Spacer(Modifier.height(if (i == 0) 10.dp else 14.dp))
+            Spacer(Modifier.height(if (i == 0) 10.dp else 16.dp))
             SmallTag(n.gens, MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(4.dp))
-            Text(n.text, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(6.dp))
+            // Con los nombres y estados de la última generación del tramo.
+            val blocks = remember(d, n) { HowText.of(d, n.to).parse(n.text, m.id) }
+            HowView(blocks, d, n.to, links)
         }
     }
 }

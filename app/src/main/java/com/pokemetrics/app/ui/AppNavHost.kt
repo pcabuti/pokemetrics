@@ -71,6 +71,7 @@ import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
+import com.pokemetrics.app.ui.moves.HowLinks
 import com.pokemetrics.app.ui.moves.MoveDetailScreen
 import com.pokemetrics.app.ui.moves.MoveFiltersScreen
 import com.pokemetrics.app.ui.moves.MovesScreen
@@ -283,6 +284,11 @@ fun AppNavHost() {
                             toList()
                         }
                     },
+                    // Los enlaces de las explicaciones (0.11.0): otro movimiento o una habilidad.
+                    links = HowLinks(
+                        onMove = { id -> if (entry.isActive()) nav.navigate("move/$id") },
+                        onAbility = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
+                    ),
                 )
             }
             composable("ability/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->

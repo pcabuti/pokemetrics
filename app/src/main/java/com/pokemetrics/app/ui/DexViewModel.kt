@@ -25,6 +25,7 @@ import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.MoveAccess
 import com.pokemetrics.app.model.MoveAccessCalc
 import com.pokemetrics.app.model.MoveEnv
+import com.pokemetrics.app.model.MonAttacks
 import com.pokemetrics.app.model.MonLearn
 import com.pokemetrics.app.model.MonLearnWay
 import com.pokemetrics.app.model.MonRoute
@@ -39,6 +40,7 @@ import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.model.Resolver
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.StateCodec
+import com.pokemetrics.app.model.TypedAttack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -328,6 +330,95 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_COVERAGE, types.joinToString(",")).apply()
     }
 
+    /** Los tipos que no quiere que se le recomienden (tachados en la rejilla; se guardan). */
+    private val _coverageOut = MutableStateFlow(
+        prefs.getString(KEY_COVERAGE_OUT, null).orEmpty().split(',').filter { it.isNotBlank() }.toSet(),
+    )
+    val coverageOut: StateFlow<Set<String>> = _coverageOut.asStateFlow()
+
+    private fun setCoverageOut(types: Set<String>) {
+        _coverageOut.value = types
+        prefs.edit().putString(KEY_COVERAGE_OUT, types.joinToString(",")).apply()
+    }
+
+    /** Un toque lo marca (lo tienes), otro lo tacha (que no te lo recomiende), otro lo quita. */
+    fun cycleCoverage(key: String) {
+        val on = _coverage.value
+        val out = _coverageOut.value
+        when (key) {
+            in on -> {
+                setCoverage(on - key)
+                setCoverageOut(out + key)
+            }
+            in out -> setCoverageOut(out - key)
+            else -> setCoverage(on + key)
+        }
+    }
+
+    fun clearCoverage() {
+        setCoverage(emptySet())
+        setCoverageOut(emptySet())
+    }
+
+    /**
+     * El Pokémon de la cobertura (suyo, 0.11.0: "permíteme poner un filtro de
+     * Pokémon, y que solo se me habiliten los tipos en los que el Pokémon tiene
+     * un ataque que haga daño"), y cómo se cuentan sus ataques.
+     */
+    private val _coverageMon = MutableStateFlow(prefs.getInt(KEY_COVERAGE_MON, -1).takeIf { it >= 0 })
+    val coverageMon: StateFlow<Int?> = _coverageMon.asStateFlow()
+    private val _coverageInGame = MutableStateFlow(prefs.getBoolean(KEY_COVERAGE_IN_GAME, false))
+    val coverageInGame: StateFlow<Boolean> = _coverageInGame.asStateFlow()
+    private val _coverageHiddenPower = MutableStateFlow(prefs.getBoolean(KEY_COVERAGE_HP, false))
+    val coverageHiddenPower: StateFlow<Boolean> = _coverageHiddenPower.asStateFlow()
+
+    /** Por tipo, los ataques de daño del Pokémon de la cobertura (null: sin Pokémon o aún sin saber). */
+    val coverageAttacks: StateFlow<Map<String, List<TypedAttack>>?> = combine(
+        combine(_coverageMon, _coverageInGame, _coverageHiddenPower) { m, ig, hp -> Triple(m, ig, hp) },
+        learnerRoutes,
+        _dex,
+        _context,
+    ) { (mon, inGame, hp), routes, d, c ->
+        if (mon == null || routes == null || d == null) {
+            null
+        } else {
+            routes(mon)?.let { r -> MonAttacks.of(r, d, c.effectiveGen(d), inGameOnly = inGame && c.game != null, hiddenPower = hp) }
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Elegir el Pokémon de la cobertura: lo marcado que él no puede usar se quita. */
+    fun setCoverageMon(id: Int?) {
+        _coverageMon.value = id
+        prefs.edit().putInt(KEY_COVERAGE_MON, id ?: -1).apply()
+        pruneCoverage()
+    }
+
+    fun setCoverageInGame(on: Boolean) {
+        _coverageInGame.value = on
+        prefs.edit().putBoolean(KEY_COVERAGE_IN_GAME, on).apply()
+        pruneCoverage()
+    }
+
+    fun setCoverageHiddenPower(on: Boolean) {
+        _coverageHiddenPower.value = on
+        prefs.edit().putBoolean(KEY_COVERAGE_HP, on).apply()
+        pruneCoverage()
+    }
+
+    private fun pruneCoverage() {
+        val mon = _coverageMon.value ?: return
+        val d = _dex.value ?: return
+        val routes = learnerRoutes.value?.invoke(mon) ?: return
+        val c = _context.value
+        val usable = MonAttacks.of(
+            routes, d, c.effectiveGen(d),
+            inGameOnly = _coverageInGame.value && c.game != null,
+            hiddenPower = _coverageHiddenPower.value,
+        ).keys
+        val on = _coverage.value
+        if (!usable.containsAll(on)) setCoverage(on.filter { it in usable }.toSet())
+    }
+
     /** Los tipos marcados en el modo defensa (uno o dos, en el orden en que se marcaron; se guardan). */
     private val _defense = MutableStateFlow(
         prefs.getString(KEY_DEFENSE, null).orEmpty().split(',').filter { it.isNotBlank() }.take(2),
@@ -452,6 +543,10 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_QUERY = "query"
         const val KEY_LAYOUT = "layout"
         const val KEY_COVERAGE = "coverage"
+        const val KEY_COVERAGE_OUT = "coverageOut"
+        const val KEY_COVERAGE_MON = "coverageMon"
+        const val KEY_COVERAGE_IN_GAME = "coverageInGame"
+        const val KEY_COVERAGE_HP = "coverageHp"
         const val KEY_DEFENSE = "defense"
         const val KEY_DEFENSE_MODE = "defenseMode"
         const val KEY_VERSIONS = "versions"

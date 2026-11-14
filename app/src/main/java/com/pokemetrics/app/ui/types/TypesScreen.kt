@@ -33,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,10 +46,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,11 +62,14 @@ import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.Suggestion
+import com.pokemetrics.app.model.TextSearch
+import com.pokemetrics.app.model.TypedAttack
 import com.pokemetrics.app.model.best
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.hitColor
 import com.pokemetrics.app.ui.components.hitLabel
 import com.pokemetrics.app.ui.components.FieldLabel
+import com.pokemetrics.app.ui.components.Pill
 import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.TypeBadge
@@ -91,6 +97,11 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<Str
     val ctx by vm.context.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
     val selected by vm.coverage.collectAsStateWithLifecycle()
+    val excluded by vm.coverageOut.collectAsStateWithLifecycle()
+    val monId by vm.coverageMon.collectAsStateWithLifecycle()
+    val inGame by vm.coverageInGame.collectAsStateWithLifecycle()
+    val hiddenPower by vm.coverageHiddenPower.collectAsStateWithLifecycle()
+    val attacks by vm.coverageAttacks.collectAsStateWithLifecycle()
     val defense by vm.defense.collectAsStateWithLifecycle()
     val defenseMode by vm.defenseMode.collectAsStateWithLifecycle()
     var showContext by remember { mutableStateOf(false) }
@@ -126,7 +137,9 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<Str
                         }
                     },
                     actions = {
-                        if (!defenseMode && selected.isNotEmpty()) TextButton(onClick = { vm.setCoverage(emptySet()) }) { Text("Borrar") }
+                        if (!defenseMode && (selected.isNotEmpty() || excluded.isNotEmpty())) {
+                            TextButton(onClick = { vm.clearCoverage() }) { Text("Borrar") }
+                        }
                         if (defenseMode && defense.isNotEmpty()) TextButton(onClick = { vm.setDefense(emptyList()) }) { Text("Borrar") }
                     },
                 )
@@ -163,11 +176,18 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<Str
             )
             return@Scaffold
         }
+        // Con un Pokémon elegido (y en el contexto), solo los tipos con los que puede hacer daño.
+        val mon = remember(mons, monId) { monId?.let { id -> mons.firstOrNull { it.id == id } } }
+        val usable: Map<String, List<TypedAttack>>? = if (mon != null) attacks else null
         // En la Gen 1 no hay Siniestro ni Acero: si estaban marcados, no cuentan.
-        val attackers = remember(selected, gen) { selected.filter { k -> d.typesIn(gen).any { it.key == k } }.toSet() }
+        val attackers = remember(selected, gen, usable) {
+            selected.filter { k -> d.typesIn(gen).any { it.key == k } && (usable == null || k in usable) }.toSet()
+        }
         val species = remember(mons) { mons.filter { !it.isForm } }
         val coverage = remember(d, gen, attackers) { Coverage(d, gen, attackers) }
-        val suggestions = remember(coverage, species) { coverage.suggestions(species) }
+        val suggestions = remember(coverage, species, usable, excluded) {
+            coverage.suggestions(species, allowed = usable?.keys, excluded = excluded)
+        }
 
         LazyColumn(
             Modifier
@@ -177,15 +197,31 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<Str
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                AttackersCard(coverage.types, attackers) { k ->
-                    vm.setCoverage(if (k in selected) selected - k else selected + k)
-                }
+                CoverageMonCard(
+                    mons = mons,
+                    mon = mon,
+                    missingName = monId?.takeIf { mon == null }?.let { id -> d.byId[id]?.n },
+                    gameName = ctx.game?.let { d.games[it]?.n },
+                    types = coverage.types,
+                    attacks = usable,
+                    inGame = inGame,
+                    hiddenPower = hiddenPower,
+                    onPick = vm::setCoverageMon,
+                    onInGame = vm::setCoverageInGame,
+                    onHiddenPower = vm::setCoverageHiddenPower,
+                    onOpen = onOpen,
+                )
+            }
+            item {
+                AttackersCard(coverage.types, attackers, excluded, usable, mon) { k -> vm.cycleCoverage(k) }
             }
             if (attackers.isNotEmpty()) {
                 item { AgainstTypesCard(coverage) }
             }
             item {
-                NextTypeCard(suggestions, empty = attackers.isEmpty()) { k -> vm.setCoverage(selected + k) }
+                NextTypeCard(suggestions, empty = attackers.isEmpty(), excludedCount = excluded.size, attacks = usable) { k ->
+                    vm.setCoverage(selected + k)
+                }
             }
             if (attackers.isNotEmpty()) {
                 item { AgainstPokemonCard(d, gen, coverage, species, onOpen) }
@@ -211,14 +247,42 @@ private fun times(x: Int): String = when (x) {
 
 // ---- Tus ataques
 
-/** Los tipos de tus ataques: una rejilla con todos; los marcados, en su color. */
+/**
+ * Los tipos de tus ataques: una rejilla con todos. Un toque lo marca (lo
+ * tienes, en su color), otro lo tacha (suyo, 0.11.0: que no te lo
+ * recomiende), otro lo quita. Con un Pokémon elegido, los tipos con los que
+ * no puede hacer daño salen apagados, y debajo, el ataque de cada tipo marcado.
+ */
 @Composable
-private fun AttackersCard(types: List<PokeType>, attackers: Set<String>, onToggle: (String) -> Unit) {
+private fun AttackersCard(
+    types: List<PokeType>,
+    attackers: Set<String>,
+    excluded: Set<String>,
+    usable: Map<String, List<TypedAttack>>?,
+    mon: Mon?,
+    onTap: (String) -> Unit,
+) {
+    val out = excluded.count { k -> types.any { it.key == k } && (usable == null || k in usable) }
     Section(
         "Tus ataques",
-        subtitle = if (attackers.isEmpty()) "Marca los tipos de tus movimientos" else
-            "${attackers.size} ${if (attackers.size == 1) "tipo" else "tipos"} · toca otra vez para quitarlo",
+        subtitle = buildString {
+            append(
+                when {
+                    attackers.isEmpty() && usable != null -> "Marca los tipos de sus movimientos"
+                    attackers.isEmpty() -> "Marca los tipos de tus movimientos"
+                    attackers.size == 1 -> "1 tipo"
+                    else -> "${attackers.size} tipos"
+                },
+            )
+            if (out > 0) append(" · $out que no quieres")
+        },
     ) {
+        Text(
+            "Un toque: lo tienes. Otro: tachado, no te lo recomienda. Otro: nada.",
+            Modifier.padding(top = 2.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(10.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val gap = 6.dp
@@ -227,24 +291,82 @@ private fun AttackersCard(types: List<PokeType>, attackers: Set<String>, onToggl
             Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                 types.chunked(columns).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        row.forEach { t -> AttackerTile(t, t.key in attackers, Modifier.weight(1f)) { onToggle(t.key) } }
+                        row.forEach { t ->
+                            val enabled = usable == null || t.key in usable
+                            AttackerTile(
+                                t,
+                                on = t.key in attackers,
+                                modifier = Modifier.weight(1f),
+                                excluded = enabled && t.key in excluded,
+                                enabled = enabled,
+                            ) { onTap(t.key) }
+                        }
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
         }
+        // Con un Pokémon: con qué ataque da cada tipo marcado (el más potente) y cómo lo aprende.
+        if (usable != null && mon != null && attackers.isNotEmpty()) {
+            FieldLabel("Con qué ataca ${mon.displayName}")
+            types.filter { it.key in attackers }.forEach { t ->
+                usable[t.key]?.firstOrNull()?.let { a -> AttackLine(t, a, usable.getValue(t.key).size) }
+            }
+        }
     }
 }
 
+/** Un tipo marcado y su mejor ataque: nombre, potencia y cómo lo aprende (y cuántos más tiene). */
 @Composable
-internal fun AttackerTile(type: PokeType, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun AttackLine(t: PokeType, a: TypedAttack, count: Int) {
+    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        TypeIcon(t, 22.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            a.move.name,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            listOfNotNull(a.move.power?.toString(), a.route.short).joinToString(" · ") +
+                if (count > 1) " · +${count - 1}" else "",
+            style = MaterialTheme.typography.bodySmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * Una casilla de tipo: marcada en su color; tachada con borde rojo ([excluded]);
+ * apagada y sin tocar si no se puede ([enabled]: el Pokémon no tiene ataques de
+ * ese tipo).
+ */
+@Composable
+internal fun AttackerTile(
+    type: PokeType,
+    on: Boolean,
+    modifier: Modifier,
+    excluded: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier
             .height(40.dp)
+            .alpha(if (enabled) 1f else 0.35f)
             .clip(shape)
-            .background(if (on) typeColor(type.key) else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
+            .then(
+                when {
+                    on && enabled -> Modifier.background(typeColor(type.key))
+                    excluded -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.error, shape)
+                    else -> Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                },
+            )
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(start = 6.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -253,10 +375,155 @@ internal fun AttackerTile(type: PokeType, on: Boolean, modifier: Modifier, onCli
         Text(
             type.name,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-            color = if (on) onTypeColor(type.key) else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if ((on && enabled) || excluded) FontWeight.Bold else FontWeight.Medium,
+            color = when {
+                on && enabled -> onTypeColor(type.key)
+                excluded -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.onSurface
+            },
+            textDecoration = if (excluded) TextDecoration.LineThrough else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+// ---- Con un Pokémon
+
+/**
+ * Con un Pokémon (suyo, 0.11.0): se busca y se elige; desde entonces solo
+ * cuentan los tipos con los que puede hacer daño (cualquier ataque de daño
+ * que aprenda, aunque quite poco; no los de daño fijo ni los fulminantes, a
+ * los que el tipo no les cambia nada). Con juego, "Sin intercambios"; y "Con
+ * Poder Oculto" (su tipo sale de los IV: todos menos Normal).
+ */
+@Composable
+private fun CoverageMonCard(
+    mons: List<Mon>,
+    mon: Mon?,
+    missingName: String?,
+    gameName: String?,
+    types: List<PokeType>,
+    attacks: Map<String, List<TypedAttack>>?,
+    inGame: Boolean,
+    hiddenPower: Boolean,
+    onPick: (Int?) -> Unit,
+    onInGame: (Boolean) -> Unit,
+    onHiddenPower: (Boolean) -> Unit,
+    onOpen: (Int) -> Unit,
+) {
+    var searching by rememberSaveable { mutableStateOf(false) }
+    Section(
+        "Con un Pokémon",
+        subtitle = when {
+            mon == null && missingName != null -> "$missingName no está en este contexto: no filtra"
+            mon == null -> "Opcional: solo los tipos con los que puede hacer daño"
+            attacks == null -> "Mirando sus movimientos…"
+            else -> "Puede hacer daño de ${attacks.size} de ${types.size} tipos"
+        },
+    ) {
+        if (mon == null || searching) {
+            var text by rememberSaveable { mutableStateOf("") }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Nombre o número") },
+                singleLine = true,
+            )
+            val needle = TextSearch.normalize(text)
+            if (needle.isNotEmpty()) {
+                val number = text.trim().toIntOrNull()
+                // Primero los que empiezan así (Gabite antes que Kangaskhan).
+                val found = mons.filter { TextSearch.matches(it, needle, number) }
+                    .sortedBy { if (TextSearch.normalize(it.displayName).startsWith(needle)) 0 else 1 }
+                    .take(8)
+                Spacer(Modifier.height(6.dp))
+                if (found.isEmpty()) {
+                    Text("Ninguno se llama así.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    found.forEach { m ->
+                        PickRow(m) {
+                            onPick(m.id)
+                            text = ""
+                            searching = false
+                        }
+                    }
+                }
+            }
+            if (mon != null) {
+                TextButton(onClick = { searching = false }) { Text("Cancelar") }
+            } else if (missingName != null) {
+                TextButton(onClick = { onPick(null) }) { Text("Quitar") }
+            }
+            return@Section
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onOpen(mon.id) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PokeImage(Sprites.icon(mon.id, mon.gen), Modifier.size(44.dp))
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(mon.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    TypeBadges(mon.types, compact = true, link = false)
+                }
+            }
+            TextButton(onClick = { searching = true }) { Text("Cambiar") }
+            TextButton(onClick = { onPick(null) }) { Text("Quitar") }
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (gameName != null) Pill("Sin intercambios", inGame) { onInGame(!inGame) }
+            Pill("Con Poder Oculto", hiddenPower) { onHiddenPower(!hiddenPower) }
+        }
+        Text(
+            buildString {
+                append("Cuenta cualquier ataque de daño que pueda aprender, aunque quite poco; no los de daño fijo ")
+                append("(Sísmico, Furia Dragón…) ni los fulminantes: a esos el tipo no les cambia nada.")
+                if (gameName != null) append(if (inGame) " Solo lo que se consigue en $gameName." else " Contando intercambios.")
+                append(if (hiddenPower) " Poder Oculto vale para cualquier tipo menos Normal (según los IV)." else "")
+            },
+            Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (attacks != null) {
+            val missing = types.filter { it.key !in attacks }
+            if (missing.isNotEmpty()) {
+                FieldLabel("Sin ataques de ${missing.size} ${if (missing.size == 1) "tipo" else "tipos"}")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    missing.forEach { SoftTypeBadge(it) }
+                }
+            }
+        }
+    }
+}
+
+/** Un Pokémon para elegir en el buscador: su icono, su nombre y su número. */
+@Composable
+private fun PickRow(m: Mon, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PokeImage(Sprites.icon(m.id, m.gen), Modifier.size(32.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(m.displayName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            m.number.toString(),
+            style = MaterialTheme.typography.bodySmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -391,7 +658,13 @@ private fun CoveredBy(type: PokeType, by: List<PokeType>) {
 // ---- Qué tipo añadir
 
 @Composable
-private fun NextTypeCard(suggestions: List<Suggestion>, empty: Boolean, onAdd: (String) -> Unit) {
+private fun NextTypeCard(
+    suggestions: List<Suggestion>,
+    empty: Boolean,
+    excludedCount: Int,
+    attacks: Map<String, List<TypedAttack>>?,
+    onAdd: (String) -> Unit,
+) {
     val best = suggestions.best()
     Section(
         if (empty) "Para empezar" else "Qué tipo añadir",
@@ -401,10 +674,24 @@ private fun NextTypeCard(suggestions: List<Suggestion>, empty: Boolean, onAdd: (
             empty -> "El tipo que más cubre solo"
             best.size > 1 -> "Estos ${best.size} mejoran igual tu cobertura"
             else -> "El que más mejora tu cobertura"
+        } + when {
+            suggestions.isEmpty() -> ""
+            attacks != null && excludedCount > 0 -> " · de los que tiene y sin los tachados"
+            attacks != null -> " · de los que tiene"
+            excludedCount > 0 -> " · sin los tachados"
+            else -> ""
         },
     ) {
         if (suggestions.isEmpty()) {
-            Text("Ya tienes todos los tipos.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                when {
+                    attacks != null -> "No le queda ningún tipo más que añadir" + if (excludedCount > 0) " (sin los tachados)." else "."
+                    excludedCount > 0 -> "No queda ningún tipo sin marcar ni tachar."
+                    else -> "Ya tienes todos los tipos."
+                },
+                Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             return@Section
         }
         val top = best.first()
@@ -419,7 +706,7 @@ private fun NextTypeCard(suggestions: List<Suggestion>, empty: Boolean, onAdd: (
         Spacer(Modifier.height(6.dp))
         best.forEachIndexed { i, s ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            BestSuggestion(s) { onAdd(s.type.key) }
+            BestSuggestion(s, attacks?.get(s.type.key)?.firstOrNull()) { onAdd(s.type.key) }
         }
         val others = suggestions.drop(best.size).take(5)
         if (others.isNotEmpty()) {
@@ -460,9 +747,12 @@ internal fun AddButton(onClick: () -> Unit) {
     }
 }
 
-/** Una de las mejores: el tipo, lo que gana y a qué tipos pasa a darles superefectivo. */
+/**
+ * Una de las mejores: el tipo, lo que gana y a qué tipos pasa a darles
+ * superefectivo; con un Pokémon, con qué ataque suyo ([attack]).
+ */
 @Composable
-private fun BestSuggestion(s: Suggestion, onAdd: () -> Unit) {
+private fun BestSuggestion(s: Suggestion, attack: TypedAttack?, onAdd: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -474,6 +764,13 @@ private fun BestSuggestion(s: Suggestion, onAdd: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(s.type.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            attack?.let { a ->
+                Text(
+                    "Con " + a.move.name + (a.move.power?.let { " ($it)" } ?: "") + " · " + a.route.short,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Text(
                 gainText(s),
                 style = MaterialTheme.typography.bodySmall,

@@ -78,10 +78,12 @@ class Coverage(private val dex: Dex, val gen: Int, val attackers: Set<String>) {
     /**
      * Qué tipo añadir, del mejor al peor: el que más tipos nuevos pone en
      * superefectivo; si empatan, el que deja menos tipos resistiendo; si
-     * siguen empatados, el que da superefectivo a más Pokémon de [mons].
+     * siguen empatados, el que da superefectivo a más Pokémon de [mons]. Solo
+     * entre [allowed] (si hay: los que tiene el Pokémon elegido) y nunca los
+     * de [excluded] (los que no quiere que se le recomienden).
      */
-    fun suggestions(mons: List<Mon>): List<Suggestion> =
-        types.filter { it.key !in attackers }
+    fun suggestions(mons: List<Mon>, allowed: Set<String>? = null, excluded: Set<String> = emptySet()): List<Suggestion> =
+        types.filter { it.key !in attackers && it.key !in excluded && (allowed == null || it.key in allowed) }
             .map { t ->
                 val next = with(t.key)
                 Suggestion(
@@ -122,4 +124,54 @@ data class Suggestion(
 fun List<Suggestion>.best(): List<Suggestion> {
     val first = firstOrNull() ?: return emptyList()
     return takeWhile { it.sameAs(first) }
+}
+
+/** Un movimiento de daño de un tipo que tiene un Pokémon, y cómo lo tiene ([route], la mejor forma). */
+data class TypedAttack(val move: Move, val route: MonRoute)
+
+/**
+ * Con qué tipos puede hacer daño un Pokémon (suyo, 0.11.0: "que solo se me
+ * habiliten los tipos en los que el Pokémon tiene un ataque que de alguna
+ * forma haga daño. Me da igual si el ataque quita 1 PS").
+ */
+object MonAttacks {
+    const val HIDDEN_POWER = "hidden-power"
+
+    /**
+     * Cuenta para la cobertura: hace daño y el daño depende de su tipo. No
+     * cuentan los de daño fijo (Sísmico, Furia Dragón, Superdiente,
+     * Contraataque...), los fulminantes ni los que no tienen tipo (Forcejeo):
+     * a esos el tipo no les cambia el daño. Poder Oculto va aparte (su tipo
+     * sale de los IV: [of] con hiddenPower).
+     */
+    fun counts(m: Move): Boolean =
+        m.damaging && m.fixedKind == null && MoveTrait.OHKO !in m.traits && !m.typeless && m.key != HIDDEN_POWER
+
+    /**
+     * Por clave de tipo, sus ataques de ese tipo (el más potente primero) según
+     * [routes] (las de [MonLearn.routesOf]); con [inGameOnly], solo lo que se
+     * tiene con lo del juego; con [hiddenPower], Poder Oculto vale para todos
+     * los tipos que puede tomar (todos menos Normal).
+     */
+    fun of(
+        routes: Map<Int, List<MonRoute>>,
+        dex: Dex,
+        gen: Int,
+        inGameOnly: Boolean = false,
+        hiddenPower: Boolean = false,
+    ): Map<String, List<TypedAttack>> {
+        val out = HashMap<String, MutableList<TypedAttack>>()
+        val typeKeys = dex.typesIn(gen).map { it.key }.toSet()
+        for ((id, list) in routes) {
+            val route = list.firstOrNull { !inGameOnly || it.inGame } ?: continue
+            val move = dex.move(id, gen) ?: continue
+            when {
+                move.key == HIDDEN_POWER -> if (hiddenPower) {
+                    typeKeys.filter { it != "normal" }.forEach { k -> out.getOrPut(k) { ArrayList() } += TypedAttack(move, route) }
+                }
+                counts(move) && move.type.key in typeKeys -> out.getOrPut(move.type.key) { ArrayList() } += TypedAttack(move, route)
+            }
+        }
+        return out.mapValues { (_, l) -> l.sortedWith(compareByDescending<TypedAttack> { it.move.power ?: 0 }.thenBy { it.move.name }) }
+    }
 }

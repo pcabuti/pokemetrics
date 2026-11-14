@@ -152,6 +152,33 @@ banco de ideas.
   tipos resistiendo, luego más Pokémon con superefectivo; "mejoran igual" =
   empate en las dos primeras (salen todos juntos). Tabla de tipos de la
   generación del contexto (la Gen 1, la suya).
+- COBERTURA CON UN POKÉMON (suyo, 0.11.0: "permíteme poner un filtro de
+  Pokémon, y que solo se me habiliten los tipos en los que el Pokémon tiene un
+  ataque que de alguna forma haga daño. Me da igual si quita 1 PS... y
+  permíteme deseleccionar un tipo, por si quiero evitar que la recomendación
+  me diga ese tipo"): tarjeta "Con un Pokémon" arriba de Cobertura (buscar,
+  Cambiar, Quitar); `MonAttacks` (`model/Coverage.kt`): por tipo, sus ataques
+  de daño (de `MonLearn`, el más potente primero). De Claude: NO cuentan los de
+  daño fijo, fulminantes ni sin tipo (el tipo no les cambia el daño); Poder
+  Oculto aparte ("Con Poder Oculto": todos menos Normal); con juego, "Sin
+  intercambios". Los tipos sin ataques, apagados; al elegir Pokémon se quita lo
+  marcado que no puede usar. La rejilla es de tres estados (marcar / tachar =
+  no recomendar / nada: `coverageOut`); "Qué tipo añadir" solo entre los suyos
+  y sin tachados, con el ataque con que lo haría; "Con qué ataca X" bajo la
+  rejilla. Se guarda: `coverageMon`, `coverageInGame`, `coverageHp`.
+- EXPLICACIONES LEGIBLES (suyo, 0.11.0: "has pegado una parrafada de
+  campeonato. Usa tablas, negritas, links... ordena los párrafos, organiza"):
+  `model/HowText.kt` ordena cada texto de "Cómo funciona" (y Conceptos y "En
+  otras generaciones") sin cambiar el texto: la idea principal; tablas sacadas
+  de las cifras del propio texto (peso, Azote/Inversión con los PS que quedan,
+  capas de Púas, Trampa Rocas, clima de Meteorobola y Luz Lunar, Presente,
+  Magnitud, Reserva/Tragar, Carta Vencedora, Bola Voltio, Golpe Calor...);
+  listas de 5+ movimientos como fichas (Metrónomo, Ayuda, Sonámbulo...);
+  apartados Detalles / Quién se libra / Cuánto dura y cómo se quita / Cuándo
+  falla; cifras en negrita; enlaces a movimientos, habilidades, tipos (solo
+  tras "tipo") y estados (que se explican en un cuadro). `ui/moves/HowView.kt`
+  lo dibuja. Si una frase no encaja, se queda como estaba (probado: ningún
+  texto pierde frases).
 - TIPOS → DEFENSA (suyo, 0.9.0: "Tienes que añadir el modo defensa también en
   los tipos. Ahora solo hay modo cobertura"): arriba de la sección, "Cobertura
   | Defensa" (se guarda). Defensa (`ui/types/DefenseContent.kt`,
@@ -439,6 +466,9 @@ banco de ideas.
 - `data/DexJson.kt`: el fichero de datos y su lectura (también movimientos,
   habilidades y juegos). `data/Learnsets.kt`: `learnsets.txt` (`Learnset`,
   `LearnMethod`, `Learner`).
+- `model/HowText.kt`: las explicaciones en bloques (`HowBlock`: Lead, Points,
+  Table, Names; `HowSpan`: negrita y enlaces `HowLink`); `HowText.of(dex, gen)`.
+  `ui/moves/HowView.kt`: cómo se dibujan (y el cuadro de los estados).
 - `model/MonLearn.kt`: `MonRoute` (una forma de que un Pokémon tenga un
   movimiento: corto para la tabla, `explain` para la ficha) y `MonLearn`
   (`routesOf`, `waysOf`, `admitted`). `MoveAccess.kt`: además `GameMoves` y
@@ -507,6 +537,12 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.11.0** (`versionCode` 14; MENOR: la cobertura con un Pokémon y
+  las explicaciones legibles). Su lista (en castellano): ver "COBERTURA CON UN
+  POKÉMON" y "EXPLICACIONES LEGIBLES". De Claude: lo de daño fijo no cuenta,
+  Poder Oculto aparte, "Sin intercambios", el ataque de cada tipo, los estados
+  explicados al tocarlos. Pidió que, al publicarla, empiece SOLO la siguiente:
+  "contemplando dobles tipos en la calculadora de tipos" (0.12.0).
 - Versión **0.10.0** (`versionCode` 13; MENOR: cómo lo aprende cada Pokémon).
   Sus preguntas (en castellano): Ferrothorn y Drenadoras en Blanco (sí se
   puede: Snivy de padre) y Musharna y Barrera (solo con un Glaceon de fuera);
@@ -703,3 +739,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.10.0 — cómo aprende cada Pokémon cada movimiento en Blanco (columna "Cómo",
   ficha del movimiento explicada, padre de los movimientos huevo); "Sin
   intercambios" en "Lo aprende un Pokémon" y en "Aprende" de la lista.
+- 0.11.0 — cobertura con un Pokémon (solo sus tipos de ataque) y tipos tachados
+  que no se recomiendan; las explicaciones de los movimientos ordenadas, con
+  tablas, negritas y enlaces.

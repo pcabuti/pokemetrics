@@ -812,6 +812,89 @@ class CapturasTest {
         shot("79-filtros-lista-aprende-sin-intercambios")
     }
 
+    /** Espera a que se sepa con qué tipos puede hacer daño el Pokémon de la cobertura. */
+    private fun waitAttacks(vm: DexViewModel) {
+        val end = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (vm.coverageAttacks.value != null) break
+            Thread.sleep(25)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun coberturaConFerrothorn() {
+        val vm = vm()
+        waitRoutes(vm, 598)
+        vm.setDefenseMode(false)
+        vm.clearCoverage()
+        vm.setCoverageMon(598)
+        vm.cycleCoverage("grass")
+        vm.cycleCoverage("electric")
+        vm.cycleCoverage("electric") // tachado: que no lo recomiende
+        waitAttacks(vm)
+        screen { TypesScreen(vm, {}, {}) }
+        shot("80-cobertura-con-ferrothorn")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun coberturaConScraftySinIntercambios() {
+        val vm = vm()
+        waitRoutes(vm, 560)
+        vm.setDefenseMode(false)
+        vm.clearCoverage()
+        vm.setCoverageMon(560)
+        vm.setCoverageInGame(true)
+        vm.cycleCoverage("fighting")
+        vm.cycleCoverage("dark")
+        waitAttacks(vm)
+        screen { TypesScreen(vm, {}, {}) }
+        shot("81-cobertura-scrafty-sin-intercambios")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaPuasExplicada() {
+        val vm = vm()
+        screen { MoveDetailScreen(vm, 191, {}, {}, {}) }
+        shot("82-ficha-puas-explicada")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun fichaPatadaBajaExplicada() {
+        val vm = vm()
+        screen { MoveDetailScreen(vm, 67, {}, {}, {}) }
+        shot("83-ficha-patada-baja-explicada")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaMetronomoExplicada() {
+        val vm = vm()
+        screen { MoveDetailScreen(vm, 118, {}, {}, {}) }
+        shot("84-ficha-metronomo-explicada")
+    }
+
+    @Test
+    @Config(qualifiers = TALL, fontScale = 1.3f)
+    fun fichaAzoteLetraGrande() {
+        val vm = vm()
+        screen { MoveDetailScreen(vm, 175, {}, {}, {}) }
+        shot("85-ficha-azote-letra-grande")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun fichaSustitutoExplicada() {
+        val vm = vm()
+        screen { MoveDetailScreen(vm, 164, {}, {}, {}) }
+        shot("86-ficha-sustituto-explicada")
+    }
+
     private companion object {
         // El orden de Android: tamaño, modo noche, densidad.
         const val DARK = "w411dp-h891dp-night-xxhdpi"
