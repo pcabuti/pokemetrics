@@ -207,8 +207,8 @@ private fun fatherText(r: MonRoute): String {
         }
     }
     val where = when (r.fatherHow?.access?.phase) {
-        Phase.TRADE -> " · solo intercambiando"
-        Phase.NONE -> " · no está en el juego"
+        Phase.TRADE -> " · por intercambio"
+        Phase.NONE -> " · no está"
         else -> ""
     }
     return "♂ ${f.name}" + (how?.let { ", $it" } ?: "") + where
