@@ -189,7 +189,7 @@ fun MoveDetailScreen(
                     move, d, ctx, mons, learnsets, version,
                     access = if (ctx.game == null) null else (access?.get(move.id) ?: if (access == null) null else MoveAccess.EMPTY),
                     accessLoading = ctx.game != null && access == null,
-                    learner = learner?.let { mon ->
+                    learnerInfo = learner?.let { mon ->
                         LearnerInfo(
                             mon = mon,
                             routes = learnerRoutes?.get(move.id),
@@ -218,7 +218,7 @@ private fun MovePage(
     version: Int?,
     access: MoveAccess?,
     accessLoading: Boolean,
-    learner: LearnerInfo?,
+    learnerInfo: LearnerInfo?,
     onVersion: (Int) -> Unit,
     onOpenMon: (Int) -> Unit,
     onShowInList: () -> Unit,
@@ -241,9 +241,9 @@ private fun MovePage(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
     ) {
         item { MoveHeader(m, version) }
-        if (learner != null) {
+        if (learnerInfo != null) {
             item { Spacer(Modifier.height(12.dp)) }
-            item { LearnerCard(learner, onOpenMon) }
+            item { LearnerCard(learnerInfo, onOpenMon) }
         }
         item { Spacer(Modifier.height(12.dp)) }
         item { WhatItDoes(m) }
