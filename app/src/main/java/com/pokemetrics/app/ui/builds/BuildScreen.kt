@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.model.AttackKind
 import com.pokemetrics.app.model.Build
@@ -895,21 +896,24 @@ private fun CoverageCard(
         )
         Spacer(Modifier.height(10.dp))
         // La cabecera: un ataque por columna.
-        Row(verticalAlignment = Alignment.Bottom) {
+        Row(verticalAlignment = Alignment.Top) {
             Spacer(Modifier.width(DefenderWidth))
             attacks.forEach { a ->
                 Column(
                     Modifier
                         .weight(1f)
-                        .padding(start = 4.dp, end = 6.dp),
+                        .padding(start = 2.dp, end = 6.dp),
                     horizontalAlignment = Alignment.End,
                 ) {
                     TypeIcon(a.type, 16.dp)
+                    // Dos palabras, en dos líneas; una sola, entera o con puntos (sin partirla).
+                    val words = ' ' in a.move.name
                     Text(
                         a.move.name,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = if (words) 2 else 1,
+                        softWrap = words,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End,
                     )
@@ -946,7 +950,7 @@ private fun CoverageCard(
     }
 }
 
-private val DefenderWidth = 116.dp
+private val DefenderWidth = 104.dp
 private const val COMBOS_SHOWN = 20
 
 @Composable

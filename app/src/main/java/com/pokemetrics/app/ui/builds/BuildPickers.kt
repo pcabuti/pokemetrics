@@ -311,8 +311,8 @@ fun BuildItemScreen(vm: DexViewModel, id: Long, onBack: () -> Unit) {
                     val b2 = bare[i]?.against(200) ?: before
                     val a2 = held[i]?.against(200) ?: after
                     when {
-                        after > before + 0.01 -> "${bare[i]!!.move.name} ${powerText(before)} → ${powerText(after)}"
-                        a2 > b2 + 0.01 -> "${bare[i]!!.move.name} ${powerText(b2)} → ${powerText(a2)} contra ×2"
+                        after > before + 0.01 -> "${bare[i]!!.move.name} ${powerText(before)} → ${powerText(after)}" to after - before
+                        a2 > b2 + 0.01 -> "${bare[i]!!.move.name} ${powerText(b2)} → ${powerText(a2)} contra ×2" to a2 - b2
                         else -> null
                     }
                 }
@@ -323,7 +323,7 @@ fun BuildItemScreen(vm: DexViewModel, id: Long, onBack: () -> Unit) {
             // Los que mejoran algún ataque suyo, primero (los que más, antes); luego los demás que cambian la
             // potencia (los que son de otro, como la Bola Luminosa, van con lo demás); luego bayas y lo demás.
             val forMoves = items.filter { gains[it.k].orEmpty().isNotEmpty() }
-                .sortedByDescending { gains[it.k].orEmpty().size }
+                .sortedByDescending { i -> gains[i.k].orEmpty().sumOf { it.second } }
             val power = items.filter { i ->
                 i !in forMoves && i.power.any { gen in it } && (i.users.isEmpty() || mon.number in i.users)
             }
@@ -371,7 +371,7 @@ fun BuildItemScreen(vm: DexViewModel, id: Long, onBack: () -> Unit) {
                         ItemRow(
                             item.n,
                             itemText(item, gen, build.moves, d),
-                            gains[item.k].orEmpty().joinToString(" · ").ifEmpty { null },
+                            gains[item.k].orEmpty().joinToString(" · ") { it.first }.ifEmpty { null },
                             build.item == item.k,
                         ) { pick(item.k) }
                     }
