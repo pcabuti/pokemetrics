@@ -882,7 +882,7 @@ private fun NextTypeCard(
             return@Section
         }
         val top = best.first()
-        if (!empty && top.newSuper.isEmpty() && top.unblocked.isEmpty()) {
+        if (!empty && top.gained == 0 && top.unblocked.isEmpty() && top.unblockedCombos.isEmpty()) {
             Text(
                 "Ningún tipo añade superefectivos ni quita resistencias: lo que sigue solo suma Pokémon.",
                 Modifier.padding(top = 8.dp),
