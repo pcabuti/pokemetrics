@@ -231,6 +231,13 @@ fun AppNavHost() {
                             toSection(Section.TYPES)
                         }
                     },
+                    onDefenseCombo = { keys ->
+                        if (entry.isActive()) {
+                            vm.setDefense(keys)
+                            vm.setDefenseMode(true)
+                            toSection(Section.TYPES)
+                        }
+                    },
                 )
             }
             composable("columns") { entry ->

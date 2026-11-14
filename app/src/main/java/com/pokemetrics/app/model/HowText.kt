@@ -255,7 +255,7 @@ class HowText(private val dex: Dex, private val gen: Int) {
                     high >= 100 -> "$low % o más"
                     else -> "del $low al $high %"
                 }
-                listOf(capInline(ps, self), listOf(PlainSpan(if (a == b) "$a" else "$a–$b")), listOf(BoldSpan("$power")))
+                listOf(listOf(PlainSpan(cap(ps))), listOf(PlainSpan(if (a == b) "$a" else "$a–$b")), listOf(BoldSpan("$power")))
             },
             note = inline(
                 "X = PS actuales × $scale / PS máximos (redondeando hacia abajo); los porcentajes son aproximados.",

@@ -68,3 +68,43 @@ class MonAttacksTest {
         assertTrue("electric" in free && "water" in free)
     }
 }
+
+/** Los tipos dobles en la calculadora (0.12.0). */
+class TypeComboTest {
+    private val dex = TestDex.dex
+    private val mons = TestDex.white(starter = "tepig").filter { !it.isForm }
+
+    @Test
+    fun allCombos() {
+        assertEquals(153, TypeCombo.all(dex, 5).size)
+        assertEquals(120, TypeCombo.all(dex, 1).size)
+        val swampert = TypeCombo.of(listOf(dex.type("ground"), dex.type("water")))
+        assertEquals("ground/water", swampert.key)
+        assertEquals("Tierra/Agua", swampert.name)
+    }
+
+    @Test
+    fun coverageAgainstCombos() {
+        val c = Coverage(dex, 5, setOf("grass"))
+        val waterGround = TypeCombo.of(listOf(dex.type("water"), dex.type("ground")))
+        assertEquals(400, c.against(waterGround))
+        val groups = c.comboGroups(TypeCombo.all(dex, 5))
+        assertEquals(153, groups.values.sumOf { it.size })
+        assertTrue(waterGround in groups.getValue(Hit.SUPER))
+        // Contando combinaciones, Fuego tras Planta: lo mejor gana más combinaciones que tipos.
+        val combos = mons.map { TypeCombo.of(it.types) }.distinctBy { it.key }
+        val s = c.suggestions(mons, combos = combos)
+        assertTrue(s.first().byCombos && s.first().newSuperCombos.isNotEmpty())
+        assertTrue(s.zipWithNext().all { (a, b) -> a.gained >= b.gained })
+    }
+
+    @Test
+    fun typePageCombos() {
+        val fire = TypeFacts(dex, 5, dex.type("fire"))
+        val groups = fire.comboAttack(mons)
+        val x4 = groups.first { it.first == 400 }.second
+        // Fuego da ×4 a Bicho/Acero (Scizor, Forretress...) y a Planta/Bicho, entre otras.
+        assertTrue(x4.any { it.first.key == "bug/steel" && it.second > 0 })
+        assertTrue(groups.first { it.first == 25 }.second.any { it.first.key == "water/dragon" || it.first.key == "rock/dragon" || it.first.key == "fire/dragon" || it.first.key.contains("dragon") })
+    }
+}

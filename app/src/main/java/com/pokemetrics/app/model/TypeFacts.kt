@@ -100,6 +100,22 @@ class TypeFacts(private val dex: Dex, val gen: Int, val type: PokeType) {
     /** Al defender, siendo de este tipo solo. */
     val defense: Defense = Defense(dex, gen, listOf(type))
 
+    /**
+     * Al atacar a dos tipos (0.12.0): las combinaciones de los Pokémon de [mons]
+     * que reciben ×4 y ×¼ (lo que con un tipo solo no pasa), con cuántos
+     * Pokémon tienen cada una; las más comunes primero.
+     */
+    fun comboAttack(mons: List<Mon>): List<Pair<Int, List<Pair<TypeCombo, Int>>>> {
+        if (!exists) return emptyList()
+        val counts = TypeCombo.counts(mons)
+        val combos = mons.map { TypeCombo.of(it.types) }.distinctBy { it.key }.filter { it.types.size == 2 }
+        return listOf(400, 25).map { x ->
+            x to combos.filter { c -> c.types.fold(100) { acc, d -> acc * dex.effectiveness(gen, type, d) / 100 } == x }
+                .map { it to (counts[it.key] ?: 0) }
+                .sortedWith(compareByDescending<Pair<TypeCombo, Int>> { it.second }.thenBy { it.first.types[0].index }.thenBy { it.first.types[1].index })
+        }.filter { it.second.isNotEmpty() }
+    }
+
     /** La otra tabla de tipos: la de la Gen 2-5 si se mira la 1, y la de la 1 si no. */
     val otherGen: Int = if (gen == 1) 2 else 1
 

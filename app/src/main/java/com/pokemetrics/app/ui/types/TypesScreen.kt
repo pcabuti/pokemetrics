@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.model.Coverage
+import com.pokemetrics.app.model.CoverageScope
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.Hit
 import com.pokemetrics.app.model.Mon
@@ -63,6 +64,7 @@ import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.Suggestion
 import com.pokemetrics.app.model.TextSearch
+import com.pokemetrics.app.model.TypeCombo
 import com.pokemetrics.app.model.TypedAttack
 import com.pokemetrics.app.model.best
 import com.pokemetrics.app.ui.DexViewModel
@@ -102,6 +104,8 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<Str
     val inGame by vm.coverageInGame.collectAsStateWithLifecycle()
     val hiddenPower by vm.coverageHiddenPower.collectAsStateWithLifecycle()
     val attacks by vm.coverageAttacks.collectAsStateWithLifecycle()
+    val scope by vm.coverageScope.collectAsStateWithLifecycle()
+    val allCombos by vm.coverageAllCombos.collectAsStateWithLifecycle()
     val defense by vm.defense.collectAsStateWithLifecycle()
     val defenseMode by vm.defenseMode.collectAsStateWithLifecycle()
     var showContext by remember { mutableStateOf(false) }
@@ -185,8 +189,27 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<Str
         }
         val species = remember(mons) { mons.filter { !it.isForm } }
         val coverage = remember(d, gen, attackers) { Coverage(d, gen, attackers) }
-        val suggestions = remember(coverage, species, usable, excluded) {
-            coverage.suggestions(species, allowed = usable?.keys, excluded = excluded)
+        // Las combinaciones (0.12.0): las de los Pokémon del contexto, o todas las posibles.
+        val comboCounts = remember(species) { TypeCombo.counts(species) }
+        val combos = remember(d, gen, species, allCombos) {
+            if (allCombos) {
+                TypeCombo.all(d, gen)
+            } else {
+                species.map { TypeCombo.of(it.types) }.distinctBy { it.key }
+                    .sortedWith(compareBy<TypeCombo>({ it.types.size }, { it.types[0].index }, { it.types.getOrNull(1)?.index ?: -1 }))
+            }
+        }
+        val suggestions = remember(coverage, species, usable, excluded, scope, combos) {
+            coverage.suggestions(
+                species,
+                allowed = usable?.keys,
+                excluded = excluded,
+                combos = if (scope == CoverageScope.COMBOS) combos else null,
+            )
+        }
+        val openCombo: (TypeCombo) -> Unit = { c ->
+            vm.setDefense(c.types.map { it.key })
+            vm.setDefenseMode(true)
         }
 
         LazyColumn(
@@ -216,10 +239,25 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<Str
                 AttackersCard(coverage.types, attackers, excluded, usable, mon) { k -> vm.cycleCoverage(k) }
             }
             if (attackers.isNotEmpty()) {
-                item { AgainstTypesCard(coverage) }
+                item {
+                    val switch: @Composable () -> Unit = { ScopeSwitch(scope, vm::setCoverageScope) }
+                    if (scope == CoverageScope.TYPES) {
+                        AgainstTypesCard(coverage, switch)
+                    } else {
+                        AgainstCombosCard(coverage, combos, comboCounts, allCombos, vm::setCoverageAllCombos, switch, openCombo)
+                    }
+                }
             }
             item {
-                NextTypeCard(suggestions, empty = attackers.isEmpty(), excludedCount = excluded.size, attacks = usable) { k ->
+                NextTypeCard(
+                    suggestions,
+                    empty = attackers.isEmpty(),
+                    excludedCount = excluded.size,
+                    attacks = usable,
+                    combos = scope == CoverageScope.COMBOS,
+                    // Sin nada marcado no hay tarjeta de "Contra...": el selector va aquí.
+                    switch = { if (attackers.isEmpty()) ScopeSwitch(scope, vm::setCoverageScope) },
+                ) { k ->
                     vm.setCoverage(selected + k)
                 }
             }
@@ -553,9 +591,17 @@ internal fun ShareBar(parts: List<Pair<Hit, Int>>, modifier: Modifier = Modifier
     }
 }
 
+/** Contra qué se mide: tipos solos o combinaciones (0.12.0). */
 @Composable
-private fun AgainstTypesCard(c: Coverage) {
-    Section("Contra cada tipo", subtitle = "Lo mejor de tus ataques contra un Pokémon de ese tipo") {
+private fun ScopeSwitch(scope: CoverageScope, onScope: (CoverageScope) -> Unit) {
+    Spacer(Modifier.height(8.dp))
+    Segmented(CoverageScope.entries.map { it to it.label }, scope, Modifier.fillMaxWidth()) { onScope(it) }
+}
+
+@Composable
+private fun AgainstTypesCard(c: Coverage, switch: @Composable () -> Unit) {
+    Section("Contra cada tipo", subtitle = "Lo mejor de tus ataques contra un Pokémon de ese tipo solo") {
+        switch()
         Spacer(Modifier.height(10.dp))
         ShareBar(Hit.entries.map { it to c.groups.getValue(it).size })
         Hit.entries.forEach { hit ->
@@ -629,6 +675,144 @@ internal fun SoftTypeBadge(type: PokeType) {
     }
 }
 
+/**
+ * Contra cada combinación (suyo, 0.12.0: "contemplando dobles tipos"): lo mejor
+ * de tus ataques contra uno o dos tipos a la vez (los multiplicadores se
+ * multiplican: ×4, ×¼...). Por defecto, solo las que tienen los Pokémon del
+ * contexto, con cuántos son; "Todas" enseña las 153 posibles. Tocar una la
+ * abre en el modo defensa.
+ */
+@Composable
+private fun AgainstCombosCard(
+    c: Coverage,
+    combos: List<TypeCombo>,
+    counts: Map<String, Int>,
+    all: Boolean,
+    onAll: (Boolean) -> Unit,
+    switch: @Composable () -> Unit,
+    onOpen: (TypeCombo) -> Unit,
+) {
+    val groups = remember(c, combos) { c.comboGroups(combos) }
+    Section(
+        "Contra cada combinación",
+        subtitle = if (all) "Las ${combos.size} posibles de uno o dos tipos (con cuántos Pokémon las tienen)" else
+            "Las ${combos.size} que tienen los Pokémon de la Gen ${c.gen} (con cuántos son)",
+    ) {
+        switch()
+        Spacer(Modifier.height(8.dp))
+        Pill("Todas las posibles", all) { onAll(!all) }
+        Spacer(Modifier.height(10.dp))
+        ShareBar(Hit.entries.map { it to groups.getValue(it).size })
+        Hit.entries.forEach { hit ->
+            val list = groups.getValue(hit)
+                .sortedWith(compareByDescending<TypeCombo> { counts[it.key] ?: 0 }.thenBy { it.types.size }.thenBy { it.types[0].index })
+            if (list.isEmpty()) return@forEach
+            var open by rememberSaveable(hit, all) { mutableStateOf(false) }
+            Row(Modifier.padding(top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(hitColor(hit)),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(hitLabel(hit), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${list.size}",
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // Cuántos Pokémon caen en el grupo.
+                val pokemon = list.sumOf { counts[it.key] ?: 0 }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "$pokemon Pokémon",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val shown = if (open || list.size <= COMBOS_SHORT) list else list.take(COMBOS_SHORT)
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                shown.forEach { combo ->
+                    ComboChip(combo, counts[combo.key] ?: 0, multiplier = c.against(combo), soft = hit == Hit.NEUTRAL) { onOpen(combo) }
+                }
+            }
+            if (list.size > COMBOS_SHORT) {
+                TextButton(onClick = { open = !open }) { Text(if (open) "Ver menos" else "Ver las ${list.size}") }
+            }
+        }
+        if (groups.getValue(Hit.RESISTED).isEmpty() && groups.getValue(Hit.IMMUNE).isEmpty()) {
+            Text(
+                "Ninguna combinación te resiste.",
+                Modifier.padding(top = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = hitColor(Hit.SUPER),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Text(
+            "Toca una para verla en el modo defensa.",
+            Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private const val COMBOS_SHORT = 18
+
+/**
+ * Una combinación: sus iconos juntos, el nombre ("Agua/Tierra"), el
+ * multiplicador si no es ×2 ni ×1 (×4, ×¼...) y cuántos Pokémon la tienen.
+ * Las que no tiene ninguno, más apagadas.
+ */
+@Composable
+internal fun ComboChip(c: TypeCombo, count: Int?, multiplier: Int? = null, soft: Boolean = false, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .height(30.dp)
+            .alpha(if (count == 0) 0.6f else 1f)
+            .clip(RoundedCornerShape(15.dp))
+            .background(if (soft) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = 3.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-7).dp)) {
+            c.types.forEach { TypeIcon(it, 24.dp) }
+        }
+        Spacer(Modifier.width(5.dp))
+        Text(
+            c.name,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (soft) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        if (multiplier != null && multiplier != 200 && multiplier != 100 && multiplier != 50 && multiplier != 0) {
+            Spacer(Modifier.width(5.dp))
+            Text(
+                times(multiplier),
+                style = MaterialTheme.typography.labelLarge.tabular(),
+                fontWeight = FontWeight.Bold,
+                color = hitColor(Hit.of(multiplier)),
+            )
+        }
+        if (count != null && count > 0) {
+            Spacer(Modifier.width(5.dp))
+            Text(
+                "$count",
+                style = MaterialTheme.typography.labelMedium.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 /** Un tipo y, a su derecha, los iconos de los tuyos que le dan superefectivo. */
 @Composable
 private fun CoveredBy(type: PokeType, by: List<PokeType>) {
@@ -663,6 +847,8 @@ private fun NextTypeCard(
     empty: Boolean,
     excludedCount: Int,
     attacks: Map<String, List<TypedAttack>>?,
+    combos: Boolean,
+    switch: @Composable () -> Unit,
     onAdd: (String) -> Unit,
 ) {
     val best = suggestions.best()
@@ -680,8 +866,9 @@ private fun NextTypeCard(
             attacks != null -> " · de los que tiene"
             excludedCount > 0 -> " · sin los tachados"
             else -> ""
-        },
+        } + if (suggestions.isNotEmpty() && combos) " · contando combinaciones" else "",
     ) {
+        switch()
         if (suggestions.isEmpty()) {
             Text(
                 when {
@@ -717,6 +904,19 @@ private fun NextTypeCard(
 }
 
 private fun gainText(s: Suggestion): String = buildString {
+    if (s.byCombos) {
+        // Contando combinaciones.
+        append(if (s.newSuperCombos.isEmpty()) "Ninguna combinación nueva en superefectivo" else "+${s.newSuperCombos.size} combinaciones en superefectivo")
+        append(" · ")
+        append(
+            when (s.blockedAfter) {
+                0 -> "ninguna te resiste"
+                1 -> "1 te resiste"
+                else -> "${s.blockedAfter} te resisten"
+            },
+        )
+        return@buildString
+    }
     append(if (s.newSuper.isEmpty()) "Ningún superefectivo nuevo" else "+${s.newSuper.size} superefectivo")
     append(" · ")
     append(
@@ -785,6 +985,32 @@ private fun BestSuggestion(s: Suggestion, attack: TypedAttack?, onAdd: () -> Uni
                 ) {
                     s.newSuper.forEach { TypeBadge(it, compact = true, link = false) }
                 }
+            }
+            if (s.newSuperCombos.isNotEmpty()) {
+                FlowRow(
+                    Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    s.newSuperCombos.take(SUGGESTION_COMBOS).forEach { ComboChip(it, null) }
+                    if (s.newSuperCombos.size > SUGGESTION_COMBOS) {
+                        Text(
+                            "y ${s.newSuperCombos.size - SUGGESTION_COMBOS} más",
+                            Modifier.padding(start = 4.dp, top = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (s.unblockedCombos.isNotEmpty()) {
+                Text(
+                    "Dejan de resistirte: " + s.unblockedCombos.take(6).joinToString(", ") { it.name } +
+                        if (s.unblockedCombos.size > 6) " y ${s.unblockedCombos.size - 6} más" else "",
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (s.unblocked.isNotEmpty()) {
                 Text(
@@ -899,6 +1125,8 @@ private fun AgainstPokemonCard(d: Dex, gen: Int, c: Coverage, species: List<Mon>
 }
 
 private const val WALLS_SHORT = 8
+
+private const val SUGGESTION_COMBOS = 10
 
 /** "44 %"; si son pocos pero alguno, "<1 %" (un "0 %" haría pensar que no hay ninguno). */
 internal fun percentText(n: Int, total: Int): String {

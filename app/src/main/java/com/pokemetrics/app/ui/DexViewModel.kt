@@ -17,6 +17,7 @@ import com.pokemetrics.app.model.AbilityInfo
 import com.pokemetrics.app.model.AbilityQuery
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.CoverageScope
 import com.pokemetrics.app.model.GameMoves
 import com.pokemetrics.app.model.Learning
 import com.pokemetrics.app.model.Move
@@ -386,6 +387,28 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /**
+     * Contra qué se mide la cobertura (suyo, 0.12.0: "contemplando dobles
+     * tipos"): tipos solos o combinaciones; y, con combinaciones, si solo las
+     * que tienen los Pokémon del contexto o todas las posibles.
+     */
+    private val _coverageScope = MutableStateFlow(
+        CoverageScope.entries.firstOrNull { it.name == prefs.getString(KEY_COVERAGE_SCOPE, null) } ?: CoverageScope.COMBOS,
+    )
+    val coverageScope: StateFlow<CoverageScope> = _coverageScope.asStateFlow()
+    private val _coverageAllCombos = MutableStateFlow(prefs.getBoolean(KEY_COVERAGE_ALL_COMBOS, false))
+    val coverageAllCombos: StateFlow<Boolean> = _coverageAllCombos.asStateFlow()
+
+    fun setCoverageScope(scope: CoverageScope) {
+        _coverageScope.value = scope
+        prefs.edit().putString(KEY_COVERAGE_SCOPE, scope.name).apply()
+    }
+
+    fun setCoverageAllCombos(on: Boolean) {
+        _coverageAllCombos.value = on
+        prefs.edit().putBoolean(KEY_COVERAGE_ALL_COMBOS, on).apply()
+    }
+
     /** Elegir el Pokémon de la cobertura: lo marcado que él no puede usar se quita. */
     fun setCoverageMon(id: Int?) {
         _coverageMon.value = id
@@ -547,6 +570,8 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_COVERAGE_MON = "coverageMon"
         const val KEY_COVERAGE_IN_GAME = "coverageInGame"
         const val KEY_COVERAGE_HP = "coverageHp"
+        const val KEY_COVERAGE_SCOPE = "coverageScope"
+        const val KEY_COVERAGE_ALL_COMBOS = "coverageAllCombos"
         const val KEY_DEFENSE = "defense"
         const val KEY_DEFENSE_MODE = "defenseMode"
         const val KEY_VERSIONS = "versions"

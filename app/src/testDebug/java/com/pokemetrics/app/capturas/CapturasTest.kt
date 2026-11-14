@@ -34,6 +34,7 @@ import com.pokemetrics.app.model.Category
 import com.pokemetrics.app.model.EvoCat
 import com.pokemetrics.app.model.EvoState
 import com.pokemetrics.app.model.GenderKind
+import com.pokemetrics.app.model.CoverageScope
 import com.pokemetrics.app.model.LearnerFilter
 import com.pokemetrics.app.model.MonLearnWay
 import com.pokemetrics.app.model.MoveEffect
@@ -893,6 +894,52 @@ class CapturasTest {
         val vm = vm()
         screen { MoveDetailScreen(vm, 164, {}, {}, {}) }
         shot("86-ficha-sustituto-explicada")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun coberturaCombinaciones() {
+        val vm = vm()
+        vm.setDefenseMode(false)
+        vm.clearCoverage()
+        vm.setCoverageScope(CoverageScope.COMBOS)
+        vm.setCoverageAllCombos(false)
+        vm.cycleCoverage("grass")
+        vm.cycleCoverage("fire")
+        screen { TypesScreen(vm, {}, {}) }
+        shot("87-cobertura-combinaciones")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun coberturaTodasLasCombinaciones() {
+        val vm = vm()
+        vm.setDefenseMode(false)
+        vm.clearCoverage()
+        vm.setCoverageScope(CoverageScope.COMBOS)
+        vm.setCoverageAllCombos(true)
+        vm.cycleCoverage("water")
+        vm.cycleCoverage("ice")
+        screen { TypesScreen(vm, {}, {}) }
+        shot("88-cobertura-todas-las-combinaciones")
+    }
+
+    @Test
+    fun coberturaParaEmpezarCombinaciones() {
+        val vm = vm()
+        vm.setDefenseMode(false)
+        vm.clearCoverage()
+        vm.setCoverageScope(CoverageScope.COMBOS)
+        screen { TypesScreen(vm, {}, {}) }
+        shot("89-cobertura-para-empezar-combinaciones")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun tipoFuegoContraDosTipos() {
+        val vm = vm()
+        screen { TypeScreen(vm, "fire", {}, {}, {}, {}, {}) }
+        shot("90-tipo-fuego-contra-dos-tipos")
     }
 
     private companion object {

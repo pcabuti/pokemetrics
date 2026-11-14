@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.pokemetrics.app.ui.types
 
@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.model.MoveCategory
 import com.pokemetrics.app.model.TypeFacts
+import com.pokemetrics.app.model.timesText
+import com.pokemetrics.app.model.TypeCombo
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.TypeIcon
@@ -65,6 +69,8 @@ fun TypeScreen(
     onShowPokemon: (String) -> Unit,
     onShowMoves: (String) -> Unit,
     onDefense: (String) -> Unit,
+    /** Abrir una combinación de dos tipos en el modo defensa. */
+    onDefenseCombo: (List<String>) -> Unit = {},
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
@@ -123,6 +129,11 @@ fun TypeScreen(
                     Spacer(Modifier.height(10.dp))
                     MultiplierRows(facts.attack, ::attackLabel) { attackColor(it) }
                 }
+            }
+            // Contra dos tipos a la vez (0.12.0): las combinaciones de los Pokémon que reciben ×4 y ×¼.
+            val combos = facts.comboAttack(species)
+            if (combos.isNotEmpty()) {
+                item { ComboAttackCard(type.name, combos, gen, onDefenseCombo) }
             }
             item {
                 Section(
@@ -285,5 +296,46 @@ private fun CountRow(title: String, count: String, detail: String, onShow: () ->
             }
         }
         TextButton(onClick = onShow) { Text("Ver en la lista") }
+    }
+}
+
+/**
+ * Sus ataques contra dos tipos a la vez (0.12.0): las combinaciones que tienen
+ * los Pokémon y reciben ×4 o ×¼ (con un tipo solo no pasa), con cuántos son.
+ * Tocar una la abre en el modo defensa.
+ */
+@Composable
+private fun ComboAttackCard(
+    name: String,
+    groups: List<Pair<Int, List<Pair<TypeCombo, Int>>>>,
+    gen: Int,
+    onOpen: (List<String>) -> Unit,
+) {
+    Section("Contra dos tipos", subtitle = "Las combinaciones de los Pokémon de la Gen $gen en que $name se multiplica") {
+        groups.forEach { (x, list) ->
+            Row(Modifier.padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    timesText(x),
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = attackColor(x),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (x > 100) "superefectivo por partida doble" else "lo resisten los dos tipos",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "${list.sumOf { it.second }} Pokémon",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                list.forEach { (c, n) -> ComboChip(c, n) { onOpen(c.types.map { it.key }) } }
+            }
+        }
     }
 }

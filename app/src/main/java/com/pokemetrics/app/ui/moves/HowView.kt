@@ -220,10 +220,12 @@ private fun NamesBlock(b: HowBlock.Names, onLink: (HowLink) -> Unit) {
  */
 @Composable
 private fun HowTable(b: HowBlock.Table, onLink: (HowLink) -> Unit) {
-    val weights = when (b.headers.size) {
-        2 -> listOf(1.4f, 1f)
-        3 -> listOf(1.3f, 0.7f, 0.8f)
-        else -> List(b.headers.size) { 1f }
+    // Cada columna, del ancho de lo que lleva (una de cifras cortas no necesita media pantalla).
+    val weights = remember(b) {
+        b.headers.indices.map { i ->
+            val longest = (listOf(b.headers[i].length) + b.rows.map { r -> r.getOrNull(i)?.sumOf { it.text.length } ?: 0 }).max()
+            longest.coerceIn(5, 22).toFloat()
+        }
     }
     val shape = RoundedCornerShape(10.dp)
     Column {

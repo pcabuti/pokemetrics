@@ -19,6 +19,37 @@ enum class Hit(val label: String) {
 }
 
 /**
+ * Contra qué se mide la cobertura (suyo, 0.12.0: "contemplando dobles tipos en
+ * la calculadora de tipos"): los 17 tipos solos, o las combinaciones de uno o
+ * dos tipos (las que tienen los Pokémon del contexto, o todas las posibles).
+ */
+enum class CoverageScope(val label: String) {
+    TYPES("Tipos solos"),
+    COMBOS("Combinaciones"),
+}
+
+/** Un defensor: uno o dos tipos, en el orden de siempre ("Agua/Tierra"). */
+data class TypeCombo(val types: List<PokeType>) {
+    val key: String get() = types.joinToString("/") { it.key }
+    val name: String get() = types.joinToString("/") { it.name }
+
+    companion object {
+        /** Todas las de [gen]: cada tipo solo y cada pareja (153 desde la Gen 2; 120 en la 1). */
+        fun all(dex: Dex, gen: Int): List<TypeCombo> {
+            val t = dex.typesIn(gen)
+            return t.map { TypeCombo(listOf(it)) } +
+                t.indices.flatMap { i -> (i + 1 until t.size).map { j -> TypeCombo(listOf(t[i], t[j])) } }
+        }
+
+        /** La de un Pokémon (sus tipos ordenados). */
+        fun of(types: List<PokeType>): TypeCombo = TypeCombo(types.distinctBy { it.key }.sortedBy { it.index })
+
+        /** Cuántos Pokémon de [mons] tienen cada combinación (por [key]). */
+        fun counts(mons: List<Mon>): Map<String, Int> = mons.groupingBy { of(it.types).key }.eachCount()
+    }
+}
+
+/**
  * La cobertura ofensiva de unos tipos de ataque ([attackers], claves de tipo)
  * en una generación: contra cada tipo, lo mejor que le hacen (el mayor
  * multiplicador de todos); y contra los Pokémon de verdad (con sus dos
@@ -75,6 +106,21 @@ class Coverage(private val dex: Dex, val gen: Int, val attackers: Set<String>) {
 
     fun with(type: String): Coverage = Coverage(dex, gen, attackers + type)
 
+    /** Lo mejor (×100) contra una combinación. */
+    fun against(c: TypeCombo): Int = against(c.types)
+
+    /** Las combinaciones de [combos] en cada grupo, en el orden de siempre. */
+    fun comboGroups(combos: List<TypeCombo>): Map<Hit, List<TypeCombo>> {
+        val by = combos.groupBy { Hit.of(against(it)) }
+        return Hit.entries.associateWith { by[it].orEmpty() }
+    }
+
+    /** Con qué tipos tuyos le das lo mejor a una combinación. */
+    fun bestAttackers(c: TypeCombo): List<PokeType> {
+        val top = against(c)
+        return attacking.filter { a -> c.types.fold(100) { acc, d -> acc * dex.effectiveness(gen, a, d) / 100 } == top }
+    }
+
     /**
      * Qué tipo añadir, del mejor al peor: el que más tipos nuevos pone en
      * superefectivo; si empatan, el que deja menos tipos resistiendo; si
@@ -82,21 +128,43 @@ class Coverage(private val dex: Dex, val gen: Int, val attackers: Set<String>) {
      * entre [allowed] (si hay: los que tiene el Pokémon elegido) y nunca los
      * de [excluded] (los que no quiere que se le recomienden).
      */
-    fun suggestions(mons: List<Mon>, allowed: Set<String>? = null, excluded: Set<String> = emptySet()): List<Suggestion> =
+    fun suggestions(
+        mons: List<Mon>,
+        allowed: Set<String>? = null,
+        excluded: Set<String> = emptySet(),
+        combos: List<TypeCombo>? = null,
+    ): List<Suggestion> =
         types.filter { it.key !in attackers && it.key !in excluded && (allowed == null || it.key in allowed) }
             .map { t ->
                 val next = with(t.key)
-                Suggestion(
-                    type = t,
-                    newSuper = types.filter { best.getValue(it.key) <= 100 && next.best.getValue(it.key) > 100 },
-                    unblocked = types.filter { best.getValue(it.key) < 100 && next.best.getValue(it.key) >= 100 },
-                    superAfter = next.superCount,
-                    blockedAfter = next.blocked,
-                    pokemonSuper = next.pokemon(mons).getValue(Hit.SUPER),
-                )
+                if (combos == null) {
+                    Suggestion(
+                        type = t,
+                        newSuper = types.filter { best.getValue(it.key) <= 100 && next.best.getValue(it.key) > 100 },
+                        unblocked = types.filter { best.getValue(it.key) < 100 && next.best.getValue(it.key) >= 100 },
+                        superAfter = next.superCount,
+                        blockedAfter = next.blocked,
+                        pokemonSuper = next.pokemon(mons).getValue(Hit.SUPER),
+                    )
+                } else {
+                    // Con combinaciones (0.12.0): lo mismo, contándolas a ellas.
+                    val newSuper = combos.filter { against(it) <= 100 && next.against(it) > 100 }
+                    val unblocked = combos.filter { against(it) < 100 && next.against(it) >= 100 }
+                    Suggestion(
+                        type = t,
+                        newSuper = emptyList(),
+                        unblocked = emptyList(),
+                        superAfter = combos.count { next.against(it) > 100 },
+                        blockedAfter = combos.count { next.against(it) < 100 },
+                        pokemonSuper = next.pokemon(mons).getValue(Hit.SUPER),
+                        newSuperCombos = newSuper,
+                        unblockedCombos = unblocked,
+                        byCombos = true,
+                    )
+                }
             }
             .sortedWith(
-                compareByDescending<Suggestion> { it.newSuper.size }
+                compareByDescending<Suggestion> { it.newSuper.size + it.newSuperCombos.size }
                     .thenBy { it.blockedAfter }
                     .thenByDescending { it.pokemonSuper }
                     .thenBy { it.type.index },
@@ -114,10 +182,17 @@ data class Suggestion(
     val superAfter: Int,
     val blockedAfter: Int,
     val pokemonSuper: Int,
+    /** Contando combinaciones (0.12.0): las que pasan a superefectivo y las que dejan de resistir. */
+    val newSuperCombos: List<TypeCombo> = emptyList(),
+    val unblockedCombos: List<TypeCombo> = emptyList(),
+    /** Se ha medido contando combinaciones (no tipos solos). */
+    val byCombos: Boolean = false,
 ) {
-    /** Mejoran igual (en tipos, como se mide la cobertura): mismos superefectivos nuevos y mismos bloqueos. */
-    fun sameAs(other: Suggestion): Boolean =
-        newSuper.size == other.newSuper.size && blockedAfter == other.blockedAfter
+    /** Cuántas cosas nuevas reciben superefectivo (tipos o combinaciones, según cómo se mida). */
+    val gained: Int get() = newSuper.size + newSuperCombos.size
+
+    /** Mejoran igual (como se mide la cobertura): mismos superefectivos nuevos y mismos bloqueos. */
+    fun sameAs(other: Suggestion): Boolean = gained == other.gained && blockedAfter == other.blockedAfter
 }
 
 /** Los mejores de una lista ordenada de [Coverage.suggestions]: el primero y los que mejoran igual. */
