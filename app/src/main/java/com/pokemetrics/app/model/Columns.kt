@@ -236,7 +236,9 @@ enum class ListColumn(
         /** Dónde se consigue: el sitio y, debajo, cómo (o de qué evoluciona, o de qué huevo sale). */
         fun whereCell(m: Mon, dex: Dex): Cell {
             val a = m.availability ?: return Cell(NONE)
-            val how = a.how.firstOrNull { a.phase != Phase.PRE || !it.post } ?: a.how.firstOrNull()
+            // Lo de la ranura GBA (Gen 4) no cuenta: solo si no hay otra cosa.
+            val own = a.how.filter { it.gba == null }
+            val how = own.firstOrNull { a.phase != Phase.PRE || !it.post } ?: own.firstOrNull()
             if (how != null) return Cell(how.where, listOf(how.how, how.lv).filter { it.isNotEmpty() }.joinToString(" · "))
             val via = a.via.firstOrNull()
             if (via != null) {
@@ -247,9 +249,11 @@ enum class ListColumn(
                     else -> Cell(from)
                 }
             }
+            val gba = a.how.firstOrNull { it.gba != null }
+            if (a.phase == Phase.NONE && gba != null) return Cell(gba.where, "Con ${gba.gba} en la ranura GBA")
             return Cell(
                 when {
-                    a.phase == Phase.TRADE && a.fromOtherVersion -> "De Pokémon Negro"
+                    a.phase == Phase.TRADE && a.fromOtherVersion -> "De " + (a.pairName ?: "la otra edición")
                     a.phase == Phase.TRADE -> "Intercambiando"
                     else -> NONE
                 },

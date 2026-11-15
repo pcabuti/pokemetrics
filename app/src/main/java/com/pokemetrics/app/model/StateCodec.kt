@@ -16,6 +16,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * Guarda y recupera el contexto y los filtros (en texto JSON). Si algo no se
@@ -27,18 +28,29 @@ object StateCodec {
     fun encode(ctx: GameContext): String = buildJsonObject {
         put("game", ctx.game)
         put("gen", ctx.gen)
-        put("starter", ctx.starter)
-        put("fossil", ctx.fossil)
+        putJsonObject("picks") {
+            ctx.picks.forEach { (game, kinds) -> putJsonObject(game) { kinds.forEach { (k, v) -> put(k, v) } } }
+        }
     }.toString()
 
     fun decodeContext(text: String?): GameContext {
         val o = parse(text) ?: return GameContext()
         val d = GameContext()
+        val picks = (o["picks"] as? JsonObject)?.mapNotNull { (game, kinds) ->
+            val m = (kinds as? JsonObject)?.mapNotNull { (k, v) ->
+                (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content }
+            }?.toMap().orEmpty()
+            if (m.isEmpty()) null else game to m
+        }?.toMap()
+            // Antes de la 0.14.0 solo había Blanco: su inicial y su fósil iban sueltos.
+            ?: listOfNotNull(
+                o.string("starter")?.let { GameContext.STARTER to it },
+                o.string("fossil")?.let { GameContext.FOSSIL to it },
+            ).toMap().takeIf { it.isNotEmpty() }?.let { mapOf(GameContext.WHITE to it) }.orEmpty()
         return GameContext(
             game = if (o.containsKey("game")) o.string("game") else d.game,
             gen = o.int("gen")?.coerceIn(1, MAX_GEN) ?: d.gen,
-            starter = o.string("starter"),
-            fossil = o.string("fossil"),
+            picks = picks,
         )
     }
 

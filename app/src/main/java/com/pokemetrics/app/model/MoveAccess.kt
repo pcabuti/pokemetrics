@@ -86,18 +86,18 @@ class MoveAccess(val routes: Map<LearnWay, MoveRoute>, always: Boolean = false) 
 }
 
 /**
- * Cuándo puedes tener cada movimiento en un juego (de momento, Pokémon Blanco):
+ * Cuándo puedes tener cada movimiento en un juego (Pokémon Blanco o Perla):
  * con quién lo aprende ([Mon.availability]) y cómo, en ese juego:
  *
  * - subiendo de nivel (o al cambiar de forma, Rotom): cuando tienes al Pokémon;
  * - con MT/MO o tutor: cuando tienes al Pokémon Y la MT/MO o el tutor
  *   ([GameJson.moveSources]);
  * - por huevo: una hembra de su familia, un padre que lo sepa (de un grupo
- *   huevo compatible; en la Gen 5 los movimientos huevo solo los pasa el padre)
+ *   huevo compatible; en las Gen 4 y 5 los movimientos huevo solo los pasa el padre)
  *   y la guardería. Los padres pueden haberlo aprendido a su vez por huevo
  *   (cadenas de cría).
  *
- * Sin eventos ni Poké Transfer. Para comparar fechas se usa el orden de la
+ * Sin eventos ni nada traído de otro juego. Para comparar fechas se usa el orden de la
  * aventura (el mismo que el de los Pokémon).
  */
 object MoveAccessCalc {

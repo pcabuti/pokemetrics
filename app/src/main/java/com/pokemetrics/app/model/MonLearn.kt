@@ -30,7 +30,7 @@ data class MonRoute(
     val father: Mon? = null,
     val fatherHow: MoveRoute? = null,
 ) {
-    /** Se tiene con lo que hay en el juego, sin intercambios ni Poké Transfer. */
+    /** Se tiene con lo que hay en el juego, sin intercambios ni nada de otro juego. */
     val inGame: Boolean get() = access?.obtainable == true
 
     /** En una celda: "Nv. 19", "MT26", "Tutor", "Huevo" o, antes de evolucionar, "Preev.". */
@@ -166,7 +166,7 @@ data class MonRoute(
         val avail = when (how.access.phase) {
             Phase.PRE, Phase.POST -> ""
             Phase.TRADE -> "; en este juego, solo intercambiando"
-            Phase.NONE -> "; no está en este juego: solo trayéndolo de otro (Poké Transfer o intercambio)"
+            Phase.NONE -> "; no está en este juego: solo trayéndolo de otro juego"
         }
         return "$knows$avail."
     }

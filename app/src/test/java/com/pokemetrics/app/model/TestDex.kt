@@ -27,7 +27,13 @@ object TestDex {
     fun mons(ctx: GameContext): List<Mon> = Resolver.resolve(dex, ctx)
 
     fun white(starter: String? = null, fossil: String? = null) =
-        mons(GameContext(game = GameContext.WHITE, starter = starter, fossil = fossil))
+        mons(game(GameContext.WHITE, starter, fossil))
+
+    fun pearl(starter: String? = null) = mons(game(GameContext.PEARL, starter, null))
+
+    /** El contexto de un juego con lo elegido en la partida. */
+    fun game(key: String, starter: String? = null, fossil: String? = null): GameContext =
+        GameContext(game = key).withPick(GameContext.STARTER, starter).withPick(GameContext.FOSSIL, fossil)
 
     fun gen(gen: Int) = mons(GameContext(game = null, gen = gen))
 

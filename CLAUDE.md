@@ -11,15 +11,29 @@ banco de ideas.
   Paquete `com.pokemetrics.app` (no puede cambiar nunca: sería otra app).
 - Acotada a la **generación 5** (los juegos que tiene: Verde Hoja, Zafiro,
   Perla, SoulSilver y Blanco). 649 especies + 24 formas con stats propios.
-- **Contexto** (arriba en la lista): un JUEGO (de momento solo Pokémon Blanco)
+- **Contexto** (arriba en la lista): un JUEGO (Pokémon Blanco o Pokémon Perla)
   o NINGUNO, y entonces una GENERACIÓN (1-5). Todo se resuelve en ese
   contexto: tipos, stats (Gen 1: un solo Especial), habilidades (desde la 3;
   ocultas desde la 5), tabla de tipos (la 1 es distinta; hasta la 5, Acero
   resiste Fantasma y Siniestro), evoluciones (p. ej. Pichu no existe en la 1;
   Magnezone: Monte Corona en la 4, Cueva Electrorroca en la 5; Feebas: belleza
   hasta la 4, Escama Bella en la 5). Con juego: disponibilidad y Pokédex
-  regional. En Blanco, la partida: inicial y fósil elegidos (los otros pasan
-  a "solo intercambiando").
+  regional. La partida: inicial (y en Blanco, fósil) elegidos, cada juego lo
+  suyo (`GameContext.picks`); los otros pasan a "solo intercambiando".
+- PERLA (suyo, 0.14.0: "Añade todo lo que tenemos para Pokémon Blanco, pues
+  para Pokémon Perla. Es decir, dale cobertura a Pokémon Perla también"):
+  segundo juego del contexto, Gen 4, con lo mismo que Blanco: disponibilidad
+  (antes/después de la Liga, solo intercambiando —de Diamante, evolución por
+  intercambio, inicial no elegido— o no está), la Pokédex de Sinnoh, las
+  medallas, dónde están MT/MO y tutores, la Guardería de Pueblo Sosiego y todo
+  lo que cuelga de ahí (filtros, "Med.", "Cómo lo aprende", "Sin
+  intercambios", cobertura con un Pokémon, builds). De Claude: la ranura de
+  GBA (con Rubí, Zafiro, Esmeralda, Rojo Fuego o Verde Hoja en la DS, tras la
+  Nacional) se enseña aparte en la ficha ("Con un juego de GBA en la ranura")
+  pero NO cuenta para la fase (hace falta otro juego, como el Parque Compi);
+  en la ficha del movimiento, que la MT se gasta (Gen 4); en Perla, "no está"
+  dice de dónde podría venir (`GameJson.noneNote`); Platino y HG/SS cuentan
+  como "otro juego", no como intercambio (la pareja es Diamante).
 - LA LISTA ES UNA TABLA (suyo, 0.3.0: "quiero las columnas de stats limpias
   una encima de la otra... permite editar las columnas visibles"): una línea
   por Pokémon; a la izquierda, fijo, icono, nombre y número (y la forma); a la
@@ -126,17 +140,17 @@ banco de ideas.
   aprende X" explicado (se abre así desde la tabla y desde la ficha del
   Pokémon); en la ficha del Pokémon, bajo cada movimiento huevo, el padre en
   Blanco. En la lista de Pokémon, "Aprende... Sin intercambios" (`Query.movesInGame`).
-- CUÁNDO SE TIENE UN MOVIMIENTO EN BLANCO (`model/MoveAccess.kt`, de Claude,
-  0.6.0): con quién lo aprende (su `availability`) y cómo: nivel (o forma de
-  Rotom), MT/MO o tutor (y dónde están: `games.white.msrc`), o huevo (una
+- CUÁNDO SE TIENE UN MOVIMIENTO EN EL JUEGO (`model/MoveAccess.kt`, de Claude,
+  0.6.0; Perla desde la 0.14.0): con quién lo aprende (su `availability`) y cómo: nivel (o forma de
+  Rotom), MT/MO o tutor (y dónde están: `games.<juego>.msrc`), o huevo (una
   hembra de su familia, un padre de un grupo huevo compatible que lo sepa
-  —también por cadenas de cría— y la guardería; en la Gen 5 los movimientos
+  —también por cadenas de cría— y la guardería; en las Gen 4 y 5 los movimientos
   huevo solo los pasa el padre; Nidoran♂ y Volbeat nacen de Nidoran♀ e
   Illumise). Lo antes posible por cada forma (`MoveRoute`) y en total. Sin
-  eventos ni Poké Transfer; Forcejeo, siempre. En la ficha del movimiento,
-  la tarjeta "En Pokémon Blanco".
+  eventos ni nada traído de otro juego; Forcejeo, siempre. En la ficha del
+  movimiento, la tarjeta "En Pokémon Blanco/Perla".
 - JUEGO DE REFERENCIA (para lo que se aprende y las MT): con juego, el suyo
-  (Blanco → Negro y Blanco); sin juego, el último de la generación (Amarillo,
+  (Blanco → Negro y Blanco; Perla → Diamante y Perla); sin juego, el último de la generación (Amarillo,
   Cristal, Rojo Fuego/Verde Hoja, HeartGold/SoulSilver, Negro 2/Blanco 2) o
   el que se elija en las fichas (se guarda por generación). El filtro Aprende
   sin juego vale en cualquier juego de la generación. Sin eventos: PokeAPI no
@@ -540,9 +554,40 @@ banco de ideas.
   Gen 5: lo que potencia Potencia Bruta). Las descripciones de los objetos en
   castellano empiezan en X/Y: no se enseñan (solo lo que hacen con la
   potencia, en palabras de la app).
-- **Orden de la aventura** (`ord`): cada lugar tiene su número (`LOC`); el
-  progreso por medallas (`Progress` en `Query.kt`) corta en 50, 80, 100, 150,
-  190, 230, 250, 284 y 310 (de 0 a 8 medallas).
+- **Orden de la aventura** (`ord`): cada lugar tiene su número (`LOC` en
+  Blanco, `PEARL_LOC`/`PEARL_AREA` en Perla); el progreso por medallas
+  (`Progress` en `Query.kt`) corta en 50, 80, 100, 150, 190, 230, 250, 284 y
+  310 (de 0 a 8 medallas) EN TODOS LOS JUEGOS: los lugares de cada juego se
+  numeran dentro de esos tramos (tras la historia, 400 o más; +500 si algo de
+  antes solo vale después).
+- **Perla** (0.14.0): `availability()` es la misma función para los dos
+  juegos (registros, generación, Pokédex regional, iniciales, fósiles, fase
+  del incienso). Encuentros de PokeAPI (versión 13; Diamante, 12, para lo que
+  se trae intercambiando) leídos por `dp_records`: el Pokéradar, las
+  apariciones masivas, la Supercaña (Zona Combate) y todo lo de
+  "story-progress-national-dex" van tras la historia (la Nacional); los días
+  del Gran Pantano y del Jardín Trofeo, como nota; árboles de miel (la Miel,
+  en Pueblo Aromaflor); la ranura GBA, `extra` (se enseña, no cuenta; se
+  quita donde no cambia el Pokémon); el Surf fuera de combate con la 5.ª
+  medalla (Fantina, que en Diamante y Perla es la 5.ª); Caña Vieja (Ciudad
+  Jubileo) y Buena (Ruta 209). Curado: Giratina (no está en PokeAPI: Cueva
+  Retorno, tras la historia), los fósiles (Coraza solo en Perla, desde el Kit
+  Explorador de Ciudad Vetusta; los antiguos, con la Nacional), eventos fuera
+  (Darkrai, Shaymin, Arceus, Manaphy), Regigigas fuera (hacen falta los Regi),
+  las formas (las de Rotom llegan en Platino). Contrastado con la lista de
+  altissimo1 (qué traer de Diamante, de Platino, de la ranura o de otros
+  juegos): todo cuadra (`PearlTest`); Steelix sí sale salvaje (Isla Hierro).
+  Nombres de lugares: WikiDex (los de España).
+- **MT/MO y tutores en Perla** (`PEARL_TM`, `PEARL_TUTOR`, `move_sources`):
+  la lista de Diamante y Perla de pokemondb/dittobase (la de Bulbapedia; la
+  vieja de Serebii falla, p. ej. la MT42 es de la Zona Sobrevivir), con los
+  requisitos de MO de altissimo1; si hay varias formas, la de antes primero
+  ("también..."): Centro Comercial de Rocavelo (₽), Casino (fichas), Parque
+  Batalla (PB, tras la historia), el coleccionista de partes de la Ruta 212.
+  Si no está claro cuándo se llega a la del suelo (MT24, MT38), cuenta la de
+  la tienda o el casino; en la duda, lo más tardío. La construcción comprueba
+  que los tutores del juego son justo los curados (Cometa Draco, Ruta 210 con
+  Treparrocas; los definitivos de los iniciales, Ruta 228).
 
 ## Mapa del código (`app/src/main/java/com/pokemetrics/app/`)
 
@@ -624,6 +669,14 @@ banco de ideas.
 - `PokemetricsApp`: el cargador de imágenes (Coil 2, con GIF).
 
 ## Ahora mismo
+
+- Versión **0.14.0** (`versionCode` 18; MENOR: Pokémon Perla). Ver "PERLA".
+  Pendiente, pedido a media ronda para justo después, en otra release: las
+  HABILIDADES con el mismo detalle que los movimientos ("A las habilidades
+  les pasa lo mismo que les pasaba a la descripción del efecto de los
+  movimientos. Es muy escueto y falta información. Asegúrate que todos los
+  números salen... Todo lo que hacen realmente"): textos de Showdown por
+  generación traducidos a mano, como "Cómo funciona" (0.15.0).
 
 - Versión **0.13.1** (`versionCode` 17; ARREGLO). Su lista (en castellano):
   la potencia de los ataques que no son "tan simples", con un criterio por
@@ -800,8 +853,12 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - En la ficha del Pokémon, filtrar sus movimientos con los mismos filtros.
 - Efectos de las habilidades fuera de combate (Sincronía, Intimidación,
   Imán, Cuerpo Llama para eclosionar...).
-- Más juegos de contexto: Verde Hoja, Zafiro, Perla, SoulSilver (los suyos).
-- Poké Transfer: qué se puede traer de sus juegos de la Gen 4 a Blanco.
+- Más juegos de contexto: Verde Hoja, Zafiro, SoulSilver (los suyos).
+- Poké Transfer: qué se puede traer de sus juegos de la Gen 4 a Blanco; y el
+  Parque Compi, de los de GBA a Perla.
+- Perla: elegir si cuentan Platino y HG/SS (o la ranura GBA) como
+  intercambio; el Subsuelo (qué sale en cada sitio, las partes para la Ruta
+  212); dónde está cada incienso.
 - Habilidades: ordenar la lista (por cuántos la tienen, por medallas) y la
   columna "Med."; en la ficha de la habilidad, sus "qué hace" como fichas que
   abren la lista filtrada.
@@ -874,3 +931,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.13.1 — en el build, la potencia que no es una sola, por grupos de casos
   (media contra los de aquí, multiplicador, la normal y la doble, a tope, la
   tabla de PS...); la columna "Mejor" en su cobertura.
+- 0.14.0 — Pokémon Perla como segundo juego: disponibilidad, Pokédex de
+  Sinnoh, medallas, MT/MO y tutores, guardería, inicial; la ranura GBA aparte.

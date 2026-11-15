@@ -315,7 +315,7 @@ private fun GameFilters(q: Query, update: Update) {
         },
     )
     MedalTrack(q.progress, Progress.FINISHED) { p -> update { it.copy(progress = p) } }
-    FieldLabel("Disponibilidad", hint = "Tachado: solo los que no se consiguen (Poké Transfer o evento).")
+    FieldLabel("Disponibilidad", hint = "Tachado: solo los que no se consiguen (de otro juego o por evento).")
     TriPill(Phase.NONE.filterLabel(), q.phases.obtainable()) { update { it.copy(phases = it.phases.cycleObtainable()) } }
     if (q.phases.obtainable() != Mark.OUT) {
         FieldLabel("Cuándo se consiguen")
@@ -494,9 +494,9 @@ private fun MoveFilters(d: Dex, gen: Int, hasGame: Boolean, q: Query, update: Up
         TriPill("Sin intercambios", q.movesInGame.toMark()) { update { it.copy(movesInGame = it.movesInGame.cycle()) } }
         Hint(
             if (q.movesInGame == false) {
-                "Tachado: los que solo pueden tener alguno intercambiando o trayendo algo de otro juego (Poké Transfer)."
+                "Tachado: los que solo pueden tener alguno intercambiando o trayendo algo de otro juego."
             } else {
-                "Que pueda tenerlos todos con lo que hay en el juego, sin intercambiar ni Poké Transfer: él, la MT o el " +
+                "Que pueda tenerlos todos con lo que hay en el juego, sin intercambiar ni traer nada de otro juego: él, la MT o el " +
                     "tutor y, en la cría, el padre. En la ficha del movimiento, abierta desde la suya, sale cómo."
             },
         )

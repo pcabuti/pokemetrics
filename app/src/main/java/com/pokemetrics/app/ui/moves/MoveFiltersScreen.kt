@@ -253,7 +253,7 @@ private fun GameFilters(q: MoveQuery, loading: Boolean, update: MoveUpdate) {
         },
     )
     MedalTrack(q.progress, Progress.FINISHED) { s -> update { it.copy(progress = s) } }
-    FieldLabel("Disponibilidad", hint = "Tachado: solo los que no se consiguen (hace falta un evento o el Poké Transfer).")
+    FieldLabel("Disponibilidad", hint = "Tachado: solo los que no se consiguen (hace falta un evento o traerlo de otro juego).")
     TriPill(Phase.NONE.filterLabel(), q.phases.obtainable()) { update { it.copy(phases = it.phases.cycleObtainable()) } }
     if (q.phases.obtainable() != Mark.OUT) {
         FieldLabel("Cuándo se tienen")
@@ -268,7 +268,7 @@ private fun GameFilters(q: MoveQuery, loading: Boolean, update: MoveUpdate) {
         "Un movimiento se tiene cuando tienes a alguien que lo aprende y, si hace falta, la MT o MO, el tutor " +
             "o la guardería y un padre que lo sepa. " +
             (if (q.ways.yes.isNotEmpty()) "Solo por lo pedido en «Cómo se aprende». " else "") +
-            "Sin eventos ni Poké Transfer.",
+            "Sin eventos ni nada traído de otro juego.",
     )
     if (loading) Hint("Calculando…")
 }
@@ -395,8 +395,8 @@ private fun LearnerFilters(
             }
             Hint(
                 when (l.inGame) {
-                    false -> "Tachado: los que solo puede tener intercambiando o trayendo algo de otro juego (Poké Transfer)."
-                    else -> "Los que puede tener con lo que hay en $contextLabel, sin intercambiar ni Poké Transfer: " +
+                    false -> "Tachado: los que solo puede tener intercambiando o trayendo algo de otro juego."
+                    else -> "Los que puede tener con lo que hay en $contextLabel, sin intercambiar ni traer nada de otro juego: " +
                         "él, la MT o el tutor y, en la cría, el padre. En la tabla, la columna «Cómo» dice cómo."
                 },
             )

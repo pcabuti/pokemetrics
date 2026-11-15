@@ -1094,6 +1094,94 @@ class CapturasTest {
         shot("98-barra-con-builds-letra-grande")
     }
 
+    // ---- Pokémon Perla (0.14.0)
+
+    /** Pasa el contexto a Pokémon Perla (con el inicial elegido) y espera a que todo se recalcule. */
+    private fun pearl(vm: DexViewModel, starter: String? = null) {
+        vm.setContext(GameContext(game = GameContext.PEARL).withPick(GameContext.STARTER, starter))
+        val end = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < end &&
+            (vm.results.value.firstOrNull()?.gen != 4 || vm.gameMoves.value?.game?.gen != 4)
+        ) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(25)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun perlaLista() {
+        val vm = vm()
+        pearl(vm)
+        screen { ListScreen(vm, {}, {}, {}) }
+        shot("100-perla-lista")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun perlaFichaElekid() {
+        val vm = vm()
+        pearl(vm)
+        screen { DetailScreen(vm, 239, {}, {}) }
+        shot("101-perla-ficha-elekid-ranura-gba")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun perlaFichaGible() {
+        val vm = vm()
+        pearl(vm)
+        screen { DetailScreen(vm, 443, {}, {}) }
+        shot("102-perla-ficha-gible")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun perlaFichaDialga() {
+        val vm = vm()
+        pearl(vm)
+        screen { DetailScreen(vm, 483, {}, {}) }
+        shot("103-perla-ficha-dialga")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun perlaFichaTerremoto() {
+        val vm = vm()
+        pearl(vm)
+        screen { MoveDetailScreen(vm, 89, {}, {}, {}) }
+        shot("104-perla-ficha-terremoto")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun perlaFiltros() {
+        val vm = vm()
+        pearl(vm)
+        vm.updateQuery { it.copy(progress = 3) }
+        screen { FiltersScreen(vm) {} }
+        compose.onNodeWithText("En Pokémon Perla").performClick()
+        shot("105-perla-filtros")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun perlaFichaTurtwigConPiplup() {
+        val vm = vm()
+        pearl(vm, starter = "piplup")
+        screen { DetailScreen(vm, 387, {}, {}) }
+        shot("106-perla-ficha-turtwig-otro-inicial")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun perlaFichaSpiritomb() {
+        val vm = vm()
+        pearl(vm)
+        screen { DetailScreen(vm, 442, {}, {}) }
+        shot("107-perla-ficha-spiritomb")
+    }
+
     private companion object {
         // El orden de Android: tamaño, modo noche, densidad.
         const val DARK = "w411dp-h891dp-night-xxhdpi"

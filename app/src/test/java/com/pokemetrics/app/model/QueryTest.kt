@@ -141,8 +141,15 @@ class StateCodecTest {
         assertEquals(q, StateCodec.decodeQuery(StateCodec.encode(q)))
         val ctx = GameContext(game = null, gen = 3)
         assertEquals(ctx, StateCodec.decodeContext(StateCodec.encode(ctx)))
-        val white = GameContext(starter = "tepig", fossil = "archen")
+        val white = TestDex.game(GameContext.WHITE, "tepig", "archen")
         assertEquals(white, StateCodec.decodeContext(StateCodec.encode(white)))
+        // Cada juego recuerda lo suyo.
+        val both = white.copy(game = GameContext.PEARL).withPick(GameContext.STARTER, "piplup")
+        assertEquals("piplup", both.starter)
+        assertEquals("tepig", both.copy(game = GameContext.WHITE).starter)
+        assertEquals(both, StateCodec.decodeContext(StateCodec.encode(both)))
+        // Lo guardado antes de la 0.14.0 (inicial y fósil sueltos) era de Blanco.
+        assertEquals(white, StateCodec.decodeContext("""{"game":"white","gen":5,"starter":"tepig","fossil":"archen"}"""))
     }
 
     @Test

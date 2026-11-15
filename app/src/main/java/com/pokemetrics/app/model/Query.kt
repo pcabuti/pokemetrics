@@ -33,10 +33,15 @@ enum class Category(val label: String) {
     MYTHICAL("Singulares"),
 }
 
-/** Hasta dónde has llegado en Pokémon Blanco y lo que da para conseguir. */
+/**
+ * Hasta dónde has llegado en el juego y lo que da para conseguir. El orden de
+ * la aventura de cada juego (el de sus lugares, en tools/build_data.py) usa la
+ * misma escala: con N medallas se llega hasta [CUTS][N]; tras la historia, 400
+ * o más. Así vale igual para Blanco que para Perla.
+ */
 object Progress {
     /** Cada medalla (0 a 8): hasta qué punto de la aventura (orden de los lugares) se llega con ella. */
-    private val WHITE = listOf(50, 80, 100, 150, 190, 230, 250, 284, 310)
+    private val CUTS = listOf(50, 80, 100, 150, 190, 230, 250, 284, 310)
     const val FINISHED = 9
 
     fun label(step: Int): String = when (step) {
@@ -55,7 +60,7 @@ object Progress {
     fun badgesFor(phase: Phase, order: Int?): Int? {
         if (phase != Phase.PRE) return null
         val o = order ?: return null
-        return WHITE.indexOfFirst { o <= it }.takeIf { it >= 0 } ?: 8
+        return CUTS.indexOfFirst { o <= it }.takeIf { it >= 0 } ?: 8
     }
 
     fun reachable(a: Availability, step: Int): Boolean = reachable(a.phase, a.order, step)
@@ -63,7 +68,7 @@ object Progress {
     fun reachable(phase: Phase, order: Int?, step: Int): Boolean = when {
         step >= FINISHED -> phase == Phase.PRE || phase == Phase.POST
         phase != Phase.PRE -> false
-        else -> (order ?: Int.MAX_VALUE) <= WHITE[step]
+        else -> (order ?: Int.MAX_VALUE) <= CUTS[step]
     }
 }
 

@@ -78,7 +78,7 @@ object Resolver {
                 resist2 = resist2,
                 resist4 = resist4,
                 immune = immune,
-                availability = gameKey?.let { e.av[it] }?.let { availability(it, ctx) },
+                availability = gameKey?.let { e.av[it] }?.let { availability(it, ctx, game?.pair) },
                 regional = game?.let { species.dx[it.dex] },
             )
         }
@@ -92,14 +92,10 @@ object Resolver {
         return s.evo.firstOrNull { gen in it }?.m.orEmpty().map { EvoMethod(EvoCat.of(it.c), it.t, it.lv) }
     }
 
-    private fun availability(a: AvailabilityJson, ctx: GameContext): Availability {
+    private fun availability(a: AvailabilityJson, ctx: GameContext, pair: String?): Availability {
         val kind = a.choice?.substringBefore(':')
         val key = a.choice?.substringAfter(':')
-        val chosen = when (kind) {
-            "starter" -> ctx.starter
-            "fossil" -> ctx.fossil
-            else -> null
-        }
+        val chosen = kind?.let(ctx::pick)
         val lost = kind != null && chosen != null && chosen != key
         return Availability(
             phase = if (lost) Phase.TRADE else Phase.of(a.ph),
@@ -108,7 +104,8 @@ object Resolver {
             how = a.how,
             via = a.via,
             note = a.note,
-            fromOtherVersion = a.black,
+            fromOtherVersion = a.otherVersion,
+            pairName = pair,
             choiceKind = kind,
             choiceKey = key,
             choiceLost = lost,

@@ -47,8 +47,10 @@ data class Availability(
     val how: List<HowJson>,
     val via: List<ViaJson>,
     val note: String?,
-    /** No está en este juego pero sí en su pareja (Negro): intercambiando. */
+    /** No está en este juego pero sí en su pareja (Negro, Diamante): intercambiando. */
     val fromOtherVersion: Boolean,
+    /** Esa pareja ("Pokémon Negro"). */
+    val pairName: String?,
     /** "starter" o "fossil" si es de los que se eligen uno entre varios. */
     val choiceKind: String?,
     /** La base de la elección (p. ej. "snivy" para toda su familia). */

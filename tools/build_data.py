@@ -583,13 +583,21 @@ def egg_base(sid):
     return b
 
 
-def availability(version, version_id, choices):
-    """Disponibilidad de cada pokemon (id) en un juego de Blanco/Negro."""
+def availability(records, gen, regional, starters, fossils, incense_phase):
+    """Disponibilidad de cada especie en un juego, a partir de sus encuentros.
+
+    records: [(pokemon_id, registro)] (los registros con 'extra' se enseñan pero
+    no cuentan: la ranura GBA de la Gen 4); gen: la del juego (evoluciones y
+    especies que existen); regional: la Pokédex regional (sin la Nacional, que
+    llega tras la historia, no sale nada de fuera); starters/fossils: las
+    familias que se eligen; incense_phase: la fase mínima de criar un bebé con
+    incienso (en Blanco, tras la historia; en Perla, se encuentran antes).
+    """
     recs = defaultdict(list)
-    for pid, rec in encounter_records(version_id) + extra_records(version):
+    for pid, rec in records:
         sid = int(pokemon[pid]['species_id'])
-        if sid not in unova_dex:
-            rec['post'] = True  # sin la Pokédex Nacional (tras la historia) no sale nada de fuera de Teselia
+        if sid not in regional and not rec.get('extra'):
+            rec['post'] = True
             if rec['ord'] < 400:
                 rec['ord'] += 500
         recs[pid].append(rec)
@@ -601,8 +609,8 @@ def availability(version, version_id, choices):
 
     # El valor de cada especie (forma por defecto) y cómo se llega.
     res = {}  # sid -> dict(ph, how(list), lv, ord, choice)
-    for sid in species:
-        pid = int(next(p for p, v in pokemon.items() if int(v['species_id']) == sid and v['is_default'] == '1'))
+    in_gen = [sid for sid in species if int(species[sid]['generation_id']) <= gen]
+    for sid in in_gen:
         how = []
         ph = []
         lv = None
@@ -610,6 +618,8 @@ def availability(version, version_id, choices):
         for p2 in [p for p, v in pokemon.items() if int(v['species_id']) == sid]:
             for r in recs.get(p2, []):
                 how.append(r)
+                if r.get('extra'):
+                    continue
                 ph.append(POST if r['post'] else PRE)
                 lv = r['lv'][0] if lv is None else min(lv, r['lv'][0])
                 order = r['ord'] if order is None else min(order, r['ord'])
@@ -619,13 +629,13 @@ def availability(version, version_id, choices):
     changed = True
     while changed:
         changed = False
-        for sid in species:
+        for sid in in_gen:
             cur = res[sid]
             # Por evolución desde la previa.
             p = pre_of.get(sid)
             if p and res[p]['ph'] in (PRE, POST, TRADE):
                 for r in evo_rows.get(sid, []):
-                    if not evo_valid(r, 5):
+                    if not evo_valid(r, gen):
                         continue
                     cat, evlv, txt = evo_text(r)
                     if cat == 'trade':
@@ -638,7 +648,7 @@ def availability(version, version_id, choices):
                     if _better(cur, ph, lvl, od, via):
                         changed = True
             # Por cría: lo que sale del huevo de alguien de la familia.
-            for adult in [x for x in species if egg_base(x) == sid and x != sid]:
+            for adult in [x for x in in_gen if egg_base(x) == sid and x != sid]:
                 a = res[adult]
                 if a['ph'] not in (PRE, POST):
                     continue
@@ -647,32 +657,42 @@ def availability(version, version_id, choices):
                 ph = a['ph']
                 note = None
                 if species[sid]['is_baby'] == '1' and species[sid]['identifier'] in INCENSE:
-                    ph = POST
+                    ph = later_phase(ph, incense_phase)
                     note = INCENSE[species[sid]['identifier']]
                 if species[adult]['gender_rate'] == '-1' and 'ditto' not in egg_of[adult]:
-                    ph = POST  # sin sexo: solo con Ditto (Boquete Gigante)
+                    ph = later_phase(ph, res[sid_by_ident['ditto']]['ph'] or NONE)  # sin sexo: solo con Ditto
+                if ph not in (PRE, POST):
+                    continue
                 via = ('egg', adult, note)
                 if _better(cur, ph, 1, a['ord'], via):
                     changed = True
             # Bebés con incienso: la madre es la forma adulta.
             if species[sid]['is_baby'] == '1' and species[sid]['identifier'] in INCENSE:
                 for adult in descendants(sid):
+                    if adult not in res:
+                        continue
                     a = res[adult]
                     if a['ph'] in (PRE, POST) and 'no-eggs' not in egg_of[adult]:
-                        if _better(cur, POST, 1, a['ord'], ('egg', adult, INCENSE[species[sid]['identifier']])):
+                        ph = later_phase(a['ph'], incense_phase)
+                        if _better(cur, ph, 1, a['ord'], ('egg', adult, INCENSE[species[sid]['identifier']])):
                             changed = True
     # Elecciones de la partida: inicial y fósil.
-    for sid in species:
-        ident = species[sid]['identifier']
+    for sid in in_gen:
         root = sid
         while pre_of.get(root):
             root = pre_of[root]
         rident = species[root]['identifier']
-        if rident in STARTERS:
+        if rident in starters:
             res[sid]['choice'] = 'starter:' + rident
-        if rident in FOSSILS_BW:
+        if rident in fossils:
             res[sid]['choice'] = 'fossil:' + rident
     return res
+
+
+def later_phase(a, b):
+    """La fase que llega más tarde de las dos."""
+    order = [PRE, POST, TRADE, NONE]
+    return a if order.index(a) >= order.index(b) else b
 
 
 def _better(cur, ph, lv, od, via):
@@ -701,8 +721,8 @@ def _better(cur, ph, lv, od, via):
     return False
 
 
-white = availability('white', 18, None)
-black = availability('black', 17, None)
+white = availability(encounter_records(18) + extra_records('white'), 5, unova_dex, STARTERS, FOSSILS_BW, POST)
+black = availability(encounter_records(17) + extra_records('black'), 5, unova_dex, STARTERS, FOSSILS_BW, POST)
 
 # Landorus: hacen falta Tornadus (Negro) y Thundurus (Blanco) en el equipo.
 for res, other in ((white, 'Tornadus'), (black, 'Thundurus')):
@@ -717,21 +737,308 @@ for sid in species:
     if w['ph'] in (None, NONE):
         if black[sid]['ph'] in (PRE, POST, TRADE):
             w['ph'] = TRADE
-            w['black'] = True
+            w['ov'] = True  # sale en Negro
+        else:
+            w['ph'] = NONE
+
+
+# ================================================================= Pokémon Perla
+# CURADO: lugares de Sinnoh en Diamante/Perla (nombres de España, WikiDex) y su
+# orden en la aventura, en la MISMA escala que Blanco (Progress en Query.kt):
+# hasta 50 sin medallas, 80 con 1, 100 con 2, 150 con 3, 190 con 4, 230 con 5,
+# 250 con 6, 284 con 7, 310 con 8 (Liga); tras la historia, 400 o más. Orden de
+# los gimnasios en Diamante y Perla (no en Platino): Roco, Gardenia, Brega,
+# Mananti, Fantina, Acerón, Inverna, Lectro. Fuentes: el recorrido de
+# Bulbapedia (partes 1-33) y los lugares de altissimo1 (requisitos de MO).
+# Las MO fuera de combate: Golpe Roca con la 1.ª medalla, Corte con la 2.ª,
+# Vuelo con la 3.ª, Despejar con la 4.ª, Surf con la 5.ª, Fuerza con la 6.ª,
+# Treparrocas con la 7.ª y Cascada con la 8.ª.
+PEARL_LOC = {
+    # lugar: (nombre, orden, post)
+    'twinleaf-town': ('Pueblo Hojaverde', 5, False),
+    'sinnoh-route-201': ('Ruta 201', 8, False),
+    'verity-lakefront': ('Orilla Veraz', 10, False),
+    'lake-verity': ('Lago Veraz', 12, False),
+    'sandgem-town': ('Pueblo Arena', 14, False),
+    'sinnoh-route-202': ('Ruta 202', 16, False),
+    'jubilife-city': ('Ciudad Jubileo', 18, False),
+    'sinnoh-route-204': ('Ruta 204', 20, False),
+    'ravaged-path': ('Senda Desolada', 22, False),
+    'sinnoh-route-203': ('Ruta 203', 24, False),
+    'oreburgh-gate': ('Puerta Pirita', 26, False),
+    'oreburgh-city': ('Ciudad Pirita', 28, False),
+    'sinnoh-route-207': ('Ruta 207', 30, False),
+    'oreburgh-mine': ('Mina Pirita', 32, False),
+    # 1.ª medalla (Roco): 50
+    'floaroma-town': ('Pueblo Aromaflor', 58, False),
+    'sinnoh-route-205': ('Ruta 205', 60, False),
+    'valley-windworks': ('Valle Eólico', 62, False),
+    'floaroma-meadow': ('Prado Aromaflor', 63, False),
+    'eterna-forest': ('Bosque Vetusto', 66, False),
+    'eterna-city': ('Ciudad Vetusta', 72, False),
+    'sinnoh-route-211': ('Ruta 211', 74, False),
+    'mt-coronet': ('Monte Corona', 76, False),
+    # 2.ª medalla (Gardenia): 80
+    'old-chateau': ('Vieja Mansión', 82, False),
+    'sinnoh-route-206': ('Ruta 206', 84, False),
+    'wayward-cave': ('Cueva Extravío', 85, False),
+    'sinnoh-route-208': ('Ruta 208', 88, False),
+    'hearthome-city': ('Ciudad Corazón', 90, False),
+    'amity-square': ('Plaza Amistad', 91, False),
+    'sinnoh-route-209': ('Ruta 209', 92, False),
+    'lost-tower': ('Torre Perdida', 94, False),
+    'solaceon-town': ('Pueblo Sosiego', 95, False),
+    'solaceon-ruins': ('Ruinas Sosiego', 96, False),
+    'sinnoh-route-210': ('Ruta 210', 97, False),
+    'sinnoh-route-215': ('Ruta 215', 98, False),
+    'veilstone-city': ('Ciudad Rocavelo', 99, False),
+    # 3.ª medalla (Brega): 100
+    'sinnoh-route-214': ('Ruta 214', 105, False),
+    'ruin-maniac-cave': ('Túnel del Ruinamaníaco', 106, False),
+    'maniac-tunnel': ('Túnel del Ruinamaníaco', 107, False),
+    'valor-lakefront': ('Orilla Valor', 110, False),
+    'sinnoh-route-213': ('Ruta 213', 115, False),
+    'pastoria-city': ('Ciudad Pradera', 120, False),
+    'great-marsh': ('Gran Pantano', 125, False),
+    # 4.ª medalla (Mananti): 150
+    'sinnoh-route-212': ('Ruta 212', 155, False),
+    'trophy-garden': ('Jardín Trofeo', 160, False),
+    'celestic-town': ('Pueblo Caelestis', 170, False),
+    # 5.ª medalla (Fantina): 190; el Surf ya se usa fuera de combate.
+    'fuego-ironworks': ('Forja Fuego', 195, False),
+    'sinnoh-route-219': ('Ruta 219', 200, False),
+    'sinnoh-sea-route-220': ('Ruta 220', 202, False),
+    'sinnoh-route-221': ('Ruta 221', 205, False),
+    'sinnoh-route-218': ('Ruta 218', 210, False),
+    'canalave-city': ('Ciudad Canal', 215, False),
+    'iron-island': ('Isla Hierro', 225, False),
+    # 6.ª medalla (Acerón): 230; Fuerza.
+    'lake-valor': ('Lago Valor', 235, False),
+    'sinnoh-route-216': ('Ruta 216', 242, False),
+    'sinnoh-route-217': ('Ruta 217', 244, False),
+    'acuity-lakefront': ('Orilla Agudeza', 246, False),
+    'snowpoint-city': ('Ciudad Puntaneva', 248, False),
+    # 7.ª medalla (Inverna): 250; Treparrocas.
+    'lake-acuity': ('Lago Agudeza', 252, False),
+    'spear-pillar': ('Columnas Lanza', 266, False),
+    'sinnoh-route-222': ('Ruta 222', 270, False),
+    'sunyshore-city': ('Ciudad Marina', 272, False),
+    # 8.ª medalla (Lectro): 284; Cascada.
+    'sinnoh-sea-route-223': ('Ruta 223', 290, False),
+    'sinnoh-pokemon-league': ('Liga Pokémon', 295, False),
+    'sinnoh-victory-road': ('Calle Victoria', 300, False),
+    # Tras la historia (con la Pokédex Nacional):
+    'sinnoh-route-224': ('Ruta 224', 410, True),
+    'sendoff-spring': ('Fuente Despedida', 428, True),
+    'turnback-cave': ('Cueva Retorno', 430, True),
+    'snowpoint-temple': ('Templo Puntaneva', 440, True),
+    'sinnoh-route-225': ('Ruta 225', 450, True),
+    'sinnoh-sea-route-226': ('Ruta 226', 455, True),
+    'sinnoh-route-227': ('Ruta 227', 460, True),
+    'stark-mountain': ('Montaña Dura', 465, True),
+    'sinnoh-route-228': ('Ruta 228', 470, True),
+    'sinnoh-route-229': ('Ruta 229', 475, True),
+    'resort-area': ('Zona Descanso', 480, True),
+    'sinnoh-sea-route-230': ('Ruta 230', 485, True),
+}
+# Zonas de un lugar que se abren en otro momento: (orden, post).
+PEARL_AREA = {
+    ('lake-verity', 'after-galactic-intervention'): (237, False),  # tras la Biblioteca Canal (6 medallas)
+    ('sinnoh-route-204', 'north-towards-floaroma-town'): (55, False),  # con Golpe Roca, por la Senda Desolada
+    ('sinnoh-route-205', 'east-towards-eterna-city'): (70, False),
+    ('sinnoh-route-210', 'west-towards-celestic-town'): (165, False),  # con la Poción Secreta (tras Mananti)
+    ('sinnoh-route-211', 'east-towards-celestic-town'): (172, False),
+    ('sinnoh-route-212', 'north-towards-hearthome-city'): (158, False),
+    ('oreburgh-gate', 'b1f'): (52, False),  # con Golpe Roca
+    ('wayward-cave', 'b1f'): (232, False),  # la zona secreta bajo el camino de bicis: con Fuerza
+    ('mt-coronet', '1f-route-211'): (76, False),
+    ('mt-coronet', '1f-route-207'): (87, False),
+    ('mt-coronet', 'b1f'): (238, False),  # la parte norte: con Golpe Roca y Fuerza
+    ('mt-coronet', '1f-route-216'): (240, False),
+    ('mt-coronet', '2f'): (256, False),  # camino de las Columnas Lanza: con Surf y Treparrocas
+    ('mt-coronet', '3f'): (257, False),
+    ('mt-coronet', 'exterior-snowfall'): (258, False),
+    ('mt-coronet', 'exterior-blizzard'): (259, False),
+    ('mt-coronet', '4f'): (260, False),
+    ('mt-coronet', '4f-small-room'): (261, False),
+    ('mt-coronet', '5f'): (262, False),
+    ('mt-coronet', '6f'): (263, False),
+    ('mt-coronet', '1f-from-exterior'): (264, False),
+    ('lake-valor', 'cavern'): (268, False),   # Azelf, tras las Columnas Lanza
+    ('lake-acuity', 'cavern'): (268, False),  # Uxie, ídem
+    ('sinnoh-victory-road', 'inside'): (415, True),  # la parte del fondo, hacia la Ruta 224
+    ('sinnoh-victory-road', 'inside-b1f'): (415, True),
+    ('sinnoh-victory-road', 'inside-exit'): (415, True),
+}
+PEARL_SURF = 191   # Medalla Reliquia (Fantina, la 5.ª)
+PEARL_ROD = {'old-rod': 18, 'good-rod': 92}   # Caña Vieja: Ciudad Jubileo; Buena: Ruta 209; la Supercaña, en la Zona Combate (tras la historia)
+PEARL_HONEY = 58   # la Miel se compra en Pueblo Aromaflor
+DUAL_SLOT = {'slot2-ruby': 'Rubí', 'slot2-sapphire': 'Zafiro', 'slot2-emerald': 'Esmeralda',
+             'slot2-firered': 'Rojo Fuego', 'slot2-leafgreen': 'Verde Hoja'}
+DP_EVENT_ONLY = {'darkrai', 'shaymin', 'arceus', 'manaphy'}  # Carta Socio, Carta de Oak, Flauta Azur, Pokémon Ranger
+DP_STARTERS = {'turtwig', 'chimchar', 'piplup'}
+DP_FOSSIL = {13: 'armor-fossil', 12: 'skull-fossil'}  # antes de la Nacional, uno por juego (Serebii, Bulbapedia)
+METHOD_ES.update({
+    'old-rod': 'Caña Vieja', 'good-rod': 'Caña Buena', 'honey-tree': 'Árbol de miel',
+    'radar': 'Pokéradar', 'feebas-tile-fishing': 'Pescando (en unas pocas casillas, que cambian cada día)',
+})
+sinnoh_dex = {sid for sid, d in dex_numbers.items() if 'sinnoh' in d}
+
+
+def dp_records(version_id):
+    """Encuentros de Diamante (12) o Perla (13): [(pokemon_id, registro)]."""
+    out = []
+    for e in rd('encounters'):
+        if int(e['version_id']) != version_id:
+            continue
+        pid = int(e['pokemon_id'])
+        sid = int(pokemon[pid]['species_id'])
+        sident = species[sid]['identifier']
+        area = areas[int(e['location_area_id'])]
+        loc = locations[int(area['location_id'])]['identifier']
+        aid = area['identifier']
+        m = methods[int(slots[int(e['encounter_slot_id'])]['encounter_method_id'])]
+        conds = cond_map.get(int(e['id']), [])
+        if sident in DP_EVENT_ONLY:
+            continue
+        if 'other-regirock-regice-registeel-in-party' in conds:
+            continue  # Regigigas: hacen falta Regirock, Regice y Registeel, que no están en Sinnoh
+        note = None
+        extra = False
+        if loc == 'roaming-sinnoh':
+            name, order, post = 'Errante por Sinnoh', 268, False
+            m = 'roaming'
+            if 'story-progress-cure-eldritch-nightmares' in conds:
+                post = True
+                note = 'Tras visitar la Isla Plenilunio (con la Pokédex Nacional)'
+            else:
+                note = 'Tras las Columnas Lanza: primero lo ves en la Caverna Veraz'
+        else:
+            if loc not in PEARL_LOC:
+                raise SystemExit(f'Lugar de Sinnoh sin curar: {loc} ({sident})')
+            name, order, post = PEARL_LOC[loc]
+            if (loc, aid) in PEARL_AREA:
+                order, post = PEARL_AREA[(loc, aid)]
+        slot2 = [c for c in conds if c in DUAL_SLOT]
+        gba = None
+        if slot2:
+            # Con un juego de GBA en la ranura de la DS: se enseña, pero no cuenta (hace falta otro juego).
+            extra = True
+            post = True
+            gba = DUAL_SLOT[slot2[0]]
+            note = f'Con Pokémon {gba} en la ranura de GBA de la DS (tras la Pokédex Nacional)'
+        if 'radar-on' in conds:
+            m = 'radar'
+            post = True  # el Pokéradar llega con la Pokédex Nacional
+        if 'swarm-yes' in conds:
+            m = 'swarm'
+            post = True  # las apariciones masivas empiezan con la Pokédex Nacional
+        if 'story-progress-national-dex' in conds:
+            post = True
+        if any(c.startswith('great-marsh-daily-slot-') and c != 'great-marsh-daily-slot-none' for c in conds):
+            note = 'Según el día: cambian cada día (se ven con los prismáticos de la entrada)'
+        if 'backlot-mentioned' in conds:
+            note = 'Uno distinto cada día: te lo dice el dueño de la Mansión Pokémon'
+        if m == 'honey-tree':
+            order = max(order, PEARL_HONEY)
+            note = 'Untando Miel y volviendo al cabo de unas horas'
+            if 'honey-tree-group-c' in conds:
+                note = 'Untando Miel, solo en unos pocos árboles (distintos en cada partida)'
+        if m in ('surf', 'surf-spots'):
+            order = max(order, PEARL_SURF)
+        if m in PEARL_ROD:
+            order = max(order, PEARL_ROD[m])
+        if m == 'super-rod':
+            post = True
+        if m == 'feebas-tile-fishing':
+            order = max(order, PEARL_ROD['old-rod'])
+        if m == 'npc-trade':
+            give = [c[len('trade-'):] for c in conds if c.startswith('trade-')]
+            note = f'Das un {species_es[sid_by_ident[give[0]]]["name"]}'
+        if m == 'gift' and loc == 'oreburgh-city':
+            fossil = [c[len('item-'):] for c in conds if c.startswith('item-')][0]
+            if fossil in DP_FOSSIL.values() and fossil != DP_FOSSIL[version_id]:
+                continue  # el fósil del otro juego
+            m = 'fossil'
+            fname = item_es[next(i for i, v in items.items() if v == fossil)]
+            note = f'Revivir el {fname} (del Subsuelo) en el Museo Minero'
+            if fossil == DP_FOSSIL[version_id]:
+                order = 72  # el Kit Explorador, en Ciudad Vetusta
+            else:
+                post = True
+                note += ': los antiguos salen tras la Pokédex Nacional'
+        if m == 'gift' and loc == 'lake-verity':
+            note = 'Inicial: eliges uno de los tres a orillas del Lago Veraz'
+        if m == 'gift' and loc == 'hearthome-city':
+            note = 'Regalo en Ciudad Corazón, con la Pokédex Nacional'
+        if m == 'gift-egg' and loc == 'hearthome-city':
+            note = 'Huevo de regalo, en la caseta oeste de Ciudad Corazón'
+        if m == 'gift-egg' and loc == 'iron-island':
+            order = 226
+            note = 'Huevo de regalo, tras echar al Equipo Galaxia de la Isla Hierro'
+        if m == 'static':
+            note = {
+                'drifloon': 'Los viernes, tras echar al Equipo Galaxia del Valle Eólico',
+                'spiritomb': 'En la Torre Sagrada, con la Piedra Espíritu y tras hablar con 32 personas en el Subsuelo',
+                'rotom': 'De noche, en la tele de la Vieja Mansión (con la Pokédex Nacional)',
+                'palkia': 'En la historia, en las Columnas Lanza',
+                'dialga': 'En la historia, en las Columnas Lanza',
+                'uxie': 'En la Caverna Agudeza, tras las Columnas Lanza',
+                'azelf': 'En la Caverna Valor, tras las Columnas Lanza',
+                'heatran': 'Al fondo de la Montaña Dura',
+            }.get(sident)
+            if sident == 'drifloon':
+                order = 64
+            if sident == 'spiritomb':
+                order = 93
+                name = 'Ruta 209 (Torre Sagrada)'
+        rec = {'loc': loc, 'where': name, 'area': aid, 'm': m, 'lv': [int(e['min_level']), int(e['max_level'])],
+               'seasons': [c for c in conds if c in TIME_ES_COND], 'post': post, 'note': note, 'extra': extra}
+        if gba:
+            rec['gba'] = gba
+        rec['ord'] = order + (500 if post and order < 400 else 0)
+        out.append((pid, rec))
+    # La ranura GBA solo cuenta donde cambia el Pokémon (si en la misma casilla ya sale sin ella, sobra).
+    plain = {(pid, r['loc'], r['area'], r['m']) for pid, r in out if not r['extra']}
+    out = [(pid, r) for pid, r in out if not r['extra'] or (pid, r['loc'], r['area'], r['m']) not in plain]
+    # CURADO: Giratina no está en los encuentros de PokeAPI (Cueva Retorno, Nv. 70; Bulbapedia, parte 28).
+    out.append((pid_by_ident['giratina-altered'], {
+        'loc': 'turnback-cave', 'where': 'Cueva Retorno', 'area': '', 'm': 'static', 'lv': [70, 70], 'seasons': [],
+        'post': True, 'note': 'Al fondo de la cueva, tras la Pokédex Nacional', 'extra': False, 'ord': 430}))
+    return out
+
+
+TIME_ES_COND = {'time-morning': 'por la mañana', 'time-day': 'de día', 'time-night': 'de noche'}
+pearl = availability(dp_records(13), 4, sinnoh_dex, DP_STARTERS, set(), PRE)
+diamond = availability(dp_records(12), 4, sinnoh_dex, DP_STARTERS, set(), PRE)
+# Lo que no se consigue en Perla pero sí en Diamante: por intercambio.
+for sid in pearl:
+    w = pearl[sid]
+    if w['ph'] in (None, NONE):
+        if diamond[sid]['ph'] in (PRE, POST, TRADE):
+            w['ph'] = TRADE
+            w['ov'] = True
         else:
             w['ph'] = NONE
 
 
 def how_text(rec):
     loc = rec['loc']
-    name = 'Errante por Teselia' if loc == 'roaming' else LOC[loc][0]
-    return {'where': name, 'how': METHOD_ES[rec['m']], 'post': rec['post'], 'note': rec['note'], 'ord': rec['ord']}
+    name = rec.get('where') or ('Errante por Teselia' if loc == 'roaming' else LOC[loc][0])
+    out = {'where': name, 'how': METHOD_ES[rec['m']], 'post': rec['post'], 'note': rec['note'], 'ord': rec['ord']}
+    if rec.get('gba'):
+        out['gba'] = rec['gba']
+    return out
 
 
-def season_text(seasons):
-    if not seasons or set(seasons) >= set(SEASONS):
-        return ''
-    return ' (' + ', '.join(SEASON_ES[x] for x in SEASONS if x in seasons) + ')'
+def season_text(conds):
+    """"(primavera, verano)", "(de noche)"... vacío si vale en todas."""
+    out = []
+    for group, names in ((SEASONS, SEASON_ES), (list(TIME_ES_COND), TIME_ES_COND)):
+        got = [x for x in group if x in conds]
+        if got and set(got) != set(group):
+            out += [names[x] for x in got]
+    return ' (' + ', '.join(out) + ')' if out else ''
 
 
 def game_entry(res, sid):
@@ -745,7 +1052,7 @@ def game_entry(res, sid):
     groups = {}
     for rec in w['how']:
         t = how_text(rec)
-        key = (t['where'], t['how'], t['note'], t['post'])
+        key = (t['where'], t['how'], t['note'], t['post'], t.get('gba'))
         g = groups.setdefault(key, {'t': t, 'lo': rec['lv'][0], 'hi': rec['lv'][1], 'seasons': set(), 'all': False})
         g['lo'] = min(g['lo'], rec['lv'][0])
         g['hi'] = max(g['hi'], rec['lv'][1])
@@ -755,7 +1062,7 @@ def game_entry(res, sid):
         else:
             g['all'] = True
     out['how'] = []
-    for g in sorted(groups.values(), key=lambda g: (g['t']['ord'], g['t']['where'])):
+    for g in sorted(groups.values(), key=lambda g: ('gba' in g['t'], g['t']['ord'], g['t']['where'])):
         t = g['t']
         t['lv'] = f"Nv. {g['lo']}" if g['lo'] == g['hi'] else f"Nv. {g['lo']}-{g['hi']}"
         if not g['all']:
@@ -777,8 +1084,8 @@ def game_entry(res, sid):
         out['via'] = vias
     if w.get('choice'):
         out['choice'] = w['choice']
-    if w.get('black'):
-        out['black'] = True
+    if w.get('ov'):
+        out['ov'] = True
     return out
 
 
@@ -1611,6 +1918,157 @@ def white_move_sources():
     return dict(out)
 
 
+
+# ================================================================= movimientos en Perla
+# CURADO: dónde y cuándo se consigue cada MT/MO y cada tutor en Diamante/Perla,
+# en el orden de PEARL_LOC (lo de ganar un gimnasio, justo después de su
+# medalla: 51, 81, 101, 151, 191, 231, 251, 285). Si hay varias formas, la
+# primera es la de antes y las demás van detrás ("también..."). En la Gen 4
+# cada MT se gasta al usarla (las MO no). Fuentes: la lista de Diamante y Perla
+# de pokemondb/dittobase (la de Bulbapedia; Serebii tiene errores viejos, p. ej.
+# la MT42), con los requisitos de MO de altissimo1 y el recorrido de Bulbapedia
+# (la MT01, en el sótano de la Puerta Pirita, con Fuerza y Surf). Precios:
+# Centro Comercial (₽), Casino (fichas) y Parque Batalla (PB, tras la historia).
+# Cuando no está claro cuándo se llega a la del suelo (MT24 del Valle Eólico,
+# MT38 del Lago Veraz), cuenta la de la tienda o el casino.
+CC = 'Centro Comercial de Ciudad Rocavelo'
+CAS = 'Casino de Ciudad Rocavelo'
+PB = 'Parque Batalla'
+SHARDS = 'Ruta 212: el coleccionista de la casa, a cambio de 10 {} (del Subsuelo)'
+PEARL_TM = {
+    'MT01': ('Puerta Pirita, en el sótano (con Golpe Roca, Fuerza y Surf)', P, 231),
+    'MT02': ('Monte Corona, en las cuevas altas (con Treparrocas)', P, 256),
+    'MT03': ('Senda Desolada (con Surf y Golpe Roca)', P, 191),
+    'MT04': (PB + ' (48 PB)', T, 600),
+    'MT05': ('Ruta 213 (con Treparrocas)', P, 251),
+    'MT06': ('Ruta 212, en el pantano; también en el ' + PB + ' (32 PB)', P, 155),
+    'MT07': (SHARDS.format('Partes Verdes') + '; también en la Ruta 217', P, 155),
+    'MT08': (PB + ' (48 PB)', T, 600),
+    'MT09': ('Ruta 204, al norte', P, 55),
+    'MT10': ('Ciudad Jubileo: en la Escuela de Entrenadores, tras vencer a los alumnos; también en el '
+             + CAS + ' (6.000 fichas)', P, 18),
+    'MT11': ('Ruta 212, al norte (con Corte o Surf); también a cambio de 10 Partes Rojas', P, 158),
+    'MT12': ('Ruta 211, al oeste, bajo el puente (con Golpe Roca)', P, 74),
+    'MT13': (CAS + ' (10.000 fichas); también en la Ruta 216', P, 99),
+    'MT14': (CC + ' (5.500 ₽); también en el Lago Agudeza', P, 99),
+    'MT15': (CC + ' (7.500 ₽)', P, 99),
+    'MT16': (CC + ' (2.000 ₽)', P, 99),
+    'MT17': (CC + ' (2.000 ₽)', P, 99),
+    'MT18': (SHARDS.format('Partes Azules') + '; también en la Ruta 223', P, 155),
+    'MT19': ('Ruta 209 (con Surf)', P, 191),
+    'MT20': (CC + ' (2.000 ₽)', P, 99),
+    'MT21': (CAS + ' (8.000 fichas); también en el almacén del Equipo Galaxia', P, 99),
+    'MT22': (CC + ' (3.000 ₽)', P, 99),
+    'MT23': ('Isla Hierro, en el sótano', P, 225),
+    'MT24': (CAS + ' (10.000 fichas); también en el Valle Eólico', P, 99),
+    'MT25': (CC + ' (5.500 ₽); también en el Lago Valor', P, 99),
+    'MT26': ('Cueva Extravío, en la zona secreta bajo el camino de bicis (con Corte, Fuerza y bici); '
+             'también en el ' + PB + ' (80 PB)', P, 232),
+    'MT27': ('Torre Perdida; también en el ' + CAS + ' (8.000 fichas)', P, 94),
+    'MT28': ('Túnel del Ruinamaníaco (Ruta 214)', P, 106),
+    'MT29': (CAS + ' (10.000 fichas); también en la Ruta 211, al este (con Golpe Roca y Treparrocas)', P, 99),
+    'MT30': ('Ruta 210, al norte (con Golpe Roca y bici)', P, 165),
+    'MT31': ('Puerta Pirita, en el sótano (con Golpe Roca y Surf); también en el ' + PB + ' (40 PB)', P, 191),
+    'MT32': ('Cueva Extravío (con Corte y Golpe Roca); también en el ' + CAS + ' (4.000 fichas)', P, 85),
+    'MT33': (CC + ' (2.000 ₽)', P, 99),
+    'MT34': ('Ruta 215', P, 98),
+    'MT35': (CAS + ' (10.000 fichas); también en la Forja Fuego', P, 99),
+    'MT36': ('Almacén del Equipo Galaxia, en el sótano; también en el ' + PB + ' (80 PB)', P, 254),
+    'MT37': (SHARDS.format('Partes Amarillas') + '; también en la Ruta 228', P, 155),
+    'MT38': (CC + ' (5.500 ₽); también en el Lago Veraz', P, 99),
+    'MT39': ('Senda Desolada (con Golpe Roca)', P, 55),
+    'MT40': ('Ruta 213 (con Golpe Roca); también en el ' + PB + ' (40 PB)', P, 115),
+    'MT41': ('Calle Victoria (con Treparrocas)', P, 300),
+    'MT42': ('Zona Sobrevivir: un hombre, en la casa del sur', T, 600),
+    'MT43': ('Plaza Amistad (Ciudad Corazón)', P, 91),
+    'MT44': (CAS + ' (6.000 fichas)', P, 99),
+    'MT45': ('Plaza Amistad (Ciudad Corazón); también en el ' + PB + ' (32 PB)', P, 91),
+    'MT46': ('Ciudad Vetusta (con Corte)', P, 81),
+    'MT47': ('Ruta 209 (con Corte)', P, 92),
+    'MT48': ('Ciudad Canal: una chica, en una casa', P, 215),
+    'MT49': ('Almacén del Equipo Galaxia', P, 254),
+    'MT50': ('Montaña Dura', T, 600),
+    'MT51': ('Ruta 210, al sur: una chica', P, 97),
+    'MT52': (CC + ' (5.500 ₽)', P, 99),
+    'MT53': ('Ruta 226; también en el ' + PB + ' (64 PB)', T, 600),
+    'MT54': (CC + ' (2.000 ₽)', P, 99),
+    'MT55': ('Gimnasio de Ciudad Pradera, al ganarlo', P, 151),
+    'MT56': ('Ruta 222: un entrenador', P, 270),
+    'MT57': ('Gimnasio de Ciudad Marina, al ganarlo', P, 285),
+    'MT58': (CAS + ' (2.000 fichas)', P, 99),
+    'MT59': ('Calle Victoria; también en el ' + PB + ' (80 PB)', P, 300),
+    'MT60': ('Gimnasio de Ciudad Rocavelo, al ganarlo', P, 101),
+    'MT61': (PB + ' (32 PB)', T, 600),
+    'MT62': ('Ruta 212, al sur (con bici)', P, 155),
+    'MT63': ('Ciudad Rocavelo: un entrenador', P, 99),
+    'MT64': (CAS + ': tras 10 rondas extra seguidas', P, 99),
+    'MT65': ('Gimnasio de Ciudad Corazón, al ganarlo', P, 191),
+    'MT66': ('Ruta 215: un entrenador', P, 98),
+    'MT67': ('Ciudad Vetusta: una señora, en el bloque de viviendas', P, 72),
+    'MT68': (CAS + ' (20.000 fichas)', P, 99),
+    'MT69': ('Monte Corona, entrando por la Ruta 211', P, 76),
+    'MT70': ('Puerta Pirita, en el sótano (con Golpe Roca); también en el ' + CC + ' (1.000 ₽)', P, 52),
+    'MT71': ('Calle Victoria; también en el ' + PB + ' (80 PB)', P, 300),
+    'MT72': ('Gimnasio de Ciudad Puntaneva, al ganarlo', P, 251),
+    'MT73': (PB + ' (32 PB)', T, 600),
+    'MT74': (CAS + ' (15.000 fichas)', P, 99),
+    'MT75': (CAS + ' (4.000 fichas)', P, 99),
+    'MT76': ('Gimnasio de Ciudad Pirita, al ganarlo', P, 51),
+    'MT77': ('Ruta 211, al este: un entrenador', P, 172),
+    'MT78': ('Ruta 204, al norte: una señora al final del camino (con Corte)', P, 81),
+    'MT79': ('Calle Victoria (con Fuerza y Treparrocas)', P, 300),
+    'MT80': ('Monte Corona (con Surf y Treparrocas)', P, 256),
+    'MT81': ('Ruta 221; también en el ' + PB + ' (64 PB)', P, 205),
+    'MT82': ('Bosque Vetusto (con Corte)', P, 81),
+    'MT83': (CC + ' (2.000 ₽)', P, 99),
+    'MT84': ('Ruta 212, al sur (con Surf)', P, 191),
+    'MT85': ('Orilla Valor (con Treparrocas)', P, 251),
+    'MT86': ('Gimnasio de Ciudad Vetusta, al ganarlo', P, 81),
+    'MT87': ('Mansión Pokémon (Ruta 212): en el despacho del dueño', P, 158),
+    'MT88': ('Pueblo Aromaflor: una chica, en una casa', P, 58),
+    'MT89': (CAS + ' (6.000 fichas); también en Ciudad Canal (con Surf)', P, 99),
+    'MT90': ('Vieja Mansión (con Corte); también en el ' + CAS + ' (2.000 fichas)', P, 82),
+    'MT91': ('Gimnasio de Ciudad Canal, al ganarlo', P, 231),
+    'MT92': ('Hotel Gran Lago (Orilla Valor): un payaso', P, 110),
+    'MO01': ('Ciudad Vetusta: te la da Cintia tras ganar el gimnasio', P, 81),
+    'MO02': ('Ciudad Rocavelo: a la entrada del almacén del Equipo Galaxia, tras ganar el gimnasio', P, 101),
+    'MO03': ('Pueblo Caelestis: te la da la abuela de Cintia', P, 170),
+    'MO04': ('Torre Perdida, en lo más alto', P, 94),
+    'MO05': ('Gran Pantano: un hombre', P, 125),
+    'MO06': ('Puerta Pirita: un montañero', P, 26),
+    'MO07': ('Ciudad Marina: te la da Yasmina tras ganar el gimnasio', P, 285),
+    'MO08': ('Ruta 217', P, 244),
+}
+PEARL_TUTOR = {
+    'draco-meteor': ('Ruta 210, al norte: la abuela de la casa (con Treparrocas), a los de tipo Dragón con la '
+                     'amistad al máximo', P, 252),
+    'frenzy-plant': ('Ruta 228: a los iniciales del todo evolucionados con la amistad al máximo', T, 600),
+    'blast-burn': ('Ruta 228: a los iniciales del todo evolucionados con la amistad al máximo', T, 600),
+    'hydro-cannon': ('Ruta 228: a los iniciales del todo evolucionados con la amistad al máximo', T, 600),
+}
+
+
+def move_sources(vg, tms, tutors):
+    """Por movimiento: cómo se consigue la MT/MO o el tutor en un juego."""
+    out = defaultdict(list)
+    move_by_ident = {r['identifier']: mid for mid, r in move_rows.items()}
+    seen = set()
+    for mid, labels in machine_of.items():
+        label = labels.get(str(vg))
+        if not label:
+            continue
+        where, ph, od = tms[label]
+        out[str(mid)].append({'k': label, 'w': where, 'ph': ph, 'ord': od})
+        seen.add(label)
+    assert seen == set(tms), set(tms) ^ seen
+    for ident, (where, ph, od) in tutors.items():
+        out[str(move_by_ident[ident])].append({'k': 'tutor', 'w': where, 'ph': ph, 'ord': od})
+    # Los tutores del juego son justo los del curado (los que se aprenden "por tutor" en sus datos).
+    taught = {mid for (pid, v), per in learn.items() if v == vg for _, _, mid in per.get('T', [])}
+    assert taught == {move_by_ident[i] for i in tutors}, taught ^ {move_by_ident[i] for i in tutors}
+    return dict(out)
+
+
 # ================================================================= salida
 used_abilities = set()
 out_pokemon = []
@@ -1673,6 +2131,8 @@ for pid in entries:
         if s['is_mythical'] == '1':
             e['myth'] = True
         e['av'] = {'white': game_entry(white, sid)}
+        if sid in pearl:
+            e['av']['pearl'] = game_entry(pearl, sid)
     else:
         e['base'] = sid
     out_pokemon.append(e)
@@ -1682,6 +2142,8 @@ FORMS_NOT_IN_WHITE = {'tornadus-therian', 'thundurus-therian', 'landorus-therian
                       'kyurem-white', 'keldeo-resolute', 'castform-sunny', 'castform-rainy', 'castform-snowy',
                       'deoxys-attack', 'deoxys-defense', 'deoxys-speed', 'wormadam-sandy', 'wormadam-trash',
                       'giratina-origin', 'shaymin-sky', 'meloetta-pirouette'}
+FORMS_NOT_IN_PEARL = {'deoxys-attack', 'deoxys-defense', 'deoxys-speed', 'giratina-origin', 'shaymin-sky',
+                      'rotom-heat', 'rotom-wash', 'rotom-frost', 'rotom-fan', 'rotom-mow'}
 by_id = {e['id']: e for e in out_pokemon}
 for e in out_pokemon:
     if 'base' in e:
@@ -1703,6 +2165,19 @@ for e in out_pokemon:
             e['av']['white']['note'] = ('En combate, si tiene la habilidad Modo Daruma: la tienen los Darmanitan de las '
                                         'estatuas de la Zona Desierto, que despiertan con un Caramelo Furia (uno, en '
                                         'Ciudad Teja en invierno; otro te lo da la Profesora Encina tras la historia)')
+        # En Perla: las formas de la Gen 4 (las de la 5 aún no existen).
+        if e['g'] <= 4 and 'pearl' in by_id[e['sp']]['av']:
+            pbase = by_id[e['sp']]['av']['pearl']
+            if ident in FORMS_NOT_IN_PEARL:
+                e['av']['pearl'] = {'ph': NONE}
+                if ident.startswith('rotom-'):
+                    e['av']['pearl']['note'] = 'Las formas de Rotom llegan en Pokémon Platino'
+            else:
+                e['av']['pearl'] = {'ph': pbase['ph']}
+            if ident.startswith('wormadam-') and pbase['ph'] != NONE:
+                e['av']['pearl']['note'] = ('Evoluciona de un Burmy hembra con ese manto: Burmy lo cambia según dónde '
+                                            'combatió por última vez (en cuevas o arena, el de arena; en edificios, '
+                                            'el de basura)')
 
 # ---- Objetos (0.13.0, para el build): los que existen en cada generación
 # (Gen 2-5, según Showdown), su nombre en castellano (PokeAPI) y, curado, lo
@@ -1869,7 +2344,19 @@ data = {
     'games': {
         'white': {'n': 'Pokémon Blanco', 'gen': 5, 'dex': 'unova', 'vg': 11,
                   'starters': ['snivy', 'tepig', 'oshawott'], 'fossils': ['tirtouga', 'archen'],
+                  'fossilWhere': 'en el Castillo Ancestral eliges uno de los dos (Tapa o Pluma)',
+                  'pair': 'Pokémon Negro', 'transfer': 'el Poké Transfer',
+                  'none': 'Solo trayéndolo con el Poké Transfer desde un juego de la 4.ª generación (o por evento).',
+                  'none5': 'Solo por evento (repartos oficiales).',
                   'msrc': white_move_sources(), 'daycare': {'w': 'Guardería de la Ruta 3', 'ord': 60}},
+        'pearl': {'n': 'Pokémon Perla', 'gen': 4, 'dex': 'sinnoh', 'vg': 8,
+                  'starters': ['turtwig', 'chimchar', 'piplup'],
+                  'pair': 'Pokémon Diamante', 'transfer': 'el Parque Compi',
+                  'none': 'Solo de otro juego: con el Parque Compi desde uno de GBA, intercambiando con Platino, '
+                          'HeartGold o SoulSilver, o por evento.',
+                  'tmOnce': True,
+                  'msrc': move_sources(8, PEARL_TM, PEARL_TUTOR),
+                  'daycare': {'w': 'Guardería de Pueblo Sosiego', 'ord': 95}},
     },
     'pokemon': out_pokemon,
 }

@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pokemetrics.app.data.GameJson
 import com.pokemetrics.app.model.Availability
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
@@ -227,7 +228,7 @@ private fun DetailPage(
         item { MovesCard(m, d, ctx, moves, onOpenMove) }
         val a = m.availability
         val game = ctx.game?.let { d.games[it] }
-        if (a != null && game != null) item { GameCard(m, a, game.n, bySpecies) }
+        if (a != null && game != null) item { GameCard(m, a, game, bySpecies) }
         val forms = mons.filter { it.number == m.number }
         if (forms.size > 1) item { FormsCard(m, forms, onOpen) }
         item { DataCard(m, d) }
@@ -671,24 +672,25 @@ private fun EvolutionNode(n: Mon, depth: Int, current: Mon, bySpecies: Map<Int, 
 }
 
 @Composable
-private fun GameCard(m: Mon, a: Availability, gameName: String, bySpecies: Map<Int, Mon>) {
-    Section("En $gameName") {
+private fun GameCard(m: Mon, a: Availability, game: GameJson, bySpecies: Map<Int, Mon>) {
+    Section("En ${game.n}") {
         Text(a.phase.label, style = MaterialTheme.typography.titleSmall, color = phaseColor(a.phase), fontWeight = FontWeight.Bold)
         val notes = buildList {
             when {
                 a.choiceLost && a.choiceKind == "starter" -> add("Elegiste otro inicial: este solo te llega intercambiando.")
                 a.choiceLost && a.choiceKind == "fossil" -> add("Elegiste el otro fósil: este solo te llega intercambiando.")
                 a.choiceKind == "starter" -> add("Inicial: de los tres, te quedas con uno (dime cuál en el selector de juego).")
-                a.choiceKind == "fossil" -> add("Fósil: en el Castillo Ancestral eliges uno de los dos (Tapa o Pluma).")
+                a.choiceKind == "fossil" -> add("Fósil: " + (game.fossilWhere ?: "eliges uno de los que se ofrecen") + ".")
             }
-            if (a.fromOtherVersion) add("Sale en Pokémon Negro: hay que traerlo intercambiando.")
+            if (a.fromOtherVersion) add("Sale en ${game.pair ?: "la otra edición"}: hay que traerlo intercambiando.")
             if (a.phase == Phase.TRADE && a.via.any { it.k == "evo" && it.t?.startsWith("Intercambio") == true }) {
                 add("Evoluciona intercambiándolo.")
             }
             if (a.phase == Phase.NONE) {
+                val newNote = game.noneNoteNew
                 add(
-                    if (m.originGen == 5) "Solo por evento (repartos oficiales)."
-                    else "Solo trayéndolo con el Poké Transfer desde un juego de la 4.ª generación (o por evento).",
+                    if (m.originGen == game.gen && newNote != null) newNote
+                    else game.noneNote ?: "Solo trayéndolo de otro juego (o por evento).",
                 )
             }
             a.note?.let { add(it) }
@@ -697,9 +699,10 @@ private fun GameCard(m: Mon, a: Availability, gameName: String, bySpecies: Map<I
         notes.forEach {
             Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
         }
-        if (a.how.isNotEmpty()) {
+        val (own, gba) = a.how.partition { it.gba == null }
+        if (own.isNotEmpty()) {
             Caption("Dónde")
-            a.how.forEach { h ->
+            own.forEach { h ->
                 Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -728,6 +731,30 @@ private fun GameCard(m: Mon, a: Availability, gameName: String, bySpecies: Map<I
                     else -> "Criando a $from" + (v.t?.let { " $it" } ?: "") + " (en la Guardería)"
                 }
                 Text(text, Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (gba.isNotEmpty()) {
+            // La Gen 4 con un juego de GBA puesto: no cuenta para la fase (hace falta otro juego), pero se dice.
+            Caption("Con un juego de GBA en la ranura")
+            Text(
+                "Tras la Pokédex Nacional, con el juego puesto en la ranura de la DS o la DS Lite (la DSi y la 3DS no la tienen).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            gba.groupBy { it.gba.orEmpty() }.forEach { (cart, hs) ->
+                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                    Text(
+                        cart,
+                        Modifier.width(96.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        hs.joinToString(" · ") { "${it.where} (${it.how.replaceFirstChar { c -> c.lowercase() }}, ${it.lv})" },
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
     }

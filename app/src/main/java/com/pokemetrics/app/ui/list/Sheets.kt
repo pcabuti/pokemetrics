@@ -160,22 +160,25 @@ fun ContextSheet(dex: Dex, ctx: GameContext, onChange: (GameContext) -> Unit, on
                 )
             } else {
                 fun name(key: String) = dex.species.values.firstOrNull { it.n.lowercase() == key }?.n ?: key
-                Caption("Tu inicial")
+                Caption("Tu inicial en ${game.n}")
                 Pills(
                     options = listOf<String?>(null) + game.starters,
                     selected = { it == ctx.starter },
                     label = { it?.let(::name) ?: "Sin decir" },
-                    onToggle = { onChange(ctx.copy(starter = it)) },
+                    onToggle = { onChange(ctx.withPick(GameContext.STARTER, it)) },
                 )
-                Caption("Tu fósil del Castillo Ancestral")
-                Pills(
-                    options = listOf<String?>(null) + game.fossils,
-                    selected = { it == ctx.fossil },
-                    label = { it?.let(::name) ?: "Sin decir" },
-                    onToggle = { onChange(ctx.copy(fossil = it)) },
-                )
+                if (game.fossils.isNotEmpty()) {
+                    Caption("Tu fósil")
+                    Pills(
+                        options = listOf<String?>(null) + game.fossils,
+                        selected = { it == ctx.fossil },
+                        label = { it?.let(::name) ?: "Sin decir" },
+                        onToggle = { onChange(ctx.withPick(GameContext.FOSSIL, it)) },
+                    )
+                }
                 Text(
-                    "Si lo dices, los que no elegiste pasan a «solo intercambiando», con sus evoluciones.",
+                    "Si lo dices, los que no elegiste pasan a «solo intercambiando», con sus evoluciones. " +
+                        "Cada juego recuerda lo suyo.",
                     Modifier.padding(top = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -78,6 +78,12 @@ data class DexJson(
                             }
                         }.orEmpty(),
                         dayCare = x["daycare"]?.jsonObject?.let { PlaceJson(it.str("w"), it.int("ord")) },
+                        fossilWhere = x.strOrNull("fossilWhere"),
+                        pair = x.strOrNull("pair"),
+                        transfer = x.strOrNull("transfer"),
+                        noneNote = x.strOrNull("none"),
+                        noneNoteNew = x.strOrNull("none5"),
+                        singleUseTms = x.bool("tmOnce"),
                     )
                 },
                 pokemon = o.array("pokemon").map { pokemon(it.jsonObject) },
@@ -216,14 +222,14 @@ data class DexJson(
             ord = o["ord"]?.jsonPrimitive?.intOrNull,
             how = o["how"]?.jsonArray?.map { el ->
                 val h = el.jsonObject
-                HowJson(h.str("where"), h.str("how"), h.str("lv"), h.bool("post"), h.strOrNull("note"))
+                HowJson(h.str("where"), h.str("how"), h.str("lv"), h.bool("post"), h.strOrNull("note"), h.strOrNull("gba"))
             }.orEmpty(),
             via = o["via"]?.jsonArray?.map { el ->
                 val v = el.jsonObject
                 ViaJson(v.str("k"), v.int("from"), v.strOrNull("t"))
             }.orEmpty(),
             choice = o.strOrNull("choice"),
-            black = o.bool("black"),
+            otherVersion = o.bool("ov") || o.bool("black"),
             note = o.strOrNull("note"),
         )
     }
@@ -347,6 +353,18 @@ data class GameJson(
     val moveSources: Map<Int, List<MoveSourceJson>> = emptyMap(),
     /** La guardería (para criar). */
     val dayCare: PlaceJson? = null,
+    /** Dónde se elige el fósil ("en el Castillo Ancestral eliges uno de los dos..."), si se elige. */
+    val fossilWhere: String? = null,
+    /** Su pareja, de donde llega lo que aquí no sale ("Pokémon Negro"). */
+    val pair: String? = null,
+    /** Cómo se trae algo de otra generación ("el Poké Transfer", "el Parque Compi"). */
+    val transfer: String? = null,
+    /** Qué quiere decir "no está" aquí (de dónde podría venir). */
+    val noneNote: String? = null,
+    /** Lo mismo para los Pokémon de la generación del juego (que no vienen de otra anterior). */
+    val noneNoteNew: String? = null,
+    /** Cada MT se gasta al usarla (hasta la Gen 4; las MO, no). */
+    val singleUseTms: Boolean = false,
 )
 
 /** Una MT/MO ([key] "MT26") o un tutor ([key] "tutor"): dónde y cuándo (fase y orden de la aventura). */
@@ -409,7 +427,8 @@ data class AvailabilityJson(
     val how: List<HowJson> = emptyList(),
     val via: List<ViaJson> = emptyList(),
     val choice: String? = null,
-    val black: Boolean = false,
+    /** No sale en este juego pero sí en su pareja ([GameJson.pair]). */
+    val otherVersion: Boolean = false,
     val note: String? = null,
 )
 
@@ -419,6 +438,8 @@ data class HowJson(
     val lv: String,
     val post: Boolean,
     val note: String? = null,
+    /** Solo con este juego de GBA en la ranura de la DS (Gen 4): se enseña, pero no cuenta para la fase. */
+    val gba: String? = null,
 )
 
 data class ViaJson(val k: String, val from: Int, val t: String? = null)

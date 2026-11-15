@@ -260,7 +260,7 @@ private fun MovePage(
         val gameName = ctx.game?.let { d.games[it]?.n }
         if (gameName != null) {
             item { Spacer(Modifier.height(12.dp)) }
-            item { InGameCard(gameName, access, accessLoading, onOpenMon) }
+            item { InGameCard(gameName, ctx.game?.let { d.games[it]?.singleUseTms } == true, access, accessLoading, onOpenMon) }
         }
         val spans = spans(m)
         if (spans.size > 1) {
@@ -337,7 +337,7 @@ private fun learnedHow(l: MoveLearner, method: LearnMethod?, m: Move, version: I
  * Tocar una forma abre la ficha de ese Pokémon.
  */
 @Composable
-private fun InGameCard(gameName: String, access: MoveAccess?, loading: Boolean, onOpenMon: (Int) -> Unit) {
+private fun InGameCard(gameName: String, singleUseTms: Boolean, access: MoveAccess?, loading: Boolean, onOpenMon: (Int) -> Unit) {
     val best = access?.best
     Section(
         "En $gameName",
@@ -355,7 +355,7 @@ private fun InGameCard(gameName: String, access: MoveAccess?, loading: Boolean, 
             )
             access.always -> Text("Lo usa cualquier Pokémon que se quede sin PP.", style = MaterialTheme.typography.bodyMedium)
             access.routes.isEmpty() -> Text(
-                "Ningún Pokémon de este juego lo aprende (sin contar eventos ni Poké Transfer).",
+                "Ningún Pokémon de este juego lo aprende (sin contar eventos ni lo traído de otro juego).",
                 style = MaterialTheme.typography.bodyMedium,
             )
             else -> {
@@ -364,9 +364,11 @@ private fun InGameCard(gameName: String, access: MoveAccess?, loading: Boolean, 
                     RouteRow(r) { onOpenMon(r.mon.id) }
                 }
                 Spacer(Modifier.height(6.dp))
+                val singleTm = singleUseTms && access.routes[LearnWay.MACHINE]?.source?.key?.startsWith("MT") == true
                 Text(
                     "Lo antes posible de cada forma: el Pokémon es el primero que se tiene que lo aprenda así; " +
-                        "las medallas cuentan también la MT, el tutor o la guardería. Sin eventos ni Poké Transfer.",
+                        "las medallas cuentan también la MT, el tutor o la guardería. Sin eventos ni nada traído de otro juego." +
+                        (if (singleTm) " En este juego la MT se gasta al usarla (las MO, no)." else ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

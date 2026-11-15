@@ -189,7 +189,7 @@ private fun GameFilters(q: AbilityQuery, update: AbilityUpdate) {
         },
     )
     MedalTrack(q.progress, Progress.FINISHED) { s -> update { it.copy(progress = s) } }
-    FieldLabel("Disponibilidad", hint = "Tachado: solo las que no se consiguen (hace falta un evento o el Poké Transfer).")
+    FieldLabel("Disponibilidad", hint = "Tachado: solo las que no se consiguen (hace falta un evento o traerlo de otro juego).")
     TriPill(Phase.NONE.filterLabel(), q.phases.obtainable()) { update { it.copy(phases = it.phases.cycleObtainable()) } }
     if (q.phases.obtainable() != Mark.OUT) {
         FieldLabel("Cuándo se tienen")
@@ -202,7 +202,7 @@ private fun GameFilters(q: AbilityQuery, update: AbilityUpdate) {
     }
     Hint(
         "Una habilidad se tiene cuando consigues un Pokémon que la tenga como habilidad normal. Las ocultas no " +
-            "cuentan: en Blanco solo llegaban del Dream World (ya cerrado) o de eventos.",
+            "cuentan (llegan en la 5.ª generación): solo venían del Dream World, ya cerrado, o de eventos.",
     )
 }
 
