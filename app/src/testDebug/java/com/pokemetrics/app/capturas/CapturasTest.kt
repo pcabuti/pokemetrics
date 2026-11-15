@@ -1114,7 +1114,7 @@ class CapturasTest {
         val vm = vm()
         pearl(vm)
         screen { ListScreen(vm, {}, {}, {}) }
-        shot("100-perla-lista")
+        shot("110-perla-lista")
     }
 
     @Test
@@ -1123,7 +1123,7 @@ class CapturasTest {
         val vm = vm()
         pearl(vm)
         screen { DetailScreen(vm, 239, {}, {}) }
-        shot("101-perla-ficha-elekid-ranura-gba")
+        shot("111-perla-ficha-elekid-ranura-gba")
     }
 
     @Test
@@ -1132,7 +1132,7 @@ class CapturasTest {
         val vm = vm()
         pearl(vm)
         screen { DetailScreen(vm, 443, {}, {}) }
-        shot("102-perla-ficha-gible")
+        shot("112-perla-ficha-gible")
     }
 
     @Test
@@ -1141,7 +1141,7 @@ class CapturasTest {
         val vm = vm()
         pearl(vm)
         screen { DetailScreen(vm, 483, {}, {}) }
-        shot("103-perla-ficha-dialga")
+        shot("113-perla-ficha-dialga")
     }
 
     @Test
@@ -1150,7 +1150,7 @@ class CapturasTest {
         val vm = vm()
         pearl(vm)
         screen { MoveDetailScreen(vm, 89, {}, {}, {}) }
-        shot("104-perla-ficha-terremoto")
+        shot("114-perla-ficha-terremoto")
     }
 
     @Test
@@ -1161,7 +1161,7 @@ class CapturasTest {
         vm.updateQuery { it.copy(progress = 3) }
         screen { FiltersScreen(vm) {} }
         compose.onNodeWithText("En Pokémon Perla").performClick()
-        shot("105-perla-filtros")
+        shot("115-perla-filtros")
     }
 
     @Test
@@ -1170,7 +1170,7 @@ class CapturasTest {
         val vm = vm()
         pearl(vm, starter = "piplup")
         screen { DetailScreen(vm, 387, {}, {}) }
-        shot("106-perla-ficha-turtwig-otro-inicial")
+        shot("116-perla-ficha-turtwig-otro-inicial")
     }
 
     @Test
@@ -1179,7 +1179,7 @@ class CapturasTest {
         val vm = vm()
         pearl(vm)
         screen { DetailScreen(vm, 442, {}, {}) }
-        shot("107-perla-ficha-spiritomb")
+        shot("117-perla-ficha-spiritomb")
     }
 
     private companion object {

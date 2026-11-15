@@ -34,6 +34,8 @@ banco de ideas.
   en la ficha del movimiento, que la MT se gasta (Gen 4); en Perla, "no está"
   dice de dónde podría venir (`GameJson.noneNote`); Platino y HG/SS cuentan
   como "otro juego", no como intercambio (la pareja es Diamante).
+  En la ficha (los dos juegos), "Lo más pronto que lo tienes" dice también
+  con cuántas medallas.
 - LA LISTA ES UNA TABLA (suyo, 0.3.0: "quiero las columnas de stats limpias
   una encima de la otra... permite editar las columnas visibles"): una línea
   por Pokémon; a la izquierda, fijo, icono, nombre y número (y la forma); a la

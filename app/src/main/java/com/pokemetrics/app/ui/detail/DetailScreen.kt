@@ -64,6 +64,7 @@ import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.PokeType
+import com.pokemetrics.app.model.Progress
 import com.pokemetrics.app.model.STAT_NAMES
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.decimal
@@ -694,7 +695,16 @@ private fun GameCard(m: Mon, a: Availability, game: GameJson, bySpecies: Map<Int
                 )
             }
             a.note?.let { add(it) }
-            if (a.obtainable && a.level != null) add("Lo más pronto que lo tienes: nivel ${a.level}.")
+            if (a.obtainable) {
+                // Cuándo, como pronto: con cuántas medallas (o tras la historia) y a qué nivel.
+                val badges = Progress.badgesFor(a)
+                val whenText = when {
+                    a.phase == Phase.POST -> "tras la historia"
+                    badges == null || badges == 0 -> "desde el principio"
+                    else -> Progress.label(badges).replaceFirstChar { it.lowercase() }.let { "con $it" }
+                }
+                add("Lo más pronto que lo tienes: $whenText" + (a.level?.let { ", a nivel $it" } ?: "") + ".")
+            }
         }
         notes.forEach {
             Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
