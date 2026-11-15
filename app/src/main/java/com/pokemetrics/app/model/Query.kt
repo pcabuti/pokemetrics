@@ -107,6 +107,56 @@ fun Pick<Phase>.cycleObtainable(): Pick<Phase> = when (obtainable()) {
 fun Pick<Phase>.cyclePhase(p: Phase): Pick<Phase> =
     (if (Phase.NONE in yes) Pick(yes - Phase.NONE, no) else this).cycle(p)
 
+/**
+ * La tabla "Cuándo y de dónde" de los filtros (suyo, 0.16.5: "¿«Durante la
+ * aventura» y «Tras la historia» son el mismo invertido? ¿En qué se diferencia
+ * «En la Pokédex regional» de «Durante la aventura»?"): cuántas especies (sin
+ * formas) hay en cada fase, de la Pokédex regional o de fuera. Cada una está en
+ * una sola fase (lo antes que se tiene), y la Pokédex regional dice de dónde es,
+ * no cuándo: los de la aventura son todos de la región, pero no al revés.
+ */
+class PhaseSplit private constructor(private val counts: Map<Pair<Phase, Boolean>, Int>) {
+    fun count(phase: Phase, regional: Boolean): Int = counts[phase to regional] ?: 0
+
+    /** Los de la Pokédex regional (o los de fuera), en todas las fases. */
+    fun total(regional: Boolean): Int = Phase.entries.sumOf { count(it, regional) }
+
+    companion object {
+        /** Las fases en el orden de la tabla. */
+        val ROWS = listOf(Phase.PRE, Phase.POST, Phase.TRADE, Phase.NONE)
+
+        fun of(mons: List<Mon>): PhaseSplit = PhaseSplit(
+            mons.asSequence()
+                .filter { !it.isForm }
+                .mapNotNull { m -> m.availability?.let { it.phase to (m.regional != null) } }
+                .groupingBy { it }
+                .eachCount(),
+        )
+    }
+}
+
+/** Cómo se llama cada fila de [PhaseSplit] (la de [Phase.NONE], en positivo no tiene sentido). */
+fun Phase.rowLabel(): String = if (this == Phase.NONE) "No está en el juego" else filterLabel()
+
+/** Lo que pide una casilla de la tabla: justo esa fase, de la región o de fuera. */
+fun Query.isCell(phase: Phase, regional: Boolean): Boolean {
+    if (this.regional != regional) return false
+    return if (phase == Phase.NONE) phases.obtainable() == Mark.OUT else phases.yes == setOf(phase)
+}
+
+/**
+ * Tocar una casilla: pide justo eso (otra vez, lo quita). Lo que no es de la
+ * aventura no se consigue con medallas: entonces las medallas se quitan, si no
+ * la lista saldría vacía.
+ */
+fun Query.toggleCell(phase: Phase, regional: Boolean): Query =
+    if (isCell(phase, regional)) copy(phases = Pick(), regional = null)
+    else copy(
+        phases = Pick(setOf(phase), emptySet()),
+        regional = regional,
+        progress = if (phase == Phase.PRE) progress else null,
+    )
+
 /** Lo guardado antes de la 0.8.0 podía pedir "no se consiguen" junto con otras fases. */
 fun Pick<Phase>.normalized(): Pick<Phase> = if (Phase.NONE in yes && yes.size > 1) Pick(yes - Phase.NONE, no) else this
 

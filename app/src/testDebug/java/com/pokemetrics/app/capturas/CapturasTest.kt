@@ -43,6 +43,7 @@ import com.pokemetrics.app.model.LearnerFilter
 import com.pokemetrics.app.model.MonLearnWay
 import com.pokemetrics.app.model.MoveEffect
 import com.pokemetrics.app.model.Phase
+import com.pokemetrics.app.model.toggleCell
 import com.pokemetrics.app.model.Pick
 import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.model.Bounds
@@ -248,6 +249,35 @@ class CapturasTest {
             compose.onNodeWithText(it).performClick()
         }
         shot("12-filtros-claro")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun filtrosCuandoYDeDondeBlanco() {
+        // Suyo, 0.16.5: "¿«Durante la aventura» y «Tras la historia» son el mismo invertido? ¿Y la Pokédex
+        // regional?". La tabla de fases y Pokédex, con "Tras la historia" de Teselia tocado (Kyurem).
+        val vm = vm()
+        vm.updateQuery { it.toggleCell(Phase.POST, true) }
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { FiltersScreen(vm) {} }
+        compose.onNodeWithText("En Pokémon Blanco").performClick()
+        shot("146-filtros-cuando-y-de-donde-blanco")
+    }
+
+    @Test
+    @Config(qualifiers = TALL, fontScale = 1.3f)
+    fun filtrosCuandoYDeDondePerla() {
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.PEARL))
+        val end = System.currentTimeMillis() + 30_000
+        while (vm.mons.value.size >= 600) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(25)
+            check(System.currentTimeMillis() < end) { "Perla no se ha cargado" }
+        }
+        screen { FiltersScreen(vm) {} }
+        compose.onNodeWithText("En Pokémon Perla").performClick()
+        shot("147-filtros-cuando-y-de-donde-perla")
     }
 
     @Test
@@ -1065,6 +1095,12 @@ class CapturasTest {
         check(vm.query.value.search == "pika") { "La búsqueda tendría que seguir puesta: '${vm.query.value.search}'" }
         compose.onNodeWithText("pika").assertExists()
         shot("144-lista-buscando")
+        // Suyo, 0.16.5: "al clicar se tiene que limpiar": tocarlo otra vez lo deja vacío para buscar otra cosa.
+        compose.onNode(hasSetTextAction()).performClick()
+        compose.waitForIdle()
+        check(vm.query.value.search == "") { "Tocar el campo tendría que limpiarlo: '${vm.query.value.search}'" }
+        compose.onNodeWithText("pika").assertDoesNotExist()
+        shot("145-lista-buscar-otra-vez")
     }
 
     @Test

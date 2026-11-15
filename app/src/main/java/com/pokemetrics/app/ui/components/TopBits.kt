@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
@@ -88,8 +90,14 @@ fun ContextTitle(label: String, count: String?, filtered: Boolean, onClick: () -
  *   cambia por otro lado (Quitar todos, ir a la lista con un filtro...).
  * - Al abrirlo vacío (con la lupa), el teclado sale solo; al volver a él con texto
  *   (de una ficha, por ejemplo), no.
- * - Buscar esconde el teclado y deja el texto.
+ * - Buscar esconde el teclado y deja el texto a la vista (lo que filtra).
+ * - TOCARLO OTRA VEZ LO LIMPIA (suyo, 0.16.5: "siempre que doy a buscar, sale
+ *   limpio... al clicar se tiene que limpiar"): cada búsqueda empieza de cero.
+ *   Al esconderse el teclado (buscar, atrás, desplazar la lista, su propia tecla)
+ *   el campo suelta el foco; el siguiente toque lo coge y, si había texto, lo
+ *   borra (y la lista vuelve a salir entera mientras escribe).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchField(text: String, placeholder: String = "Nombre o número", onDone: () -> Unit, onChange: (String) -> Unit) {
     val focus = remember { FocusRequester() }
@@ -105,6 +113,16 @@ fun SearchField(text: String, placeholder: String = "Nombre o número", onDone: 
             field = TextFieldValue(text, TextRange(text.length))
             mine = setOf(text)
         }
+    }
+    val focusManager = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    // Teclado que se va con el campo enfocado: suelta el foco, para que el
+    // próximo toque sea uno nuevo (y limpie).
+    val imeVisible = WindowInsets.isImeVisible
+    var imeWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeWasVisible && !imeVisible && focused) focusManager.clearFocus()
+        imeWasVisible = imeVisible
     }
     val openedEmpty = remember { text.isEmpty() }
     LaunchedEffect(Unit) {
@@ -129,12 +147,20 @@ fun SearchField(text: String, placeholder: String = "Nombre o número", onDone: 
         },
         modifier = Modifier
             .fillMaxWidth()
-            .focusRequester(focus),
+            .focusRequester(focus)
+            .onFocusChanged { st ->
+                if (st.isFocused && !focused && field.text.isNotEmpty()) {
+                    field = TextFieldValue("")
+                    change("")
+                }
+                focused = st.isFocused
+            },
         placeholder = { Text(placeholder) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = {
             keyboard?.hide()
+            focusManager.clearFocus()
             onDone()
         }),
         trailingIcon = {
@@ -165,7 +191,11 @@ fun SearchField(text: String, placeholder: String = "Nombre o número", onDone: 
 fun SearchBackHandler(enabled: Boolean, onClose: () -> Unit) {
     val imeVisible = WindowInsets.isImeVisible
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     BackHandler(enabled = enabled) {
-        if (imeVisible) keyboard?.hide() else onClose()
+        if (imeVisible) {
+            keyboard?.hide()
+            focusManager.clearFocus()
+        } else onClose()
     }
 }

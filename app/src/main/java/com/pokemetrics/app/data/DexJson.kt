@@ -88,6 +88,8 @@ data class DexJson(
                         transfer = x.strOrNull("transfer"),
                         noneNote = x.strOrNull("none"),
                         noneNoteNew = x.strOrNull("none5"),
+                        region = x.strOrNull("region"),
+                        story = x.strOrNull("story"),
                         singleUseTms = x.bool("tmOnce"),
                         evFix = x["evs"]?.jsonObject?.entries?.associate { (id, ev) -> id.toInt() to ev.intList() }.orEmpty(),
                     )
@@ -419,6 +421,10 @@ data class GameJson(
     val noneNote: String? = null,
     /** Lo mismo para los Pokémon de la generación del juego (que no vienen de otra anterior). */
     val noneNoteNew: String? = null,
+    /** Su región ("Teselia"): la de su Pokédex regional. */
+    val region: String? = null,
+    /** Cuándo acaba la historia y llega la Pokédex Nacional (con ella, los de fuera de la región). */
+    val story: String? = null,
     /** Cada MT se gasta al usarla (hasta la Gen 4; las MO, no). */
     val singleUseTms: Boolean = false,
     /** Los EVs que da un Pokémon (por su id) cuando en este juego no son los de su generación (Watchog en Blanco). */

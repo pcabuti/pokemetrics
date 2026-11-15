@@ -2774,7 +2774,14 @@ data = {
     'growth': {k: GROWTH_ES[k] for k in GROWTH_ES},
     'colors': {colors[k]: color_es[k] for k in colors},
     'games': {
-        'white': {'n': 'Pokémon Blanco', 'gen': 5, 'dex': 'unova', 'vg': 11,
+        # 'story': cuándo acaba la historia y llega la Pokédex Nacional (para explicar "Tras la historia" y la
+        # Pokédex regional en los filtros). Blanco: WikiDex (Carrasco Encina) y Bulbapedia (Cedric Juniper): tras
+        # vencer a N y a Ghechis, al salir de casa. Perla: Bulbapedia y WikiDex (Pueblo Arena): siendo Campeón y
+        # con los 150 primeros de la Pokédex de Sinnoh vistos (Manaphy no cuenta), Oak en el laboratorio de Serbal.
+        'white': {'n': 'Pokémon Blanco', 'gen': 5, 'dex': 'unova', 'vg': 11, 'region': 'Teselia',
+                  'story': 'La historia acaba al vencer a N y a Ghechis, justo después del Alto Mando. Al salir '
+                           'de casa, Carrasco Encina (el padre de la Profesora Encina) te da la Pokédex Nacional, '
+                           'y desde entonces salen los de fuera de Teselia. Antes, ninguno.',
                   'starters': ['snivy', 'tepig', 'oshawott'], 'fossils': ['tirtouga', 'archen'],
                   'fossilWhere': 'en el Castillo Ancestral eliges uno de los dos (Tapa o Pluma)',
                   'pair': 'Pokémon Negro', 'transfer': 'el Poké Transfer',
@@ -2784,7 +2791,11 @@ data = {
                   # Los EVs que da cada uno, cuando en Blanco no son los de Negro 2/Blanco 2 (los de la Gen 5 de
                   # PokeAPI). Serebii: Watchog da 1 de Ataque en Negro y Blanco y 2 en Negro 2 y Blanco 2.
                   'evs': {pid_by_ident['watchog']: [0, 1, 0, 0, 0, 0]}},
-        'pearl': {'n': 'Pokémon Perla', 'gen': 4, 'dex': 'sinnoh', 'vg': 8,
+        'pearl': {'n': 'Pokémon Perla', 'gen': 4, 'dex': 'sinnoh', 'vg': 8, 'region': 'Sinnoh',
+                  'story': 'La historia acaba al ser Campeón (tras el Alto Mando y Cintia). La Pokédex Nacional '
+                           'llega cuando, además, tienes vistos los 150 de la Pokédex de Sinnoh (Manaphy no '
+                           'cuenta): te la da el Profesor Oak en el laboratorio del Profesor Serbal, en Pueblo '
+                           'Arena. Desde entonces salen los de fuera de Sinnoh. Antes, ninguno.',
                   'starters': ['turtwig', 'chimchar', 'piplup'],
                   'pair': 'Pokémon Diamante', 'transfer': 'el Parque Compi',
                   'none': 'Solo de otro juego: con el Parque Compi desde uno de GBA, intercambiando con Platino, '

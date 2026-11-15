@@ -57,7 +57,23 @@ banco de ideas.
   vacío con la lupa, el teclado sale solo (un fotograma y 80 ms después);
   volviendo con texto, no. Atrás con el teclado fuera solo lo esconde
   (`SearchBackHandler`); sin teclado, cierra la búsqueda (y la quita). Los
-  cuatro: Pokémon, Movimientos, Habilidades y Zonas.
+  cuatro: Pokémon, Movimientos, Habilidades y Zonas. TOCARLO LO LIMPIA (suyo,
+  0.16.5, aclarando lo de la 0.16.4: "siempre que doy a buscar, sale limpio...
+  me da igual si se va o no el texto, lo que al clicar se tiene que limpiar"):
+  tras Enter el texto se ve (lo que filtra); al irse el teclado el campo suelta
+  el foco (`isImeVisible`), y el siguiente toque, si hay texto, lo borra.
+- FASES Y POKÉDEX REGIONAL (suyo, 0.16.5: "¿«durante la aventura» y «tras la
+  historia» son el mismo invertido?... ¿en qué se diferencia «en la Pokédex
+  regional» de «durante la aventura»?... acláralos en la app"): cada Pokémon
+  está en UNA fase, la primera en que se tiene (los de la aventura siguen ahí
+  después, pero no salen en "Tras la historia"); la Pokédex regional dice de
+  dónde es, no cuándo. Ni en Blanco ni en Perla sale nada de fuera antes de la
+  Nacional (Bulbapedia, StrategyWiki). En los filtros (En el juego): textos de
+  ayuda y, de Claude, la tabla "Cuándo y de dónde" (`PhaseTable`,
+  `PhaseSplit`: fases × de la región / de fuera, con cuántos; tocar una
+  casilla pone esos dos filtros, `toggleCell`) y cuándo acaba la historia
+  (`GameJson.story`). En la ficha, a los de fuera de después: "no es de la
+  Pokédex de Teselia...".
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de la lista se esconde al
   bajar; la barra rápida de la derecha (sale al desplazarse) lleva a
   cualquier punto, con una bombolla de lo que se ordena; en la ficha se pasa
@@ -724,6 +740,11 @@ banco de ideas.
   310 (de 0 a 8 medallas) EN TODOS LOS JUEGOS: los lugares de cada juego se
   numeran dentro de esos tramos (tras la historia, 400 o más; +500 si algo de
   antes solo vale después).
+- **Cuándo acaba la historia** (0.16.5, `games.<juego>.story` y `region`):
+  Blanco, al vencer a N y a Ghechis; al salir de casa, Carrasco Encina da la
+  Nacional (WikiDex, Bulbapedia). Perla, al ser Campeón; la Nacional, con los
+  150 primeros de Sinnoh vistos (Manaphy no cuenta), del Profesor Oak en el
+  laboratorio de Serbal, Pueblo Arena (Bulbapedia, WikiDex).
 - **Perla** (0.14.0): `availability()` es la misma función para los dos
   juegos (registros, generación, Pokédex regional, iniciales, fósiles, fase
   del incienso). Encuentros de PokeAPI (versión 13; Diamante, 12, para lo que
@@ -842,6 +863,13 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.16.5** (`versionCode` 28; ARREGLO). Su pregunta (en castellano):
+  qué diferencia hay entre "Durante la aventura", "Tras la historia" y "En la
+  Pokédex regional", y que quede claro en la app (ver "FASES Y POKÉDEX
+  REGIONAL"); y, a media ronda, que el buscador se limpie al tocarlo (ver "LOS
+  BUSCADORES DE ARRIBA"). De Claude: la tabla "Cuándo y de dónde" con casillas
+  que filtran, cuándo acaba la historia en cada juego y la nota en la ficha de
+  los de fuera. Espera que la pruebe.
 - Versión **0.16.4** (`versionCode` 27; ARREGLO). Su lista (en castellano):
   los buscadores (ver "LOS BUSCADORES DE ARRIBA"). Se entrega con la 0.16.3,
   que no llegó a contarse. De Claude: atrás con el teclado fuera solo lo
@@ -1162,3 +1190,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   vitaminas, plumas y bayas marcadas.
 - 0.16.4 — los buscadores guardan el texto (no se borra al buscar ni al salir
   del campo) y el teclado sale solo al abrirlos.
+- 0.16.5 — los filtros de fase y de Pokédex regional explicados (la tabla
+  "Cuándo y de dónde", cuándo acaba la historia); el buscador se limpia al
+  tocarlo.

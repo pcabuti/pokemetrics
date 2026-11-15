@@ -723,6 +723,10 @@ private fun GameCard(
                 )
             }
             a.note?.let { add(it) }
+            // De Claude, 0.16.5 (tras su pregunta de la Pokédex regional): por qué uno de fuera es de después.
+            if (a.phase == Phase.POST && m.regional == null && game.region != null) {
+                add("No es de la Pokédex de ${game.region}: los de fuera no salen hasta la Pokédex Nacional, tras la historia.")
+            }
             if (a.obtainable) {
                 // Cuándo, como pronto: con cuántas medallas (o tras la historia) y a qué nivel.
                 val badges = Progress.badgesFor(a)

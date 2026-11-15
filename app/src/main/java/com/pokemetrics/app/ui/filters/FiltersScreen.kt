@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pokemetrics.app.data.GameJson
 import com.pokemetrics.app.model.AttackStyle
 import com.pokemetrics.app.model.Bounds
 import com.pokemetrics.app.model.Category
@@ -79,6 +80,7 @@ import com.pokemetrics.app.model.GenderKind
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Phase
+import com.pokemetrics.app.model.PhaseSplit
 import com.pokemetrics.app.model.Pick
 import com.pokemetrics.app.model.cycle
 import com.pokemetrics.app.model.filterLabel
@@ -184,7 +186,7 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                     onClear = if (mine.isEmpty()) null else ({ update { g.clear(it) } }),
                 ) {
                     when (g) {
-                        FilterGroup.GAME -> GameFilters(query, update)
+                        FilterGroup.GAME -> GameFilters(game, mons, query, update)
                         FilterGroup.TYPES -> TypeFilters(d, gen, query, update)
                         FilterGroup.STATS -> StatFilters(gen, mons, query, update)
                         FilterGroup.DEFENSE -> DefenseFilters(d, gen, mons, query, update)
@@ -303,12 +305,14 @@ internal fun FilterSection(
 // ---- Cada sección
 
 @Composable
-private fun GameFilters(q: Query, update: Update) {
+private fun GameFilters(game: GameJson?, mons: List<Mon>, q: Query, update: Update) {
+    val split = remember(mons) { PhaseSplit.of(mons) }
+    val region = game?.region
     FieldLabel(
         "Medallas que tienes",
         hint = when (q.progress) {
             null -> "Toca las que tienes: solo saldrá lo que ya puedes conseguir."
-            Progress.FINISHED -> "Historia acabada: todo lo que se consigue en el juego."
+            Progress.FINISHED -> "Historia acabada: lo de la aventura y lo de después (sin intercambios)."
             0 -> "Sin medallas: solo lo que ya puedes conseguir."
             1 -> "Con 1 medalla: solo lo que ya puedes conseguir."
             else -> "Con ${q.progress} medallas: solo lo que ya puedes conseguir."
@@ -318,7 +322,12 @@ private fun GameFilters(q: Query, update: Update) {
     FieldLabel("Disponibilidad", hint = "Tachado: solo los que no se consiguen (de otro juego o por evento).")
     TriPill(Phase.NONE.filterLabel(), q.phases.obtainable()) { update { it.copy(phases = it.phases.cycleObtainable()) } }
     if (q.phases.obtainable() != Mark.OUT) {
-        FieldLabel("Cuándo se consiguen")
+        // Suyo, 0.16.5: "¿son el mismo invertido?". No: cada uno va en una sola, la primera.
+        FieldLabel(
+            "Cuándo se consiguen, como pronto",
+            hint = "Cada Pokémon va en una sola: cuándo lo tienes por primera vez. Los de la aventura " +
+                "siguen ahí después, pero solo salen en «Durante la aventura». Marcar varias las suma.",
+        )
         TriPills(
             options = WHEN_PHASES,
             mark = { q.phases.markOf(it) },
@@ -326,8 +335,28 @@ private fun GameFilters(q: Query, update: Update) {
             onTap = { ph -> update { it.copy(phases = it.phases.cyclePhase(ph)) } },
         )
     }
-    FieldLabel("Pokédex")
-    TriPill("En la Pokédex regional", q.regional.toMark()) { update { it.copy(regional = it.regional.cycle()) } }
+    FieldLabel(
+        "Pokédex",
+        hint = if (region == null) "De dónde es, no cuándo se consigue."
+        else "De dónde es, no cuándo se consigue: los ${split.total(true)} de la Pokédex de $region. " +
+            "Lo de la aventura es todo de aquí, pero no todo lo de aquí es de la aventura (la tabla de abajo).",
+    )
+    TriPill(
+        if (region == null) "En la Pokédex regional" else "En la Pokédex de $region",
+        q.regional.toMark(),
+    ) { update { it.copy(regional = it.regional.cycle()) } }
+    if (region != null) {
+        FieldLabel("Cuándo y de dónde", hint = "Todos los del juego, sin los demás filtros. Toca una casilla para ver solo esos.")
+        PhaseTable(region, split, q, update)
+        game?.story?.let {
+            Text(
+                it,
+                Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
