@@ -1089,6 +1089,29 @@ class CapturasTest {
     }
 
     @Test
+    @Config(qualifiers = TALL)
+    fun buildFiltrarCombinaciones() {
+        val vm = vm()
+        waitRoutes(vm, 212)
+        val id = build(vm, 212, listOf("bullet-punch", "u-turn", "superpower", "pursuit"), "choice-band", "Experto") {
+            it.copy(nature = Nature.ADAMANT, level = 100)
+        }
+        vm.setBuildScope(CoverageScope.COMBOS)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        scrollToItem(BUILD_COVERAGE)
+        // La primera bola abierta, con los tipos para elegir.
+        compose.onNodeWithText("Tipo 1").performClick()
+        shot("155-build-bolas-abiertas")
+        // Agua en la primera: las combinaciones con Agua.
+        compose.onAllNodesWithText("Agua").onFirst().performClick()
+        shot("156-build-filtrar-agua")
+        // Y Tierra en la segunda: justo Agua/Tierra.
+        compose.onNodeWithText("Tipo 2").performClick()
+        compose.onAllNodesWithText("Tierra").onFirst().performClick()
+        shot("157-build-filtrar-agua-tierra")
+    }
+
+    @Test
     fun listaBuscando() {
         // Su queja de la 0.16.3: al dar a buscar, el texto se borraba. Ahora se queda, y la lista, filtrada.
         val vm = vm()

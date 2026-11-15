@@ -475,6 +475,15 @@ banco de ideas.
   reciben ×2, ×1, ×½ y ×0; en negrita el mejor ataque de cada fila. De
   Claude: "Por tipo/combinación" (cada fila cuenta igual; las combinaciones,
   todas, también las plegadas) o "Por Pokémon" (cada uno de aquí una vez).
+  FILTRAR POR TIPO (suyo, 0.17.2: "en la cobertura de builds si pongo
+  combinaciones de tipo, pon arriba dos bolas de tipos, donde yo pueda clicar
+  y poner tipos para filtrar por ellos"): `TypeBalls` sobre la tabla (solo en
+  Combinaciones): tocar una bola abre debajo la rejilla de tipos (otra vez el
+  mismo, la vacía); con uno, las combinaciones que lo tienen; con dos, esa
+  (aunque ningún Pokémon de aquí la tenga: "Ningún Pokémon de aquí es así").
+  De Claude: la estadística de debajo, también de lo filtrado (por
+  combinación y por Pokémon); "Quitar". El estado, en la pantalla
+  (`rememberSaveable`), no se guarda entre sesiones.
   VELOCIDAD (de Claude, 0.16.2, del banco: "a quién adelanta"): tarjeta tras
   Stats (`SpeedTiers`): la suya frente a los de aquí al mismo nivel (sin su
   especie), con los otros sin EVs ni naturaleza y a tope (Gen 1-2: DV 15),
@@ -943,11 +952,13 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.17.2** (`versionCode` 32; ARREGLO). Su petición (en
+- Versión **0.17.2** (`versionCode` 33; ARREGLO). Su petición (en
   castellano): elegir el caso de los ataques de potencia variable en el build
-  (ver "ELEGIR EL CASO"). De Claude: la media como un caso, Meteorobola con
-  su tipo, Terremoto contra Excavar y compañía, el título de los pasos sin
-  icono en su sitio. Espera que la pruebe.
+  (ver "ELEGIR EL CASO"); a media ronda, las dos bolas de tipo para filtrar
+  la cobertura por combinaciones (ver "FILTRAR POR TIPO"; se rehízo como
+  `versionCode` 33). De Claude: la media como un caso, Meteorobola con su
+  tipo, Terremoto contra Excavar y compañía, la estadística de lo filtrado,
+  el título de los pasos sin icono en su sitio. Espera que la pruebe.
 - Versión **0.17.1** (`versionCode` 31; ARREGLO). Su lista (en castellano):
   el ✓ del Litwick que no salía y cómo apuntar uno con un movimiento huevo
   (ver "APUNTAR LO QUE TIENES"). De Claude: la Piedra Eterna con ✓, la
@@ -1307,4 +1318,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   lo tuyo que usa el plan (Cuerpo Llama, Piedra Eterna), con su ✓.
 - 0.17.2 — en el build, el caso de cada ataque de potencia variable se elige
   (el peso del rival, atacar segundo, el clima, el turno...) y es el que
-  cuenta en la tabla y la cobertura.
+  cuenta en la tabla y la cobertura; filtrar las combinaciones de la
+  cobertura con dos bolas de tipo.

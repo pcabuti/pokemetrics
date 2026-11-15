@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -83,6 +84,7 @@ import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.PowerLine
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.TypeCombo
+import com.pokemetrics.app.model.Mark
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.game.EvTrainingCard
 import com.pokemetrics.app.ui.components.CategoryIcon
@@ -92,6 +94,7 @@ import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.Segmented
 import com.pokemetrics.app.ui.components.TitleAction
+import com.pokemetrics.app.ui.components.TypeGrid
 import com.pokemetrics.app.ui.components.TypeBadges
 import com.pokemetrics.app.ui.components.TypeIcon
 import com.pokemetrics.app.ui.components.hitColor
@@ -1162,6 +1165,12 @@ private fun CoverageCard(
     // de la tabla; las combinaciones, de la que peor llevas a la que mejor (como antes).
     var typeOrder by rememberSaveable { mutableStateOf(RowOrder.TABLE) }
     var comboOrder by rememberSaveable { mutableStateOf(RowOrder.LEAST) }
+    // Filtrar las combinaciones por tipo (suyo, 0.17.2: "pon arriba dos bolas de tipos,
+    // donde yo pueda clicar y poner tipos para filtrar por ellos"): con uno, las que lo
+    // tienen; con dos, esa combinación.
+    var pick1 by rememberSaveable { mutableStateOf<String?>(null) }
+    var pick2 by rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable { mutableStateOf(-1) }
     val order = if (scope == CoverageScope.TYPES) typeOrder else comboOrder
     fun setOrder(o: RowOrder) {
         if (scope == CoverageScope.TYPES) typeOrder = o else comboOrder = o
@@ -1210,6 +1219,22 @@ private fun CoverageCard(
             order,
             Modifier.fillMaxWidth(),
         ) { setOrder(it) }
+        val validTypes = remember(gen) { dex.typesIn(gen).map { it.key }.toSet() }
+        val wanted = listOfNotNull(pick1, pick2).distinct().filter { it in validTypes }.map { dex.type(it) }
+        if (scope == CoverageScope.COMBOS) {
+            TypeBalls(
+                types = dex.typesIn(gen),
+                picks = listOf(pick1, pick2).map { k -> k?.takeIf { it in validTypes }?.let { dex.type(it) } },
+                editing = editing,
+                onEdit = { editing = it },
+                onPick = { slot, key -> if (slot == 0) pick1 = key else pick2 = key },
+                onClear = {
+                    pick1 = null
+                    pick2 = null
+                    editing = -1
+                },
+            )
+        }
         Spacer(Modifier.height(10.dp))
         // La cabecera: un ataque por columna.
         Row(verticalAlignment = Alignment.Top) {
@@ -1282,25 +1307,119 @@ private fun CoverageCard(
                     .sortedByDescending { it.second }
                 if (order == RowOrder.TABLE) list else sortRows(view, dex, list, order) { it.first.types }
             }
-            val shown = if (all) combos else combos.take(COMBOS_SHOWN)
+            // Con las bolas: solo las que tienen esos tipos (con dos que ningún Pokémon de aquí junta, esa igual).
+            val filtered = remember(combos, wanted) {
+                if (wanted.isEmpty()) combos
+                else {
+                    val hit = combos.filter { (c, _, _) -> wanted.all { w -> c.types.any { it.key == w.key } } }
+                    if (hit.isEmpty() && wanted.size == 2) {
+                        val c = TypeCombo.of(wanted)
+                        listOf(Triple(c, 0, view.best(dex, c.types)))
+                    } else hit
+                }
+            }
+            val filteredSpecies = remember(species, wanted) {
+                if (wanted.isEmpty()) species else species.filter { m -> wanted.all { w -> m.types.any { it.key == w.key } } }
+            }
+            val shown = if (all || wanted.isNotEmpty()) filtered else filtered.take(COMBOS_SHOWN)
             shown.forEach { (c, n, _) ->
                 MatrixRow(view, dex, c.types, attacks, label = { DefenderLabel(c.types, n) { onShowTypes(c.types.map { it.key }, true) } })
             }
-            if (combos.size > COMBOS_SHOWN) {
+            if (wanted.isEmpty() && combos.size > COMBOS_SHOWN) {
                 TitleAction(if (all) "Ver menos" else "Ver las ${combos.size}") { all = !all }
             }
             Note(
-                "Las que tienen los Pokémon de aquí (con cuántos). " + orderNote(order, "Las que más Pokémon tienen, primero.") +
+                when {
+                    wanted.isEmpty() -> "Las que tienen los Pokémon de aquí (con cuántos). "
+                    filtered.singleOrNull()?.second == 0 -> "Ningún Pokémon de aquí es así, pero esta es su cobertura. "
+                    else -> "Las de los Pokémon de aquí con ${wanted.joinToString(" y ") { it.name }} (con cuántos). "
+                } + orderNote(order, "Las que más Pokémon tienen, primero.") +
                     " Toca una para ver en la lista los Pokémon que son justo así.",
             )
             CoverageStatsBlock(
                 view = view,
                 dex = dex,
-                rows = remember(combos) { combos.map { it.first.types to 1 } },
-                rowsText = "Cada una de las ${combos.size} combinaciones cuenta igual (también las que no se ven arriba).",
+                rows = remember(filtered) { filtered.map { it.first.types to 1 } },
+                rowsText = if (wanted.isEmpty()) "Cada una de las ${combos.size} combinaciones cuenta igual (también las que no se ven arriba)."
+                else "Cada una de las ${filtered.size} combinaciones de arriba cuenta igual.",
                 unit = "Por combinación",
-                species = species,
+                species = filteredSpecies,
             )
+        }
+    }
+}
+
+/**
+ * Las dos bolas de tipo de la cobertura por combinaciones (suyo, 0.17.2): tocar
+ * una abre debajo los tipos para elegir el suyo (otra vez el mismo, la vacía);
+ * con una, salen las combinaciones que lo tienen; con las dos, esa.
+ */
+@Composable
+private fun TypeBalls(
+    types: List<PokeType>,
+    picks: List<PokeType?>,
+    editing: Int,
+    onEdit: (Int) -> Unit,
+    onPick: (slot: Int, key: String?) -> Unit,
+    onClear: () -> Unit,
+) {
+    FieldLabel(
+        "Filtrar por tipo",
+        hint = if (picks.all { it == null }) "Toca una bola y elige un tipo: salen las combinaciones que lo tienen; con dos, esa." else null,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        picks.forEachIndexed { slot, t ->
+            if (slot > 0) {
+                Text(
+                    "/",
+                    Modifier.padding(horizontal = 6.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val open = editing == slot
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onEdit(if (open) -1 else slot) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .border(if (open) 2.dp else 1.5.dp, if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
+                        .padding(3.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (t != null) {
+                        TypeIcon(t, 38.dp)
+                    } else {
+                        Text("+", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text(
+                    t?.name ?: "Tipo ${slot + 1}",
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (t != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (t != null) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (picks.any { it != null }) TitleAction("Quitar", onClear)
+    }
+    if (editing in picks.indices) {
+        val other = picks.getOrNull(1 - editing)?.key
+        val current = picks[editing]?.key
+        TypeGrid(
+            types.filter { it.key != other },
+            mark = { if (it.key == current) Mark.ON else Mark.OFF },
+            modifier = Modifier.padding(top = 8.dp),
+        ) { t ->
+            onPick(editing, if (t.key == current) null else t.key)
+            onEdit(-1)
         }
     }
 }
