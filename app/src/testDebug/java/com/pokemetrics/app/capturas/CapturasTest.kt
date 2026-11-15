@@ -19,7 +19,9 @@ import androidx.compose.ui.unit.dp
 import com.pokemetrics.app.data.LearnMethod
 import com.pokemetrics.app.ui.detail.MovesCard
 import com.pokemetrics.app.ui.detail.MovesInput
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -1005,6 +1007,60 @@ class CapturasTest {
         vm.setBuildScope(CoverageScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("92-build-garchomp")
+    }
+
+    /** Baja la página hasta que su tarjeta número [index] quede arriba del todo. */
+    private fun scrollToItem(index: Int) {
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(index)
+        compose.waitForIdle()
+    }
+
+    /** Las tarjetas de la página de un build (que no es tuyo): cabecera, ataques, stats, velocidad, cobertura... */
+    private val BUILD_COVERAGE = 4
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildEstadistica() {
+        val vm = vm()
+        waitRoutes(vm, 445)
+        val id = build(vm, 445, listOf("earthquake", "outrage", "fire-blast", "stone-edge"), "life-orb") {
+            it.copy(nature = Nature.JOLLY, evs = listOf(4, 252, 0, 0, 0, 252))
+        }
+        vm.setBuildStatFactor(true)
+        vm.setBuildScope(CoverageScope.TYPES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        scrollToItem(BUILD_COVERAGE)
+        compose.onNodeWithText("Más daño").performClick()
+        shot("140-build-estadistica-tipos")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun buildEstadisticaPorPokemon() {
+        val vm = vm()
+        waitRoutes(vm, 212)
+        val id = build(vm, 212, listOf("bullet-punch", "u-turn", "superpower", "pursuit"), "choice-band", "Experto") {
+            it.copy(nature = Nature.ADAMANT, level = 100)
+        }
+        vm.setBuildScope(CoverageScope.COMBOS)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        scrollToItem(BUILD_COVERAGE)
+        compose.onNodeWithText("Por Pokémon").performClick()
+        shot("141-build-estadistica-por-pokemon")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildVelocidadEspacioRaro() {
+        val vm = vm()
+        waitRoutes(vm, 579)
+        // Su proyecto: un Reuniclus de Espacio Raro, Mansa y con la Velocidad lo más baja posible.
+        val id = build(vm, 579, listOf("trick-room", "psychic", "focus-blast", "recover"), "leftovers", "Muro Mágico") {
+            it.copy(nature = Nature.QUIET, ivs = listOf(31, 31, 31, 31, 31, 0), evs = listOf(252, 0, 4, 252, 0, 0))
+        }
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        scrollToItem(BUILD_COVERAGE - 2)
+        shot("142-build-velocidad-espacio-raro")
     }
 
     @Test

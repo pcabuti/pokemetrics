@@ -367,7 +367,25 @@ banco de ideas.
   que peor llevas a lo que mejor) y, en cada fila, el ataque que lo da,
   recuadrado en el color de su eficacia (suyo, 0.16.1: "no solo poner el
   mejor sino resaltar el que es"; si empatan, todos; si ninguno hace nada,
-  ninguno).
+  ninguno). ORDENAR LAS FILAS (suyo, 0.16.2: "un selector que me ordena las
+  filas de los tipos, de mejor a menor daño"): "Tipos/Pokémon | Más daño |
+  Menos daño" sobre la tabla (`RowOrder`, uno por modo; tipos: la tabla de
+  primeras; combinaciones: menos daño, como antes), por lo que les quita el
+  mejor ataque y, si empatan, por la suma de todos (`sortRows`); tocar
+  "Mejor" también lo cambia. ESTADÍSTICA (suyo, 0.16.2: "debajo de la
+  tabla... la media, el total, la desviación, etc."): `model/BuildStats.kt`
+  (`ColumnStats`, `BuildView.coverageStats`), en filas alineadas con las
+  columnas de la tabla: media, total, mínimo, cuartiles, mediana, máximo,
+  desviación típica (de la población), coeficiente de variación y cuántos
+  reciben ×2, ×1, ×½ y ×0; en negrita el mejor ataque de cada fila. De
+  Claude: "Por tipo/combinación" (cada fila cuenta igual; las combinaciones,
+  todas, también las plegadas) o "Por Pokémon" (cada uno de aquí una vez).
+  VELOCIDAD (de Claude, 0.16.2, del banco: "a quién adelanta"): tarjeta tras
+  Stats (`SpeedTiers`): la suya frente a los de aquí al mismo nivel (sin su
+  especie), con los otros sin EVs ni naturaleza y a tope (Gen 1-2: DV 15),
+  barra de a cuántos adelanta / empata / le adelantan, la escalera de al lado
+  (3 por encima, los que empatan y 3 por debajo; tocar abre su ficha), de
+  cuánto a cuánto puede ir la suya y, desde la Gen 4, Espacio Raro.
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
   Compose: lista (`list`), movimientos (`moves`), habilidades (`abilities`),
   tipos (`types`), builds (`builds`), filtros (`filters`), columnas
@@ -797,7 +815,7 @@ banco de ideas.
   `ZoneEvs`, `ZoneView`, `Zones`, `ZoneQuery`, `ZoneFilterGroup`. En
   `model/Build.kt`, además, `EvStep`, `ZoneRef` y `EvTraining`.
 - `ui/builds/`: `BuildsScreen` (solo `BuildCard`), `BuildScreen` (la página: tabla de
-  ataques, stats, `NatureGrid`, cobertura, "Le paran"), `BuildPickers`
+  ataques, stats, `NatureGrid`, velocidad, cobertura con su estadística, "Le paran"), `BuildPickers`
   (elegir movimiento, objeto y Pokémon), `BuildBits` (`MonSearch`,
   `NumberField`, `itemEffect`). Ojo: `ui/builds`, no `ui/build` (el
   .gitignore ignora toda carpeta `build/`).
@@ -805,6 +823,12 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.16.2** (`versionCode` 23; ARREGLO). Su lista (en castellano):
+  la estadística debajo de la cobertura del build (media, total,
+  desviación...) y, a media ronda, ordenar las filas de más a menos daño
+  (ver "BUILDS"). De Claude: "Por Pokémon" en la estadística, cuartiles y
+  coeficiente de variación, y la velocidad frente a los de aquí (del banco).
+  Espera que la pruebe.
 - Versión **0.16.1** (`versionCode` 22; ARREGLO). Su petición (en
   castellano): en la cobertura del build, "no solo poner el mejor sino
   resaltar el que es": el ataque que da lo de "Mejor", recuadrado en cada
@@ -978,8 +1002,8 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   (sol, lluvia, arena, granizo: Fuego/Agua ×1,5, Meteorobola, Rayo Solar);
   equipos de builds (3 o 6, para la Metro Batalla) con sus debilidades y su
   cobertura juntas; DV y experiencia de stats en la Gen 1-2; comparar dos
-  builds; la velocidad frente a
-  otros (a quién adelanta).
+  builds; en la velocidad, Viento Afín, Impulso, Nado Rápido/Clorofila y el
+  Pañuelo Elección.
 - Las descripciones de los objetos (en castellano solo desde X/Y: habría que
   contrastarlas como las de los movimientos).
 
@@ -1096,3 +1120,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.16.1 — en la cobertura del build, el mejor ataque de cada fila,
   recuadrado; el objetivo de EVs de los tuyos (aviso al llegar, quién le
   sobra).
+- 0.16.2 — la estadística de la cobertura del build (media, total, cuartiles,
+  desviación, por fila o por Pokémon); ordenar sus filas por daño; la
+  velocidad frente a los de aquí.

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +72,9 @@ import com.pokemetrics.app.model.BuildView
 import com.pokemetrics.app.model.CoverageScope
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.EvTraining
+import com.pokemetrics.app.model.ColumnStats
+import com.pokemetrics.app.model.SpeedTiers
+import com.pokemetrics.app.model.coverageStats
 import com.pokemetrics.app.model.Hit
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.MonRoute
@@ -94,6 +101,7 @@ import com.pokemetrics.app.ui.theme.tabular
 import com.pokemetrics.app.ui.types.ShareBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToLong
 import kotlin.math.roundToInt
 
 /** El ancho de cada columna de números de la tabla de ataques (×4 … ×¼). */
@@ -279,6 +287,7 @@ fun BuildScreen(
                 )
             }
             item { StatsCard(view, update) }
+            item { SpeedCard(view, mons, onOpenMon) }
             item {
                 CoverageCard(
                     view = view,
@@ -1002,7 +1011,15 @@ private fun CoverageCard(
 ) {
     val attacks = view.counting
     var all by rememberSaveable { mutableStateOf(false) }
-    var byBest by rememberSaveable { mutableStateOf(false) }
+    // El orden de las filas (suyo, 0.16.2: "un selector que me ordena las filas de los
+    // tipos, de mejor a menor daño"), uno por modo: los tipos, de primeras en el orden
+    // de la tabla; las combinaciones, de la que peor llevas a la que mejor (como antes).
+    var typeOrder by rememberSaveable { mutableStateOf(RowOrder.TABLE) }
+    var comboOrder by rememberSaveable { mutableStateOf(RowOrder.LEAST) }
+    val order = if (scope == CoverageScope.TYPES) typeOrder else comboOrder
+    fun setOrder(o: RowOrder) {
+        if (scope == CoverageScope.TYPES) typeOrder = o else comboOrder = o
+    }
     Section("Cobertura", subtitle = "Lo que le quita cada ataque a cada uno; el que más, recuadrado") {
         Spacer(Modifier.height(8.dp))
         Segmented(
@@ -1041,6 +1058,12 @@ private fun CoverageCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        FieldLabel("Ordenar las filas")
+        Segmented(
+            RowOrder.entries.map { it to if (it == RowOrder.TABLE) (if (scope == CoverageScope.TYPES) "Tipos" else "Pokémon") else it.label },
+            order,
+            Modifier.fillMaxWidth(),
+        ) { setOrder(it) }
         Spacer(Modifier.height(10.dp))
         // La cabecera: un ataque por columna.
         Row(verticalAlignment = Alignment.Top) {
@@ -1066,17 +1089,22 @@ private fun CoverageCard(
                     )
                 }
             }
+            // Tocar "Mejor" también ordena: de más daño a menos y al revés.
             Column(
                 Modifier
                     .weight(1f)
                     .padding(start = 4.dp, end = 6.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = scope == CoverageScope.TYPES) { byBest = !byBest },
+                    .clickable { setOrder(if (order == RowOrder.MOST) RowOrder.LEAST else RowOrder.MOST) },
                 horizontalAlignment = Alignment.End,
             ) {
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    if (scope == CoverageScope.TYPES && byBest) "Mejor ↑" else "Mejor",
+                    when (order) {
+                        RowOrder.MOST -> "Mejor ↓"
+                        RowOrder.LEAST -> "Mejor ↑"
+                        RowOrder.TABLE -> "Mejor"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
@@ -1086,30 +1114,27 @@ private fun CoverageCard(
         }
         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
         if (scope == CoverageScope.TYPES) {
-            // En el orden de la tabla o, tocando "Mejor", de lo que peor llevas a lo que mejor.
-            val types = remember(view, byBest) {
-                val all = dex.typesIn(gen)
-                if (!byBest) all
-                else all.sortedWith(
-                    compareBy<PokeType>({ view.bestTimes(dex, listOf(it)) ?: 100 }, { view.best(dex, listOf(it))?.second ?: 0.0 }),
-                )
-            }
+            val types = remember(view, order) { sortRows(view, dex, dex.typesIn(gen), order) { listOf(it) } }
             types.forEach { t ->
                 MatrixRow(view, dex, listOf(t), attacks, label = { DefenderLabel(listOf(t), null) })
             }
-            Note("Toca \"Mejor\" para ordenar de lo que peor llevas a lo que mejor.")
+            Note(orderNote(order, "En el orden de la tabla de tipos."))
+            CoverageStatsBlock(
+                view = view,
+                dex = dex,
+                rows = remember(gen) { dex.typesIn(gen).map { listOf(it) to 1 } },
+                rowsText = "Cada uno de los ${dex.typesIn(gen).size} tipos cuenta igual.",
+                unit = "Por tipo",
+                species = species,
+            )
         } else {
-            // Las combinaciones de los Pokémon de aquí: las que peor llevas, primero.
-            val combos = remember(view, species) {
+            // Las combinaciones de los Pokémon de aquí, en el orden elegido (con "Pokémon", las que más tienen).
+            val combos = remember(view, species, order) {
                 val counts = TypeCombo.counts(species)
-                species.map { TypeCombo.of(it.types) }.distinctBy { it.key }
+                val list = species.map { TypeCombo.of(it.types) }.distinctBy { it.key }
                     .map { c -> Triple(c, counts[c.key] ?: 0, view.best(dex, c.types)) }
-                    .sortedWith(
-                        compareBy<Triple<TypeCombo, Int, Pair<BuildAttack, Double?>?>>(
-                            { view.bestTimes(dex, it.first.types) ?: 100 },
-                            { it.third?.second ?: 0.0 },
-                        ).thenByDescending { it.second },
-                    )
+                    .sortedByDescending { it.second }
+                if (order == RowOrder.TABLE) list else sortRows(view, dex, list, order) { it.first.types }
             }
             val shown = if (all) combos else combos.take(COMBOS_SHOWN)
             shown.forEach { (c, n, _) ->
@@ -1118,13 +1143,308 @@ private fun CoverageCard(
             if (combos.size > COMBOS_SHOWN) {
                 TitleAction(if (all) "Ver menos" else "Ver las ${combos.size}") { all = !all }
             }
-            Note("Las que tienen los Pokémon de aquí (con cuántos), de la que peor llevas a la que mejor.")
+            Note("Las que tienen los Pokémon de aquí (con cuántos). " + orderNote(order, "Las que más Pokémon tienen, primero."))
+            CoverageStatsBlock(
+                view = view,
+                dex = dex,
+                rows = remember(combos) { combos.map { it.first.types to 1 } },
+                rowsText = "Cada una de las ${combos.size} combinaciones cuenta igual (también las que no se ven arriba).",
+                unit = "Por combinación",
+                species = species,
+            )
         }
+    }
+}
+
+// ---- La estadística de la cobertura (suyo, 0.16.2: "debajo de la tabla... información
+// estadística. La media, el total, la desviación, etc.")
+
+/** Una fila de la estadística: su nombre, de dónde sale, cómo se escribe y qué es mejor (más, menos o nada). */
+private class StatLine(
+    val label: String,
+    val value: (ColumnStats) -> Double?,
+    val format: (Double) -> String,
+    val better: Int,
+)
+
+private class StatGroup(val title: String, val lines: List<StatLine>)
+
+private val STAT_GROUPS = listOf(
+    StatGroup(
+        "Cuánto quita",
+        listOf(
+            StatLine("Media", { it.mean }, ::roundText, 1),
+            StatLine("Total", { it.total }, ::totalText, 1),
+        ),
+    ),
+    StatGroup(
+        "Reparto, de menos a más",
+        listOf(
+            StatLine("Mínimo", { it.min }, ::roundText, 1),
+            StatLine("Cuartil 1", { it.q1 }, ::roundText, 1),
+            StatLine("Mediana", { it.median }, ::roundText, 1),
+            StatLine("Cuartil 3", { it.q3 }, ::roundText, 1),
+            StatLine("Máximo", { it.max }, ::roundText, 1),
+        ),
+    ),
+    StatGroup(
+        "Dispersión",
+        listOf(
+            StatLine("Desv. típica", { it.sd }, ::roundText, -1),
+            StatLine("Coef. var.", { it.cv }, { x -> "${(x * 100).roundToInt()} %" }, -1),
+        ),
+    ),
+    StatGroup(
+        "Cuántos reciben",
+        listOf(
+            StatLine("×2 o más", { it.hits[Hit.SUPER]?.toDouble() }, ::roundText, 1),
+            StatLine("×1", { it.hits[Hit.NEUTRAL]?.toDouble() }, ::roundText, 0),
+            StatLine("×½ o menos", { it.hits[Hit.RESISTED]?.toDouble() }, ::roundText, -1),
+            StatLine("×0", { it.hits[Hit.IMMUNE]?.toDouble() }, ::roundText, -1),
+        ),
+    ),
+)
+
+private fun roundText(x: Double): String = x.roundToInt().toString()
+
+/** Un total: con punto de miles desde 10.000 y, desde 100.000, en miles ("162 mil"), para que quepa. */
+private fun totalText(x: Double): String {
+    val n = x.roundToLong()
+    return when {
+        n >= 100_000 -> "${(n + 500) / 1000} mil"
+        n >= 10_000 -> "${n / 1000}.${(n % 1000).toString().padStart(3, '0')}"
+        else -> n.toString()
+    }
+}
+
+/**
+ * Debajo de la tabla, su estadística: por columna (cada ataque y el mejor),
+ * en filas alineadas con las de arriba. Cada fila de la tabla cuenta igual
+ * o, de Claude, cada Pokémon de aquí (con sus dos tipos) una vez.
+ */
+@Composable
+private fun CoverageStatsBlock(
+    view: BuildView,
+    dex: Dex,
+    rows: List<Pair<List<PokeType>, Int>>,
+    rowsText: String,
+    unit: String,
+    species: List<Mon>,
+) {
+    var perMon by rememberSaveable { mutableStateOf(false) }
+    val byMon = remember(species) {
+        species.groupBy { TypeCombo.of(it.types).key }.values.map { g -> TypeCombo.of(g.first().types).types to g.size }
+    }
+    val stats = remember(view, rows, byMon, perMon) { view.coverageStats(dex, if (perMon) byMon else rows) }
+    HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    Text("Estadística", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(8.dp))
+    Segmented(listOf(false to unit, true to "Por Pokémon"), perMon, Modifier.fillMaxWidth()) { perMon = it }
+    Note(if (perMon) "Cada uno de los ${species.size} Pokémon de aquí cuenta una vez, con sus tipos." else rowsText)
+    STAT_GROUPS.forEach { group ->
+        Text(
+            group.title,
+            Modifier.padding(top = 10.dp, bottom = 2.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        group.lines.forEach { line -> StatRow(line, stats) }
+    }
+    val approx = view.counting.any { it.main?.approx == true }
+    Note(
+        "Desv. típica: cuánto se aparta de la media lo que quita a cada uno (de todos: no es una muestra). " +
+            "Coef. var.: la desviación entre la media; cuanto más bajo, más parejo pega. " +
+            "Cuartiles: a una cuarta parte les quita menos que el cuartil 1 y a tres cuartas partes, menos que el 3. " +
+            "En negrita, el mejor ataque de cada fila (en la dispersión, el más parejo)." +
+            if (approx) " Los ≈ cuentan con su media." else "",
+    )
+}
+
+/** Una fila de la estadística, con las casillas donde las de la tabla (la del mejor, sombreada). */
+@Composable
+private fun StatRow(line: StatLine, stats: List<ColumnStats>) {
+    val values = stats.map(line.value)
+    // El mejor ataque (no cuenta la columna del mejor): si hay al menos dos y no son todos iguales.
+    val attacks = values.dropLast(1).filterNotNull()
+    val top = when {
+        line.better == 0 || attacks.size < 2 || attacks.distinct().size < 2 -> null
+        line.better > 0 -> attacks.max()
+        else -> attacks.min()
+    }
+    Row(Modifier.padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            line.label,
+            Modifier.width(DefenderWidth),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        values.forEachIndexed { i, v ->
+            val last = i == values.lastIndex
+            Box(
+                Modifier
+                    .weight(1f)
+                    .padding(start = if (last) 4.dp else 1.dp, end = if (last) 0.dp else 1.dp)
+                    .height(22.dp)
+                    .then(
+                        if (last) {
+                            Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text(
+                    v?.let(line.format) ?: "—",
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    fontWeight = if (last || (top != null && v == top)) FontWeight.Bold else FontWeight.Normal,
+                    color = if (v == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+// ---- La velocidad frente a los de aquí (de Claude, 0.16.2, del banco: "a quién adelanta")
+
+@Composable
+private fun SpeedCard(view: BuildView, mons: List<Mon>, onOpenMon: (Int) -> Unit) {
+    val gen = view.gen
+    val level = view.build.level
+    val mine = view.stats[5]
+    val field = remember(view.mon, mons) { SpeedTiers.field(view.mon, mons) }
+    if (field.isEmpty()) return
+    val faster = MaterialTheme.colorScheme.error
+    val slower = hitColor(Hit.SUPER)
+    Section("Velocidad", subtitle = "La suya: $mine a nivel $level. Frente a los ${field.size} Pokémon de aquí, al mismo nivel") {
+        val benches = SpeedTiers.benches(gen)
+        benches.forEach { bench ->
+            val t = remember(mine, field, level, gen, bench) { SpeedTiers.tally(mine, field, level, gen, bench) }
+            Text(
+                bench.label,
+                Modifier.padding(top = 10.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp)),
+            ) {
+                listOf(t.slower to slower, t.tie to MaterialTheme.colorScheme.outline, t.faster to faster)
+                    .filter { it.first > 0 }
+                    .forEach { (n, c) ->
+                        Box(
+                            Modifier
+                                .weight(n.toFloat())
+                                .fillMaxHeight()
+                                .background(c),
+                        )
+                    }
+            }
+            fun pct(n: Int) = "${(n * 100.0 / t.total).roundToInt()} %"
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = slower, fontWeight = FontWeight.SemiBold)) { append("Adelanta a ${t.slower} (${pct(t.slower)})") }
+                    if (t.tie > 0) append(" · empata con ${t.tie}")
+                    append(" · ")
+                    withStyle(SpanStyle(color = faster, fontWeight = FontWeight.SemiBold)) { append("le adelantan ${t.faster} (${pct(t.faster)})") }
+                },
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        // La escalera de alrededor, con la primera referencia.
+        val bench = benches.first()
+        val ladder = remember(mine, field, level, gen, bench) { SpeedTiers.ladder(mine, field, level, gen, bench) }
+        FieldLabel("Los de al lado (los otros ${bench.short})")
+        ladder.above.forEach { (m, sp) -> SpeedRow(m, sp, faster, mine = false) { onOpenMon(m.id) } }
+        SpeedRow(view.mon, mine, MaterialTheme.colorScheme.onSurface, mine = true) { }
+        ladder.ties.take(4).forEach { (m, sp) -> SpeedRow(m, sp, MaterialTheme.colorScheme.onSurfaceVariant, mine = false) { onOpenMon(m.id) } }
+        if (ladder.ties.size > 4) Note("…y ${ladder.ties.size - 4} más con $mine.")
+        ladder.below.forEach { (m, sp) -> SpeedRow(m, sp, slower, mine = false) { onOpenMon(m.id) } }
+        if (gen >= 3) {
+            val r = SpeedTiers.range(view.mon, level, gen)
+            Note("Según sus IV, EVs y naturaleza, la suya va de ${r.first} (IV 0, sin EVs, naturaleza que la baja) a ${r.last} (a tope) a nivel $level.")
+        }
+        if (gen >= 4) Note("Con Espacio Raro, al revés: mueve antes que los que le adelantan.")
+    }
+}
+
+/** Un escalón: icono, nombre y velocidad (el suyo, resaltado). */
+@Composable
+private fun SpeedRow(m: Mon, speed: Int, color: Color, mine: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 1.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .then(
+                if (mine) Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)) else Modifier.clickable(onClick = onClick),
+            )
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PokeImage(Sprites.icon(m.id, m.gen), Modifier.size(28.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (mine) "${m.displayName} (el suyo)" else m.displayName,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (mine) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            speed.toString(),
+            style = MaterialTheme.typography.bodyMedium.tabular(),
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+        )
     }
 }
 
 private val DefenderWidth = 104.dp
 private const val COMBOS_SHOWN = 20
+
+/** Cómo van las filas de la cobertura. */
+private enum class RowOrder(val label: String) {
+    /** Los tipos, en el orden de la tabla; las combinaciones, las que más Pokémon tienen primero. */
+    TABLE("Tabla"),
+    MOST("Más daño"),
+    LEAST("Menos daño"),
+}
+
+/**
+ * Ordena las filas por lo que les quita el mejor ataque (la columna "Mejor"; sin
+ * potencia, por la eficacia) y, si empatan, por lo que suman todos los ataques.
+ * Con [RowOrder.TABLE], tal como vienen (el sort es estable).
+ */
+private fun <T> sortRows(view: BuildView, dex: Dex, rows: List<T>, order: RowOrder, types: (T) -> List<PokeType>): List<T> {
+    if (order == RowOrder.TABLE) return rows
+    val keyed = rows.map { r ->
+        val t = types(r)
+        val best = view.best(dex, t)?.second ?: (view.bestTimes(dex, t) ?: 0).toDouble()
+        val sum = view.counting.sumOf { a -> a.against(a.effectiveness(dex, view.gen, t)) ?: 0.0 }
+        Triple(r, best, sum)
+    }
+    val asc = compareBy<Triple<T, Double, Double>>({ it.second }, { it.third })
+    return keyed.sortedWith(if (order == RowOrder.MOST) asc.reversed() else asc).map { it.first }
+}
+
+private fun orderNote(order: RowOrder, table: String): String = when (order) {
+    RowOrder.TABLE -> table
+    RowOrder.MOST -> "De lo que más les quita su mejor ataque a lo que menos (si empatan, por lo que suman todos)."
+    RowOrder.LEAST -> "De lo que menos les quita su mejor ataque a lo que más: lo que peor llevas, primero."
+}
 
 @Composable
 private fun DefenderLabel(types: List<PokeType>, count: Int?) {
