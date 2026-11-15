@@ -53,7 +53,9 @@ class BreedPlannerTest {
         val m = OwnedMon(2, w("Scraggy"), "Scraggy", 'M', Nature.HARDY, null, listOf(3, 31, 5, 5, 5, 10), emptySet(), false)
         val p = plan(BreedTarget(w("Scraggy").id, natures = adamant, ivs = goodIvs), listOf(f, m), setOf(BreedItems.EVERSTONE))
         val best = p.best!!
-        assertTrue(best.steps.count { it.kind == StepKind.HAVE } == 2)
+        // Los dos padres y la Piedra Eterna, con su ✓.
+        assertEquals(3, best.steps.count { it.kind == StepKind.HAVE })
+        assertTrue(best.steps.any { it.kind == StepKind.HAVE && "Piedra Eterna" in it.title })
         assertTrue(best.breed!!.rules.isNotEmpty())
         assertTrue(best.breed!!.items!!.contains("Piedra Eterna"))
         // Mejor que empezar de cero.
@@ -69,6 +71,23 @@ class BreedPlannerTest {
         assertTrue(p.best!!.steps.any { it.kind == StepKind.FATHER })
         // Y evolucionarlo, después.
         assertTrue(p.later.any { it.kind == StepKind.EVOLVE })
+    }
+
+    @Test
+    fun yourFlameBodyCounts() {
+        // Sin él, el plan va a por un Litwick con Cuerpo Llama (y lo apunta con esa habilidad).
+        val target = BreedTarget(w("Scraggy").id, natures = adamant, ivs = goodIvs)
+        val fbAbility = w("Litwick").abilities.first { it.name == "Cuerpo Llama" }.id
+        val catchFb = plan(target).best!!.steps.first { it.kind == StepKind.CATCH && it.ability != null }
+        assertEquals(fbAbility, catchFb.ability)
+        // Con el tuyo: un paso con ✓ y ya no hay que atraparlo; tarda menos.
+        val litwick = OwnedMon(4, w("Litwick"), "Litwick", null, null, fbAbility, null, emptySet(), false)
+        val with = plan(target, listOf(litwick)).best!!
+        assertTrue(with.steps.any { it.kind == StepKind.HAVE && "Cuerpo Llama" in it.title })
+        assertTrue(with.steps.none { it.kind == StepKind.CATCH && it.ability != null })
+        // Sin saber su habilidad (puede ser Absorbe Fuego), no cuenta.
+        val unknown = plan(target, listOf(litwick.copy(ability = null))).best!!
+        assertTrue(unknown.steps.none { it.kind == StepKind.HAVE })
     }
 
     @Test

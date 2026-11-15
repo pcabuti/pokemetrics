@@ -100,6 +100,18 @@ banco de ideas.
   "¡Ya lo tienes!". De Claude: atraparlo tal cual como otra forma; "Para
   criar"; Gran Encanto/Sincronía delante; esperar a más medallas solo si
   ahorra más de la mitad; "Plan para conseguirlo" desde un build.
+  APUNTAR LO QUE TIENES (suyo, 0.17.1: "marco que ya tengo un Litwick, pero no
+  me sale el check... ¿cómo marco que ya tengo un Pokémon con un movimiento
+  huevo?"): el cuadro "Apuntar uno tuyo" (`AddMineForm`, aparte para las
+  capturas) pide la habilidad (desde "Ya lo tengo", ya puesta la que hacía
+  falta: `PlanStep.ability`) y los movimientos huevo del plan que sabe (las
+  crías del plan, ya marcados). Una habilidad sin decir NO es la primera de
+  la especie: es desconocida (salvo si solo puede tener una), y no cuenta
+  para Cuerpo Llama, Sincronía, Gran Encanto ni la que pides; en la página
+  de uno tuyo, entonces, ninguna marcada. Lo tuyo que el plan usa sale con
+  ✓ (los padres, el de Cuerpo Llama y la Piedra Eterna). Los demás
+  movimientos, en su página (Ataques); un padre de movimientos huevo tiene
+  que estar apuntado como macho.
   LA CRÍA DE IVs (`model/IvBreeder.kt`): proceso de decisión de Markov
   resuelto exacto: estado = qué stats valen en cada padre (bits) + naturaleza
   buena de cada uno (con piedra) + si cada padre ya es una cría (capas: la
@@ -917,6 +929,10 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.17.1** (`versionCode` 31; ARREGLO). Su lista (en castellano):
+  el ✓ del Litwick que no salía y cómo apuntar uno con un movimiento huevo
+  (ver "APUNTAR LO QUE TIENES"). De Claude: la Piedra Eterna con ✓, la
+  habilidad desconocida en su página. Espera que la pruebe.
 - Versión **0.17.0** (`versionCode` 30; se publicó antes como 29 y se rehízo
   tras mirar las capturas: "en lugar del padre", "At bueno", lo que cuesta
   cada cosa en positivo, las otras formas "sin Cuerpo Llama", las capturas
@@ -1268,3 +1284,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   tienes, y el plan más rápido paso a paso (capturas, Piedra Eterna, Cuerpo
   Llama, padre de los movimientos huevo, la cría de IVs resuelta con qué crías
   quedarse), con lo que cuesta cada condición.
+- 0.17.1 — al apuntar uno tuyo, su habilidad y los movimientos huevo que sabe;
+  lo tuyo que usa el plan (Cuerpo Llama, Piedra Eterna), con su ✓.

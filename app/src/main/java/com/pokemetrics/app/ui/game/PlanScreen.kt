@@ -272,10 +272,10 @@ fun PlanScreen(
         AddMineDialog(
             prefill = pre,
             mons = mons,
-            gen = mon?.gen ?: 5,
+            eggMoves = d?.let { dx -> plan?.eggMoves.orEmpty().map { it to dx.moveName(it) } }.orEmpty(),
             onDismiss = { adding = null },
-            onSave = { m, g, n, ivs, moves, other ->
-                vm.addMine(m, g, n, null, ivs, moves, other)
+            onSave = { a ->
+                a.mon?.let { m -> vm.addMine(m, a.gender, a.nature, a.ability, a.ivs, a.moves, a.otherOt) }
                 adding = null
             },
         )
@@ -283,7 +283,7 @@ fun PlanScreen(
 }
 
 /** Lo que se rellena de primeras al apuntar algo conseguido. */
-internal data class AddPrefill(val mon: Int?, val gender: Char?, val moves: List<Int>)
+internal data class AddPrefill(val mon: Int?, val gender: Char?, val moves: List<Int>, val ability: Int? = null)
 
 /** "Ya lo tengo" de un paso: apuntar en Tus Pokémon lo atrapado o la cría (con lo que se sabe de primeras). */
 private fun doneAction(s: PlanStep, target: BreedTarget, mon: Mon?, plan: BreedPlan?, open: (AddPrefill) -> Unit): (() -> Unit)? {
@@ -296,9 +296,11 @@ private fun doneAction(s: PlanStep, target: BreedTarget, mon: Mon?, plan: BreedP
         StepKind.CATCH, StepKind.FATHER -> ({
             // El padre de los movimientos huevo, con ellos ya sabidos.
             val moves = if (s.kind == StepKind.FATHER) plan?.eggMoves.orEmpty() else emptyList()
-            open(AddPrefill(s.mon, gender, moves))
+            // La habilidad que hacía falta (el de Cuerpo Llama), ya puesta.
+            open(AddPrefill(s.mon, gender, moves, s.ability))
         })
-        StepKind.BREED -> ({ open(AddPrefill(s.mon ?: mon?.id, null, emptyList())) })
+        // Una cría del plan: con el padre que los sabe, nace con los movimientos huevo.
+        StepKind.BREED -> ({ open(AddPrefill(s.mon ?: mon?.id, null, plan?.eggMoves.orEmpty())) })
         else -> null
     }
 }
@@ -576,7 +578,7 @@ private fun HaveCard(
         }
         FieldLabel("Tus Pokémon")
         Text(
-            "Los de Tus Pokémon (en Partida) cuentan solos: los que pueden ser padres, un Ditto, uno con Cuerpo Llama, Sincronía o Gran Encanto para ir delante.",
+            "Los de Tus Pokémon (en Partida) cuentan solos: los que pueden ser padres (con su sexo), un Ditto, uno con Cuerpo Llama, Sincronía o Gran Encanto (con su habilidad puesta) y un macho que ya sepa los movimientos huevo (puestos en sus movimientos).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -952,76 +954,26 @@ private fun HowCard(gen: Int) {
 // ---- Apuntar lo conseguido
 
 /**
- * Apuntar un Pokémon tuyo (lo atrapado o una cría): Pokémon, sexo,
- * naturaleza, sus IV si los sabes y si es de otro entrenador. Va a Tus Pokémon.
+ * Apuntar uno tuyo (desde "Ya lo tengo" o "Apuntar uno que tengo"): qué es, su
+ * sexo, su habilidad, su naturaleza, los movimientos huevo del plan que ya
+ * sabe, sus IV si los sabes y si es de otro entrenador. Va a Tus Pokémon.
  */
 @Composable
 internal fun AddMineDialog(
     prefill: AddPrefill,
     mons: List<Mon>,
-    gen: Int,
+    eggMoves: List<Pair<Int, String>>,
     onDismiss: () -> Unit,
-    onSave: (mon: Int, gender: Char?, nature: Nature?, ivs: List<Int>?, moves: List<Int>, otherOt: Boolean) -> Unit,
+    onSave: (AddMine) -> Unit,
 ) {
-    var monId by remember { mutableStateOf(prefill.mon) }
-    var gender by remember { mutableStateOf(prefill.gender) }
-    var nature by remember { mutableStateOf<Nature?>(null) }
-    var knowIvs by remember { mutableStateOf(false) }
-    var ivs by remember { mutableStateOf(List(6) { 31 }) }
-    var other by remember { mutableStateOf(false) }
-    val mon = monId?.let { id -> mons.firstOrNull { it.id == id } }
+    var value by remember { mutableStateOf(AddMine(prefill.mon, prefill.gender, prefill.ability, null, null, prefill.moves, false)) }
+    val mon = value.mon?.let { id -> mons.firstOrNull { it.id == id } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Apuntar uno tuyo") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (mon == null) {
-                    MonSearch(mons, placeholder = "Qué Pokémon: nombre o número", max = 5) { m -> monId = m.id }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PokeImage(Sprites.icon(mon.id, mon.gen), Modifier.size(40.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(mon.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        TextButton(onClick = { monId = null }) { Text("Otro") }
-                    }
-                    if (mon.genderRate in 1..7) {
-                        FieldLabel("Sexo")
-                        Segmented(listOf<Pair<Char?, String>>(null to "No sé", 'M' to "Macho", 'F' to "Hembra"), gender, Modifier.fillMaxWidth()) { gender = it }
-                    }
-                }
-                FieldLabel("Naturaleza", hint = nature?.label ?: "Toca la suya.")
-                NatureGrid(nature) { n -> nature = if (nature == n) null else n }
-                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sé sus IV", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Switch(checked = knowIvs, onCheckedChange = { knowIvs = it })
-                }
-                if (knowIvs) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        STATS.forEachIndexed { s, name ->
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                NumberField(ivs[s], 0..31, Modifier.fillMaxWidth()) { v -> ivs = ivs.toMutableList().also { it[s] = v } }
-                            }
-                        }
-                    }
-                } else {
-                    Text(
-                        "Si no, el plan cuenta con que pueden ser cualquiera.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("De otro entrenador", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "De un intercambio o traído de otro juego: con él salen más huevos.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = other, onCheckedChange = { other = it })
-                }
+                AddMineForm(value, mons, eggMoves) { value = it }
             }
         },
         confirmButton = {
@@ -1033,15 +985,107 @@ internal fun AddMineDialog(
                             0 -> 'M'
                             8 -> 'F'
                             -1 -> null
-                            else -> gender
+                            else -> value.gender
                         }
-                        onSave(mon.id, g, nature, if (knowIvs) ivs else null, prefill.moves, other)
+                        onSave(value.copy(gender = g))
                     }
                 },
             ) { Text("Apuntar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
+}
+
+/** Lo que se apunta de uno tuyo. `ability` null: no la sabes; `ivs` null: no los sabes. */
+internal data class AddMine(
+    val mon: Int?,
+    val gender: Char?,
+    val ability: Int?,
+    val nature: Nature?,
+    val ivs: List<Int>?,
+    val moves: List<Int>,
+    val otherOt: Boolean,
+)
+
+/** El formulario de [AddMineDialog], aparte para verlo en las capturas. */
+@Composable
+internal fun AddMineForm(value: AddMine, mons: List<Mon>, eggMoves: List<Pair<Int, String>>, onChange: (AddMine) -> Unit) {
+    val mon = value.mon?.let { id -> mons.firstOrNull { it.id == id } }
+    if (mon == null) {
+        MonSearch(mons, placeholder = "Qué Pokémon: nombre o número", max = 5) { m ->
+            // Otro Pokémon: su habilidad ya no vale (salvo si solo tiene una).
+            onChange(value.copy(mon = m.id, ability = m.abilities.filter { !it.hidden }.map { it.id }.distinct().singleOrNull()))
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PokeImage(Sprites.icon(mon.id, mon.gen), Modifier.size(40.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(mon.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = { onChange(value.copy(mon = null, ability = null)) }) { Text("Otro") }
+        }
+        if (mon.genderRate in 1..7) {
+            FieldLabel("Sexo")
+            Segmented(listOf<Pair<Char?, String>>(null to "No sé", 'M' to "Macho", 'F' to "Hembra"), value.gender, Modifier.fillMaxWidth()) {
+                onChange(value.copy(gender = it))
+            }
+        }
+        // Habilidad: la que cuenta para Cuerpo Llama, Sincronía, Gran Encanto o la que pides.
+        val abilities = mon.abilities.distinctBy { it.id }
+        if (abilities.size > 1) {
+            FieldLabel("Habilidad", hint = if (value.ability == null) "Toca la suya: sin ella, el plan no cuenta con su habilidad." else null)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                abilities.forEach { a ->
+                    Pill(a.name + if (a.hidden) " (oculta)" else "", value.ability == a.id) {
+                        onChange(value.copy(ability = if (value.ability == a.id) null else a.id))
+                    }
+                }
+            }
+        }
+    }
+    FieldLabel("Naturaleza", hint = value.nature?.label ?: "Toca la suya.")
+    NatureGrid(value.nature) { n -> onChange(value.copy(nature = if (value.nature == n) null else n)) }
+    // Los movimientos huevo del plan: si ya los sabe, puede ser el padre (o ya es lo que buscas).
+    if (eggMoves.isNotEmpty()) {
+        FieldLabel("Movimientos huevo que sabe", hint = "Un macho que los sepa los pasa a las crías. Los demás movimientos, en su página.")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            eggMoves.forEach { (id, name) ->
+                val on = id in value.moves
+                Pill(name, on) { onChange(value.copy(moves = if (on) value.moves - id else value.moves + id)) }
+            }
+        }
+    }
+    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Sé sus IV", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = value.ivs != null, onCheckedChange = { on -> onChange(value.copy(ivs = if (on) List(6) { 31 } else null)) })
+    }
+    val ivs = value.ivs
+    if (ivs != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            STATS.forEachIndexed { s, name ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    NumberField(ivs[s], 0..31, Modifier.fillMaxWidth()) { v -> onChange(value.copy(ivs = ivs.toMutableList().also { it[s] = v })) }
+                }
+            }
+        }
+    } else {
+        Text(
+            "Si no, el plan cuenta con que pueden ser cualquiera.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("De otro entrenador", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "De un intercambio o traído de otro juego: con él salen más huevos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = value.otherOt, onCheckedChange = { onChange(value.copy(otherOt = it)) })
+    }
 }
 
 /** El resumen de un plan en la lista: naturaleza, IV que pide y movimientos. */

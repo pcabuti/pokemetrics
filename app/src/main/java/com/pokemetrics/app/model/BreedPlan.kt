@@ -139,6 +139,8 @@ data class PlanStep(
     val zone: Int? = null,
     /** "Con 3 medallas", "Tras la historia": cuándo se puede. */
     val access: String? = null,
+    /** La habilidad que tiene que tener lo que se consigue (Cuerpo Llama...), para apuntarlo con ella. */
+    val ability: Int? = null,
 )
 
 /** Lo de la cría de IVs: cuántos huevos, cuánto tarda y qué crías quedarse. */

@@ -303,7 +303,7 @@ object BreedPlanner {
             }
             val label = "tu ${o.label}$sex" + (o.nature?.let { " (${it.label})" } ?: "")
             val lines = buildList {
-                if (o.ivs == null && statIdx.isNotEmpty()) add("No sé sus IV: mándame capturas o ponlos en Tus Pokémon.")
+                if (o.ivs == null && statIdx.isNotEmpty()) add("No sé sus IV: cuando los sepas, ponlos en Tus Pokémon.")
                 if (o.otherOt) add("De otro entrenador: hay más huevos.")
             }
             return Parent(
@@ -660,7 +660,8 @@ object BreedPlanner {
                 o.mon.id in line &&
                     (target.gender == null || o.gender == target.gender) &&
                     (target.natures.isEmpty() || o.nature in target.natures) &&
-                    (slot == null || o.mon.abilities.filter { !it.hidden }.indexOfFirst { it.id == (o.ability ?: o.mon.abilities.first().id) } == slot) &&
+                    // Una habilidad que no sabemos no cumple la que pides.
+                    (slot == null || (o.ability != null && o.mon.abilities.filter { !it.hidden }.indexOfFirst { it.id == o.ability } == slot)) &&
                     (statIdx.isEmpty() || (o.ivs != null && statIdx.all { target.ivs[it].accepts(o.ivs[it]) })) &&
                     o.moves.containsAll(eggMoves)
             } ?: return null
@@ -835,6 +836,13 @@ object BreedPlanner {
         /** El detalle de una forma: sus pasos, la cría y su tiempo (con simulación). */
         fun option(c: Combo, solver: IvSolver, fb: Boolean, label: String, egg: Mon, fbCatch: Catch? = null, simulate: Boolean = true): PlanOption {
             val steps = ArrayList<PlanStep>()
+            // Lo que ya tienes y el plan usa, con su ✓: el de Cuerpo Llama y la Piedra Eterna.
+            if (fb && fbCatch == null) hatchHelper?.let { h ->
+                steps += PlanStep(StepKind.HAVE, "Ya tienes ${h.label} con ${dex.abilityName(h.ability!!)}", listOf(HALF_STEPS), mon = h.mon.id)
+            }
+            if (c.everstone && c.everSteps.isEmpty() && BreedItems.EVERSTONE in input.items) {
+                steps += PlanStep(StepKind.HAVE, "Ya tienes una Piedra Eterna", listOf("En la cría, abajo, dónde ponerla."))
+            }
             steps += c.everSteps
             if (fbCatch != null) {
                 steps += PlanStep(
@@ -842,6 +850,7 @@ object BreedPlanner {
                     listOf(HALF_STEPS, "${fbCatch.where}.", catchLine(fbCatch)),
                     fbCatch.seconds, mon = fbCatch.mon.id, zone = fbCatch.view.index,
                     access = if (fbCatch.now) null else Zones.accessLabel(fbCatch.view.order),
+                    ability = fbCatch.mon.abilities.first { it.id in HATCH_HELPERS }.id,
                 )
             }
             steps += c.f.steps

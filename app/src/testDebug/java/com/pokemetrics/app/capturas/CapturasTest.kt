@@ -9,6 +9,8 @@ import android.view.PixelCopy
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -66,6 +68,8 @@ import com.pokemetrics.app.model.ZoneQuery
 import com.pokemetrics.app.model.ZoneRef
 import com.pokemetrics.app.ui.AppNavHost
 import com.pokemetrics.app.model.EvTraining
+import com.pokemetrics.app.ui.game.AddMine
+import com.pokemetrics.app.ui.game.AddMineForm
 import com.pokemetrics.app.ui.game.EvGoalForm
 import com.pokemetrics.app.ui.game.PlanScreen
 import com.pokemetrics.app.ui.game.GameScreen
@@ -1536,12 +1540,39 @@ class CapturasTest {
         // Una Scraggy Firme y un Mienfoo que ya sabe Puño Drenaje, con sus IV; y la Piedra Eterna.
         vm.addMine(559, 'F', Nature.ADAMANT, null, listOf(31, 20, 5, 5, 5, 28), emptyList(), false)
         vm.addMine(619, 'M', Nature.HARDY, null, listOf(3, 31, 5, 5, 5, 10), listOf(drain), false)
+        // Y un Litwick con Cuerpo Llama: sale con su ✓, como la Piedra Eterna.
+        val flameBody = vm.mons.value.first { it.id == 607 }.abilities.first { it.name == "Cuerpo Llama" }.id
+        vm.addMine(607, null, null, flameBody, null, emptyList(), false)
         vm.toggleBreedItem("white", "everstone")
         val id = scraggyPlan(vm, drainPunch = true)
         screen { PlanScreen(vm, id, {}, {}, {}) }
         waitPlan(vm, id)
         scrollToItem(2)
         shot("150-plan-con-tus-padres")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun apuntarUnoTuyo() {
+        val vm = vm()
+        val mons = vm.mons.value
+        val litwick = mons.first { it.id == 607 }
+        val drain = vm.dex.value!!.moves.first { it.k == "drain-punch" }
+        screen {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.padding(24.dp)) {
+                    // Desde "Ya lo tengo" del Litwick: con Cuerpo Llama ya puesto.
+                    AddMineForm(
+                        AddMine(607, null, litwick.abilities.first { it.name == "Cuerpo Llama" }.id, null, null, emptyList(), false),
+                        mons, emptyList(),
+                    ) {}
+                    Spacer(Modifier.height(32.dp))
+                    // "Apuntar uno que tengo": un Mienfoo macho que ya sabe Puño Drenaje.
+                    AddMineForm(AddMine(619, 'M', null, null, null, listOf(drain.id), false), mons, listOf(drain.id to drain.n)) {}
+                }
+            }
+        }
+        shot("153-apuntar-uno-tuyo")
     }
 
     @Test

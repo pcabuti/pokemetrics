@@ -798,7 +798,8 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
                     else -> null
                 },
                 nature = b.nature,
-                ability = b.ability ?: m.abilities.firstOrNull()?.id,
+                // Sin decir: la suya si solo puede tener una; si no, no la sabemos (no la primera).
+                ability = b.ability ?: m.abilities.filter { !it.hidden }.map { it.id }.distinct().singleOrNull(),
                 ivs = if (b.ivsKnown) b.ivs else null,
                 moves = b.moves.filterNotNull().toSet(),
                 otherOt = b.otherOt,

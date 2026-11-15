@@ -262,6 +262,9 @@ fun BuildScreen(
                     onPickItem = onPickItem,
                     nick = if (build.mine) build.nick ?: "" else null,
                     onNick = { t -> update { it.copy(nick = t.ifBlank { null }) } },
+                    // Uno tuyo sin habilidad puesta: no la sabemos (el plan de cría no cuenta con ella).
+                    abilityUnknown = build.mine && build.ability == null &&
+                        mon.abilities.filter { !it.hidden }.map { it.id }.distinct().size > 1,
                 )
             }
             if (build.mine && view.gen >= 3) {
@@ -396,6 +399,7 @@ private fun HeaderCard(
     onPickItem: () -> Unit,
     nick: String? = null,
     onNick: (String) -> Unit = {},
+    abilityUnknown: Boolean = false,
 ) {
     val mon = view.mon
     val gen = view.gen
@@ -431,10 +435,13 @@ private fun HeaderCard(
             }
         }
         if (gen >= 3 && mon.abilities.isNotEmpty()) {
-            FieldLabel("Habilidad")
+            FieldLabel(
+                "Habilidad",
+                hint = if (abilityUnknown) "¿Cuál tiene? Sin ella, los planes de cría no cuentan con su habilidad (Cuerpo Llama, Sincronía...); los ataques, con ${view.ability?.name}." else null,
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 mon.abilities.forEach { a ->
-                    Pill(if (a.hidden) "${a.name} (oculta)" else a.name, view.ability?.id == a.id) { onAbility(a.id) }
+                    Pill(if (a.hidden) "${a.name} (oculta)" else a.name, !abilityUnknown && view.ability?.id == a.id) { onAbility(a.id) }
                 }
             }
             if (view.abilityMissing) {
