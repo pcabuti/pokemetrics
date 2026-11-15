@@ -96,10 +96,22 @@ data class Build(
     val ivsKnown: Boolean = false,
     /** De otro entrenador (otro ID): con él salen más huevos (0.17.0). */
     val otherOt: Boolean = false,
+    /**
+     * Por hueco, el caso elegido de un ataque de potencia variable (0.17.2: el
+     * peso del rival en Hierba Lazo, atacar segundo con Vendetta...); null: el
+     * de primeras.
+     */
+    val cases: List<String?> = List(4) { null },
 ) {
     val evTotal: Int get() = evs.sum()
 
-    fun withMove(slot: Int, move: Int?): Build = copy(moves = moves.toMutableList().also { it[slot] = move })
+    /** Otro movimiento en el hueco: su caso vuelve al de primeras. */
+    fun withMove(slot: Int, move: Int?): Build = copy(
+        moves = moves.toMutableList().also { it[slot] = move },
+        cases = cases.toMutableList().also { it[slot] = null },
+    )
+
+    fun withCase(slot: Int, key: String?): Build = copy(cases = cases.toMutableList().also { it[slot] = key })
 
     companion object {
         /** El de la Metro Batalla (y del Combate Club): de primeras, nivel 50. */

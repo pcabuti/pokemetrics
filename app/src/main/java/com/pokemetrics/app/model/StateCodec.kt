@@ -375,6 +375,7 @@ object StateCodec {
                 b.gender?.let { put("gender", it.toString()) }
                 if (b.ivsKnown) put("ivsKnown", true)
                 if (b.otherOt) put("otherOt", true)
+                if (b.cases.any { it != null }) put("cases", JsonArray(b.cases.map { k -> k?.let { JsonPrimitive(it) } ?: JsonNull }))
             }
         },
     ).toString()
@@ -389,6 +390,7 @@ object StateCodec {
             val moves = o.list("moves").map { (it as? JsonPrimitive)?.intOrNull }.take(4)
             val ivs = o.list("ivs").mapNotNull { (it as? JsonPrimitive)?.intOrNull }
             val evs = o.list("evs").mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+            val cases = o.list("cases").map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.take(4)
             Build(
                 id = id,
                 mon = mon,
@@ -413,6 +415,7 @@ object StateCodec {
                 gender = o.string("gender")?.firstOrNull()?.takeIf { it == 'M' || it == 'F' },
                 ivsKnown = o.bool("ivsKnown") ?: false,
                 otherOt = o.bool("otherOt") ?: false,
+                cases = cases + List(4 - cases.size) { null },
             )
         }.distinctBy { it.id }
     }

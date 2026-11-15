@@ -438,6 +438,20 @@ banco de ideas.
   cuenta en cada cifra solo si esa potencia es 60 o menos. Lo de dónde está
   el rival (Excavar, Buceo, Vuelo, Reducción), como nota concreta. Con el
   interruptor de Ataque/At. Esp., el lado fuerte también lo dice (×1).
+  ELEGIR EL CASO (suyo, 0.17.2: "Cambio el approach, debe permitir cambiar o
+  settear el ataque. Por ejemplo en Hierba Lazo debería poder seleccionar
+  cuál de todas sus potencias mostrar en ese momento. O en Vendetta,
+  seleccionar si quiero que se le aplique el bonus de atacar segundo"): cada
+  grupo de arriba da sus casos (`PowerOption`: potencia, lo que la
+  multiplica, el tipo si cambia, qué parte de los de aquí) como fichas bajo el
+  ataque (`OptionsView`); el elegido (`Build.cases`, uno por hueco; cambiar el
+  movimiento lo vuelve a null) es la línea principal: la tabla, la
+  cobertura, "Mejor" y la estadística. De primeras, lo de antes (la media,
+  lo normal, la 1.ª vez; Azote, ninguno: no cuenta hasta elegirlo); tocar el
+  elegido otra vez vuelve al de primeras. De Claude: la media se queda como
+  un caso más; Meteorobola con un clima golpea con su tipo (y la cobertura
+  es la de ese tipo); lo de dónde está el rival (Terremoto contra Excavar...)
+  también se elige; Giro Bola por cuántas veces es más rápido el rival.
   En la cobertura del build, la columna "Mejor" (suyo, 0.13.1: "el valor más
   alto que recibe de los ataques cada tipo"; tocarla ordena los tipos de lo
   que peor llevas a lo que mejor) y, en cada fila, el ataque que lo da,
@@ -929,6 +943,11 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.17.2** (`versionCode` 32; ARREGLO). Su petición (en
+  castellano): elegir el caso de los ataques de potencia variable en el build
+  (ver "ELEGIR EL CASO"). De Claude: la media como un caso, Meteorobola con
+  su tipo, Terremoto contra Excavar y compañía, el título de los pasos sin
+  icono en su sitio. Espera que la pruebe.
 - Versión **0.17.1** (`versionCode` 31; ARREGLO). Su lista (en castellano):
   el ✓ del Litwick que no salía y cómo apuntar uno con un movimiento huevo
   (ver "APUNTAR LO QUE TIENES"). De Claude: la Piedra Eterna con ✓, la
@@ -1286,3 +1305,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   quedarse), con lo que cuesta cada condición.
 - 0.17.1 — al apuntar uno tuyo, su habilidad y los movimientos huevo que sabe;
   lo tuyo que usa el plan (Cuerpo Llama, Piedra Eterna), con su ✓.
+- 0.17.2 — en el build, el caso de cada ataque de potencia variable se elige
+  (el peso del rival, atacar segundo, el clima, el turno...) y es el que
+  cuenta en la tabla y la cobertura.

@@ -722,7 +722,7 @@ private fun StepCard(
                             .clickable(enabled = onMon != null) { onMon?.invoke() },
                     )
                     Spacer(Modifier.width(6.dp))
-                }
+                } ?: Spacer(Modifier.width(42.dp)) // Sin Pokémon (la Piedra Eterna): el título, en su sitio igual.
                 Text(
                     step.title,
                     Modifier.weight(1f),

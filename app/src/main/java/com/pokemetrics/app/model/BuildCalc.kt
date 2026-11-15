@@ -42,6 +42,24 @@ data class PowerLine(
 data class PowerShare(val power: String, val condition: String, val share: Double? = null)
 
 /**
+ * Un caso que se elige de un ataque de potencia variable (suyo, 0.17.2: "en
+ * Hierba Lazo debería poder seleccionar cuál de todas sus potencias mostrar...
+ * en Vendetta, si quiero que se le aplique el bonus de atacar segundo"): su
+ * potencia (por golpe), lo que la multiplica, cuándo es, con qué tipo golpea si
+ * cambia (Meteorobola) y qué parte de los Pokémon de aquí (o del azar) cae ahí.
+ */
+data class PowerOption(
+    val key: String,
+    val label: String,
+    val power: Double,
+    val times: Double,
+    /** Es una media (contra los de aquí, o del azar). */
+    val approx: Boolean = false,
+    val type: PokeType? = null,
+    val share: Double? = null,
+)
+
+/**
  * Un ataque de un build, ya resuelto (suyo, 0.13.0: "visualizar los 4
  * movimientos, qué potencia final tienen según si es superefectivo, normal o
  * poco eficaz, y STAB si aplica, etc."): con qué tipo y categoría golpea, su
@@ -79,6 +97,10 @@ class BuildAttack(
     /** De qué depende su potencia: cada caso (con cuántos, si se sabe). */
     val spread: List<PowerShare> = emptyList(),
     val spreadTitle: String? = null,
+    /** Los casos que se eligen (0.17.2): el elegido es [main]. */
+    val options: List<PowerOption> = emptyList(),
+    /** La clave del caso que cuenta (null: ninguno, como Azote hasta que se dice con cuántos PS). */
+    val chosen: String? = null,
 ) {
     /** Cuenta para la cobertura: hace daño y su tipo cambia el daño. */
     val counts: Boolean
@@ -276,7 +298,7 @@ object BuildCalc {
             field = field,
         )
         val missing = b.moves.map { id -> id != null && dex.move(id, gen) == null }
-        val attacks = b.moves.map { id -> id?.let { dex.move(it, gen) }?.let { attack(it, ctx) } }
+        val attacks = b.moves.mapIndexed { slot, id -> id?.let { dex.move(it, gen) }?.let { attack(it, ctx, b.cases.getOrNull(slot)) } }
         return BuildView(
             build = b,
             mon = mon,
@@ -314,9 +336,9 @@ object BuildCalc {
 
     /** Un ataque del build: tipo, categoría, potencia y lo que la multiplica. */
     fun attack(move: Move, b: Build, mon: Mon, dex: Dex, statFactor: Boolean = false, field: List<Mon> = emptyList()): BuildAttack =
-        of(b.copy(moves = listOf(move.id, null, null, null)), mon, dex, statFactor, field).attacks[0]!!
+        of(b.copy(moves = listOf(move.id, null, null, null), cases = List(4) { null }), mon, dex, statFactor, field).attacks[0]!!
 
-    private fun attack(m: Move, c: Ctx): BuildAttack {
+    private fun attack(m: Move, c: Ctx, caseKey: String?): BuildAttack {
         val notes = ArrayList<String>()
         var type = m.type
         var basePower = m.power
@@ -498,27 +520,37 @@ object BuildCalc {
         if (m.typeless && kind != AttackKind.STATUS) notes += "Sin tipo: ×1 contra todo"
         if (c.ability == SCRAPPY && (type.key == "normal" || type.key == "fighting")) notes += "Da a los Fantasma (${c.abilityName})"
 
+        // El caso elegido (o el de primeras); si golpea con otro tipo (Meteorobola con sol), todo con ese tipo.
+        val options = v?.options.orEmpty()
+        val chosen = options.firstOrNull { it.key == caseKey } ?: options.firstOrNull { it.key == v?.defaultKey }
+        val finalType = chosen?.type ?: type
+        val finalCategory = if (chosen?.type != null) categoryOf(finalType) else category
+        val (finalFactors, finalSuper, finalResisted) =
+            if (chosen?.type != null) factorsFor(finalType, finalCategory, chosen.power.toInt()) else Triple(factors, superFactor, resistedFactor)
         val main = when {
+            options.isNotEmpty() -> chosen?.let { PowerLine(null, it.power, it.times, it.approx, it.type) }
             v != null -> v.main
             damaging && basePower != null -> PowerLine(null, basePower.toDouble(), times)
             else -> null
         }
         return BuildAttack(
             move = m,
-            type = type,
-            category = category,
+            type = finalType,
+            category = finalCategory,
             kind = kind,
             basePower = basePower,
             hits = hits,
-            factors = factors,
-            superFactor = superFactor,
-            resistedFactor = resistedFactor,
+            factors = finalFactors,
+            superFactor = finalSuper,
+            resistedFactor = finalResisted,
             notes = notes,
-            hitsGhosts = c.ability == SCRAPPY && (type.key == "normal" || type.key == "fighting"),
+            hitsGhosts = c.ability == SCRAPPY && (finalType.key == "normal" || finalType.key == "fighting"),
             main = main,
             extra = v?.extra.orEmpty(),
             spread = v?.spread.orEmpty(),
             spreadTitle = v?.title,
+            options = options,
+            chosen = chosen?.key,
         )
     }
 
@@ -529,7 +561,13 @@ object BuildCalc {
         val spread: List<PowerShare> = emptyList(),
         val title: String? = null,
         val notes: List<String> = emptyList(),
+        /** Los casos que se eligen (0.17.2) y el de primeras (null: ninguno). */
+        val options: List<PowerOption> = emptyList(),
+        val defaultKey: String? = null,
     )
+
+    /** La clave del caso "la media" (contra los de aquí, o del azar). */
+    const val MEAN = "media"
 
     /**
      * Un criterio para cada grupo de casos (fórmulas de Showdown, por
@@ -557,7 +595,21 @@ object BuildCalc {
             val avg = powers.map { p -> p * timesFor(type, p) }.average()
             return PowerLine(null, if (plain > 0) avg / plain else 0.0, plain, approx = true)
         }
-        fun doubled(label: String) = basePower?.let { Variants(line(null, it), listOf(line(label, it * 2))) }
+        // Los casos que se eligen: uno por potencia (con qué parte de los de aquí cae ahí) y la media.
+        fun opt(key: String, label: String, power: Int, share: Double? = null) =
+            PowerOption(key, label, power.toDouble(), timesFor(type, power), share = share)
+        fun meanOpt(powers: List<Int>, label: String): PowerOption {
+            val l = meanLine(powers)
+            return PowerOption(MEAN, label, l.power, l.times, approx = true)
+        }
+        fun shareOf(powers: List<Int>, p: Int): Double? = if (powers.isEmpty()) null else powers.count { it == p }.toDouble() / powers.size
+        /** Lo normal y el doble (Vendetta atacando segundo, Fachada con un estado...): de primeras, lo normal. */
+        fun doubled(normal: String, label: String) = basePower?.let {
+            Variants(
+                line(null, it), listOf(line(label, it * 2)),
+                options = listOf(opt("x1", normal, it), opt("x2", label, it * 2)), defaultKey = "x1",
+            )
+        }
         fun pct(x: Double): String = "${decimal(x)} %"
         fun shares(powers: List<Int>, label: (Int) -> String): List<PowerShare> =
             powers.groupingBy { it }.eachCount().toSortedMap()
@@ -568,23 +620,27 @@ object BuildCalc {
             // Peso del rival.
             "low-kick", "grass-knot" -> {
                 if (basePower != null) return null // Patada Baja, 50 en la Gen 1-2
-                if (field.isEmpty()) return null
                 val powers = field.map { weightPower(it.weight) }
                 Variants(
-                    main = meanLine(powers),
+                    main = if (powers.isEmpty()) null else meanLine(powers),
                     spread = shares(powers) { p -> WEIGHT_LABEL.getValue(p) },
-                    title = "Según el peso del rival · media contra $here",
+                    title = "Según el peso del rival" + if (powers.isEmpty()) "" else " · el %, cuántos de $here",
+                    options = listOfNotNull(powers.takeIf { it.isNotEmpty() }?.let { meanOpt(it, "Media de los de aquí") }) +
+                        WEIGHT_LABEL.keys.sorted().map { p -> opt("$p", WEIGHT_LABEL.getValue(p), p, shareOf(powers, p)) },
+                    defaultKey = if (powers.isEmpty()) null else MEAN,
                 )
             }
             // Peso de los dos.
             "heavy-slam", "heat-crash" -> {
-                if (field.isEmpty()) return null
                 val mine = c.mon.weight
                 val powers = field.map { ratioPower(mine, it.weight) }
                 Variants(
-                    main = meanLine(powers),
+                    main = if (powers.isEmpty()) null else meanLine(powers),
                     spread = shares(powers) { p -> RATIO_LABEL.getValue(p) },
-                    title = "Según lo que pesa (${decimal(mine / 10.0)} kg) frente al rival · media contra $here",
+                    title = "Según lo que pesa (${decimal(mine / 10.0)} kg) frente al rival" + if (powers.isEmpty()) "" else " · el %, cuántos de $here",
+                    options = listOfNotNull(powers.takeIf { it.isNotEmpty() }?.let { meanOpt(it, "Media de los de aquí") }) +
+                        RATIO_LABEL.keys.sorted().map { p -> opt("$p", RATIO_LABEL.getValue(p), p, shareOf(powers, p)) },
+                    defaultKey = if (powers.isEmpty()) null else MEAN,
                 )
             }
             // Velocidad: la suya de verdad frente a la de los rivales al mismo nivel (IV 31, sin EV ni naturaleza).
@@ -604,11 +660,21 @@ object BuildCalc {
                 } else {
                     shares(powers) { p -> ELECTRO_LABEL.getValue(p) }
                 }
+                val options = if (gyro) {
+                    // 25 × la del rival / la suya + 1, hasta 150.
+                    listOf(0.5 to "Rival la mitad de rápido", 1.0 to "Rival igual de rápido", 2.0 to "Rival el doble de rápido",
+                        3.0 to "Rival 3 veces más rápido", 4.0 to "Rival 4 veces más rápido", 6.0 to "Rival 6 veces más rápido o más")
+                        .map { (r, label) -> opt("r$r", label, minOf(150, (25 * r).toInt() + 1)) }
+                } else {
+                    ELECTRO_LABEL.keys.sorted().map { p -> opt("$p", ELECTRO_LABEL.getValue(p), p, shareOf(powers, p)) }
+                }
                 Variants(
                     main = meanLine(powers),
                     spread = spread,
                     title = "Según la velocidad: la suya (${mine}) frente a la de $here, a nivel ${c.build.level} " +
-                        "con IV 31, sin EV ni naturaleza · la media",
+                        "con IV 31, sin EV ni naturaleza",
+                    options = listOf(meanOpt(powers, "Media de los de aquí")) + options,
+                    defaultKey = MEAN,
                 )
             }
             // Sus PS.
@@ -622,7 +688,9 @@ object BuildCalc {
                     main = null,
                     extra = listOf(line("Con menos del ${pct(cuts[0] * 100.0 / k)} de PS", 200)),
                     spread = spread,
-                    title = "Según los PS que le quedan",
+                    title = "Según los PS que le quedan: toca con cuántos para contarlo",
+                    options = cuts.mapIndexed { i, cut -> opt("${powers[i]}", "PS por debajo del ${pct(cut * 100.0 / k)}", powers[i]) } +
+                        opt("20", "Más PS", 20),
                 )
             }
             "eruption", "water-spout" -> Variants(
@@ -630,6 +698,8 @@ object BuildCalc {
                 extra = listOf(line("Con la mitad de PS", 75)),
                 spread = listOf(100, 75, 50, 25).map { p -> PowerShare("${150 * p / 100}", "con el $p % de PS") },
                 title = "Baja a la vez que sus PS",
+                options = listOf(100, 75, 50, 25).map { p -> opt("$p", if (p == 100) "PS a tope" else "Con el $p % de PS", 150 * p / 100) },
+                defaultKey = "100",
             )
             // PS del rival.
             "crush-grip", "wring-out" -> {
@@ -640,31 +710,36 @@ object BuildCalc {
                     extra = listOf(line("Con el rival a la mitad de PS", at(50))),
                     spread = listOf(100, 75, 50, 25).map { p -> PowerShare("${at(p)}", "rival con el $p % de PS") },
                     title = "Según los PS que le quedan al rival",
+                    options = listOf(100, 75, 50, 25).map { p -> opt("$p", if (p == 100) "Rival a tope" else "Rival con el $p % de PS", at(p)) },
+                    defaultKey = "100",
                 )
             }
-            "brine" -> doubled("Con el rival a la mitad de PS o menos")
+            "brine" -> doubled("Rival con más de la mitad de PS", "Rival con la mitad de PS o menos")
             // Se dobla con un estado.
             "facade" -> if (gen >= 3) {
-                doubled("Quemado, envenenado o paralizado")?.let {
-                    Variants(it.main, it.extra, notes = listOf("Quemado, el daño sigue bajando a la mitad (salvo con Agallas)"))
+                doubled("Sin problema de estado", "Quemado, envenenado o paralizado")?.let {
+                    Variants(it.main, it.extra, notes = listOf("Quemado, el daño sigue bajando a la mitad (salvo con Agallas)"),
+                        options = it.options, defaultKey = it.defaultKey)
                 }
             } else null
-            "hex" -> doubled("Contra un rival con un problema de estado")
-            "venoshock" -> doubled("Contra un rival envenenado")
-            "smelling-salts" -> doubled("Contra un rival paralizado (y lo cura)")
-            "wake-up-slap" -> doubled("Contra un rival dormido (y lo despierta)")
+            "hex" -> doubled("Rival sin problema de estado", "Rival con un problema de estado")
+            "venoshock" -> doubled("Rival sin envenenar", "Rival envenenado")
+            "smelling-salts" -> doubled("Rival sin parálisis", "Rival paralizado (y lo cura)")
+            "wake-up-slap" -> doubled("Rival despierto", "Rival dormido (y lo despierta)")
             // Se dobla según el turno.
-            "payback" -> doubled(if (gen >= 5) "Si ataca después del rival (y no acaba de entrar)" else "Si ataca después del rival")
-            "revenge", "avalanche" -> doubled("Si el rival le ha hecho daño antes en el turno")
-            "assurance" -> doubled("Si el rival ya ha recibido daño en el turno")
-            "retaliate" -> doubled("Si se debilitó uno de su equipo el turno anterior")
-            "pursuit" -> doubled("Contra el rival que se retira")
+            "payback" -> doubled("Ataca antes que el rival", if (gen >= 5) "Ataca después del rival (y no acaba de entrar)" else "Ataca después del rival")
+            "revenge", "avalanche" -> doubled("Sin daño del rival antes", "El rival le ha dado antes en el turno")
+            "assurance" -> doubled("Rival sin daño en el turno", "El rival ya ha recibido daño en el turno")
+            "retaliate" -> doubled("Normal", "Se debilitó uno de su equipo el turno anterior")
+            "pursuit" -> doubled("Normal", "Contra el rival que se retira")
             // Sube al repetirlo.
             "rollout", "ice-ball" -> Variants(
                 main = line(null, 30),
                 extra = listOf(line("5.º turno seguido", 480)),
                 spread = listOf(30, 60, 120, 240, 480).mapIndexed { i, p -> PowerShare("$p", "${i + 1}.º turno") },
                 title = "Sigue 5 turnos y dobla cada vez (con Rizo Defensa antes, el doble)",
+                options = listOf(30, 60, 120, 240, 480).mapIndexed { i, p -> opt("${i + 1}", "${i + 1}.º turno", p) },
+                defaultKey = "1",
             )
             "fury-cutter" -> {
                 val seq = if (gen >= 5) listOf(20, 40, 80, 160) else listOf(10, 20, 40, 80, 160)
@@ -673,6 +748,8 @@ object BuildCalc {
                     extra = listOf(line("A tope (${seq.size}.ª vez seguida)", 160)),
                     spread = seq.mapIndexed { i, p -> PowerShare("$p", "${i + 1}.ª vez seguida") },
                     title = "Dobla cada vez que acierta seguido, hasta 160",
+                    options = seq.mapIndexed { i, p -> opt("${i + 1}", "${i + 1}.ª vez seguida", p) },
+                    defaultKey = "1",
                 )
             }
             "echoed-voice" -> Variants(
@@ -680,12 +757,16 @@ object BuildCalc {
                 extra = listOf(line("5.º turno seguido", 200)),
                 spread = listOf(40, 80, 120, 160, 200).mapIndexed { i, p -> PowerShare("$p", "${i + 1}.º turno") },
                 title = "+40 cada turno seguido que alguien lo usa, hasta 200",
+                options = listOf(40, 80, 120, 160, 200).mapIndexed { i, p -> opt("${i + 1}", "${i + 1}.º turno", p) },
+                defaultKey = "1",
             )
             "spit-up" -> Variants(
                 main = line(null, 300),
                 extra = listOf(line("Con 1 Reserva", 100)),
                 spread = listOf(1, 2, 3).map { n -> PowerShare("${100 * n}", "con $n Reserva${if (n > 1) "s" else ""}") },
                 title = "Según las Reservas que lleve (sin ninguna, falla)",
+                options = listOf(1, 2, 3).map { n -> opt("$n", "Con $n Reserva${if (n > 1) "s" else ""}", 100 * n) },
+                defaultKey = "3",
             )
             "trump-card" -> Variants(
                 main = line(null, 40),
@@ -698,6 +779,14 @@ object BuildCalc {
                     PowerShare("200", "era el último"),
                 ),
                 title = "Según los PP que le quedan después de usarlo",
+                options = listOf(
+                    opt("4", "Le quedan 4 PP o más", 40),
+                    opt("3", "Le quedan 3", 50),
+                    opt("2", "Le quedan 2", 60),
+                    opt("1", "Le queda 1", 80),
+                    opt("0", "Era el último", 200),
+                ),
+                defaultKey = "4",
             )
             // Cambios de stats.
             "stored-power" -> Variants(
@@ -705,21 +794,28 @@ object BuildCalc {
                 extra = listOf(line("Con 4 subidas (p. ej., dos Paz Mental)", 100)),
                 spread = listOf(1, 2, 3, 4, 6, 8).map { n -> PowerShare("${20 + 20 * n}", "+$n") },
                 title = "+20 por cada nivel que tenga subido",
+                options = listOf(0, 1, 2, 3, 4, 6, 8, 12).map { n -> opt("$n", if (n == 0) "Sin subidas" else "+$n", 20 + 20 * n) },
+                defaultKey = "0",
             )
             "punishment" -> Variants(
                 main = line(null, 60),
                 extra = listOf(line("Rival con 3 subidas", 120)),
                 spread = (1..7).map { n -> PowerShare("${minOf(200, 60 + 20 * n)}", if (n == 7) "+7 o más" else "+$n") },
                 title = "+20 por cada nivel que tenga subido el rival, hasta 200",
+                options = (0..7).map { n -> opt("$n", if (n == 0) "Rival sin subidas" else if (n == 7) "Rival +7 o más" else "Rival +$n", minOf(200, 60 + 20 * n)) },
+                defaultKey = "0",
             )
             // Azar.
             "magnitude" -> {
                 val cases = listOf(4 to 10, 5 to 30, 6 to 50, 7 to 70, 8 to 90, 9 to 110, 10 to 150)
                 val odds = listOf(5, 10, 20, 30, 20, 10, 5)
+                val all = cases.indices.flatMap { i -> List(odds[i]) { cases[i].second } }
                 Variants(
-                    main = meanLine(cases.indices.flatMap { i -> List(odds[i]) { cases[i].second } }),
+                    main = meanLine(all),
                     spread = cases.mapIndexed { i, (mag, p) -> PowerShare("$p", "Magnitud $mag", odds[i] / 100.0) },
-                    title = "Al azar · la media (contra quien está bajo tierra, el doble)",
+                    title = "Al azar · el %, cuántas veces sale cada una (contra quien está bajo tierra, el doble)",
+                    options = listOf(meanOpt(all, "Media")) + cases.mapIndexed { i, (mag, p) -> opt("m$mag", "Magnitud $mag", p, odds[i] / 100.0) },
+                    defaultKey = MEAN,
                 )
             }
             "present" -> Variants(
@@ -730,7 +826,14 @@ object BuildCalc {
                     PowerShare("120", "", 0.1),
                     PowerShare("—", "cura al rival ¼ de sus PS", 0.2),
                 ),
-                title = "Al azar · la media, contando las veces que cura",
+                title = "Al azar · la media cuenta las veces que cura al rival (el 20 %)",
+                options = listOf(
+                    meanOpt(List(4) { 40 } + List(3) { 80 } + List(1) { 120 } + List(2) { 0 }, "Media"),
+                    opt("40", "", 40, 0.4),
+                    opt("80", "", 80, 0.3),
+                    opt("120", "", 120, 0.1),
+                ),
+                defaultKey = MEAN,
             )
             // Clima.
             "weather-ball" -> if (gen >= 3) {
@@ -741,17 +844,29 @@ object BuildCalc {
                         val wt = c.dex.type(t)
                         PowerLine("$label: ${wt.name}", 100.0, timesFor(wt, 100), type = wt)
                     },
+                    title = "Según el clima: con uno, potencia 100 y su tipo",
+                    options = listOf(opt("none", "Sin clima", 50)) + weathers.map { (label, t) ->
+                        val wt = c.dex.type(t)
+                        PowerOption(t, label, 100.0, timesFor(wt, 100), type = wt)
+                    },
+                    defaultKey = "none",
                 )
             } else null
             "solar-beam" -> if (gen >= 3) Variants(
                 main = line(null, 120),
                 extra = listOf(line("Con lluvia, tormenta de arena o granizo", 60)),
                 notes = listOf("Con sol, sin cargar un turno"),
+                options = listOf(opt("120", "Sin clima o con sol", 120), opt("60", "Con lluvia, tormenta de arena o granizo", 60)),
+                defaultKey = "120",
             ) else null
             // Acróbata con objeto: sin él, el doble.
             "acrobatics" -> if (held != null && basePower != null) {
                 val gemFirst = held.power.any { it.kind == "gem" && it.arg == type.key && gen in it }
-                if (gemFirst) null else Variants(line(null, basePower), listOf(line("Sin objeto (o tras gastarlo)", basePower * 2)))
+                if (gemFirst) null else Variants(
+                    line(null, basePower), listOf(line("Sin objeto (o tras gastarlo)", basePower * 2)),
+                    options = listOf(opt("item", "Con ${held.n}", basePower), opt("none", "Sin objeto (o tras gastarlo)", basePower * 2)),
+                    defaultKey = "item",
+                )
             } else null
             // Un golpe por cada uno del equipo.
             "beat-up" -> if (gen >= 5) Variants(
@@ -763,8 +878,14 @@ object BuildCalc {
             ) else null
             else -> null
         } ?: positionNote(m, gen)?.let { note ->
-            // Dónde está el rival: lo concreto, como nota.
-            basePower?.let { Variants(line(null, it), notes = listOf(note)) }
+            // Dónde está el rival: lo normal y el doble, para elegir.
+            basePower?.let { bp ->
+                Variants(
+                    line(null, bp),
+                    options = listOf(opt("x1", "Normal", bp), opt("x2", note.removePrefix("El doble c").let { "C$it" }, bp * 2)),
+                    defaultKey = "x1",
+                )
+            }
         }
     }
 

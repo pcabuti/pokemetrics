@@ -298,6 +298,7 @@ fun BuildScreen(
                     statFactor = statFactor,
                     onStatFactor = vm::setBuildStatFactor,
                     onPick = onPickMove,
+                    onCase = { slot, key -> update { it.withCase(slot, key) } },
                 )
             }
             item { StatsCard(view, update) }
@@ -526,6 +527,7 @@ private fun AttacksCard(
     statFactor: Boolean,
     onStatFactor: (Boolean) -> Unit,
     onPick: (Int) -> Unit,
+    onCase: (slot: Int, key: String?) -> Unit,
 ) {
     Section("Ataques", subtitle = "La potencia final según lo que le haga al rival su tipo") {
         Spacer(Modifier.height(8.dp))
@@ -547,7 +549,10 @@ private fun AttacksCard(
         view.build.moves.forEachIndexed { slot, id ->
             val a = view.attacks[slot]
             when {
-                a != null -> AttackRow(a, routeText(a, routes, versionName), routes != null && routes[a.move.id].isNullOrEmpty()) { onPick(slot) }
+                a != null -> AttackRow(
+                    a, routeText(a, routes, versionName), routes != null && routes[a.move.id].isNullOrEmpty(),
+                    onCase = { key -> onCase(slot, key) },
+                ) { onPick(slot) }
                 id != null && view.missingMoves[slot] -> MissingRow(dex.moveName(id), view.gen) { onPick(slot) }
                 else -> EmptyRow(slot) { onPick(slot) }
             }
@@ -619,7 +624,7 @@ private fun detailLine(a: BuildAttack): String = buildList {
 }.joinToString(" · ")
 
 @Composable
-private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onClick: () -> Unit) {
+private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onCase: (String?) -> Unit, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -666,9 +671,11 @@ private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onCli
         if (a.showTimes && a.main != null) {
             LineRow("Multiplicador", null) { TimesCells(a) }
         }
-        // Las otras líneas: con la condición, a tope, con cada clima...
-        a.extra.forEach { line ->
-            LineRow(line.label.orEmpty(), line.type) { PowerCells(a, line, bold = false) }
+        // Las otras líneas: con la condición, a tope, con cada clima... (si no se elige el caso).
+        if (a.options.isEmpty()) {
+            a.extra.forEach { line ->
+                LineRow(line.label.orEmpty(), line.type) { PowerCells(a, line, bold = false) }
+            }
         }
         val detail = detailLine(a)
         if (detail.isNotEmpty()) {
@@ -679,7 +686,10 @@ private fun AttackRow(a: BuildAttack, route: String?, notLearned: Boolean, onCli
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (a.spread.isNotEmpty()) SpreadView(a)
+        when {
+            a.options.isNotEmpty() -> OptionsView(a, onCase)
+            a.spread.isNotEmpty() -> SpreadView(a)
+        }
         if (route != null) {
             Text(
                 route,
@@ -741,6 +751,64 @@ private fun LineRow(label: String, type: PokeType?, cells: @Composable () -> Uni
             )
         }
         cells()
+    }
+}
+
+/**
+ * Los casos de un ataque de potencia variable, para elegir el que cuenta (suyo,
+ * 0.17.2): el peso del rival, atacar segundo, el clima, el turno... Cada uno
+ * con su potencia (y qué parte de los de aquí cae ahí, si se sabe); el elegido,
+ * marcado. Tocar el elegido otra vez vuelve al de primeras.
+ */
+@Composable
+private fun OptionsView(a: BuildAttack, onCase: (String?) -> Unit) {
+    Column(Modifier.padding(start = 26.dp, top = 6.dp)) {
+        Text(
+            a.spreadTitle ?: "Elige el caso",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            Modifier.padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            a.options.forEach { o ->
+                val on = o.key == a.chosen
+                val fg = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                val soft = if (on) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { onCase(if (on) null else o.key) }
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    o.type?.let {
+                        TypeIcon(it, 14.dp)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        (if (o.approx) "≈" else "") + powerText(o.power),
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        fontWeight = FontWeight.Bold,
+                        color = fg,
+                    )
+                    if (o.label.isNotEmpty()) {
+                        Text(" · ${o.label}", style = MaterialTheme.typography.labelSmall, color = soft)
+                    }
+                    o.share?.let { x ->
+                        Text(
+                            " · " + if (x > 0 && x < 0.005) "<1 %" else "${(x * 100).roundToInt()} %",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = if (on) fg else MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

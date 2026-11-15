@@ -232,6 +232,41 @@ class BuildTest {
     }
 
     @Test
+    fun chosenCases() {
+        // 0.17.2: el caso de cada ataque variable se elige; el elegido es el que cuenta (tabla, cobertura).
+        val field = white.filter { !it.isForm }
+        fun v(name: String, move: String, case: String?): BuildAttack {
+            val mon = white.named(name)
+            val b = Build(1, mon.id, moves = listOf(dex.moves.first { it.k == move }.id, null, null, null))
+                .withCase(0, case)
+            return BuildCalc.of(b, mon, dex, false, field).attacks[0]!!
+        }
+        // Hierba Lazo: de primeras, la media; elegido el de 200 kg o más, 120 (con STAB) y ya no es media.
+        assertEquals(BuildCalc.MEAN, v("Serperior", "grass-knot", null).chosen)
+        val heavy = v("Serperior", "grass-knot", "120")
+        assertEquals(120 * 1.5, heavy.power!!, 0.001)
+        assertFalse(heavy.main!!.approx)
+        assertEquals(7, heavy.options.size)
+        // Vendetta atacando segundo: el doble.
+        assertEquals(50.0, v("Absol", "payback", null).main!!.power, 0.0)
+        assertEquals(100.0, v("Absol", "payback", "x2").main!!.power, 0.0)
+        // Meteorobola con sol: Fuego, 100, y su cobertura es la de Fuego.
+        val sun = v("Castform", "weather-ball", "fire")
+        assertEquals("fire", sun.type.key)
+        assertEquals(100.0, sun.main!!.power, 0.0)
+        // Una clave que no es de ese ataque: el de primeras.
+        assertEquals("x1", v("Absol", "payback", "basura").chosen)
+        // Azote: hasta que se elige, no cuenta; con menos del 4 %, 200.
+        assertNull(v("Magikarp", "flail", null).main)
+        assertEquals(200.0, v("Magikarp", "flail", "200").main!!.power, 0.0)
+        // Terremoto contra quien está bajo tierra: el doble.
+        assertEquals(200.0, v("Garchomp", "earthquake", "x2").main!!.power, 0.0)
+        // Cambiar el movimiento del hueco vuelve al caso de primeras.
+        val b = Build(1, 1, moves = listOf(5, null, null, null)).withCase(0, "x2").withMove(0, 6)
+        assertNull(b.cases[0])
+    }
+
+    @Test
     fun statFactorSaysItOnBothSides() {
         val mon = white.named("Garchomp")
         val b = Build(1, mon.id, moves = listOf("earthquake", "draco-meteor").map { k -> dex.moves.first { it.k == k }.id } + listOf(null, null))
@@ -283,6 +318,7 @@ class BuildTest {
             ivs = listOf(31, 31, 31, 0, 31, 31),
             evs = listOf(4, 252, 0, 0, 0, 252),
             situational = true,
+            cases = listOf(null, null, "x2", null),
         )
         val other = Build(id = 2, mon = 25)
         assertEquals(listOf(b, other), StateCodec.decodeBuilds(StateCodec.encodeBuilds(listOf(b, other))))

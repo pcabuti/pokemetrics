@@ -1202,6 +1202,21 @@ class CapturasTest {
     }
 
     @Test
+    @Config(qualifiers = TALL)
+    fun buildCasosElegidos() {
+        val vm = vm()
+        waitRoutes(vm, 497)
+        // Hierba Lazo contra uno de 200 kg o más, Vendetta atacando segundo, Meteorobola con sol y Azote sin elegir.
+        val id = build(vm, 497, listOf("grass-knot", "payback", "weather-ball", "flail")) {
+            it.copy(cases = listOf("120", "x2", "fire", null))
+        }
+        vm.setBuildStatFactor(false)
+        vm.setBuildScope(CoverageScope.TYPES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("154-build-casos-elegidos")
+    }
+
+    @Test
     @Config(qualifiers = DARK_TALL)
     fun buildHierbaLazoYMeteorobola() {
         val vm = vm()
