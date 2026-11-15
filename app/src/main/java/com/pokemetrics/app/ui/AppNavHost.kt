@@ -357,6 +357,11 @@ fun AppNavHost() {
                             toList()
                         }
                     },
+                    // Los enlaces de las explicaciones (0.15.0): un movimiento u otra habilidad.
+                    links = HowLinks(
+                        onMove = { id -> if (entry.isActive()) nav.navigate("move/$id") },
+                        onAbility = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
+                    ),
                 )
             }
         }

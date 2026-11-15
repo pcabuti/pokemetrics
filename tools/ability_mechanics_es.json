@@ -1,0 +1,882 @@
+{
+ "9bd37cbc4bd3": {
+  "en": "There is a 1/3 chance a Pokemon making contact with this Pokemon will become infatuated if it is of the opposite gender. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "1/3 de probabilidades de enamorar al Pokémon que lo toque con un movimiento de contacto, si es del sexo contrario. No pasa si el ataque no le ha quitado PS."
+ },
+ "ff96a9f319ea": {
+  "en": "10% chance a Pokemon making contact with this Pokemon will be poisoned, paralyzed, or fall asleep. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "10 % de probabilidades de envenenar, paralizar o dormir al Pokémon que lo toque con un movimiento de contacto. No pasa si el ataque no le ha quitado PS."
+ },
+ "c3ef67befe13": {
+  "en": "1/3 chance a Pokemon making contact with this Pokemon will be burned. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "1/3 de probabilidades de quemar al Pokémon que lo toque con un movimiento de contacto. No pasa si el ataque no le ha quitado PS."
+ },
+ "b7c8c82e6956": {
+  "en": "This Pokemon is immune to Fire-type moves, as long as it is not frozen. The first time it is hit by a Fire-type move, damage from its Fire-type attacks will be multiplied by 1.5 as long as it remains active and has this Ability. If this Pokemon has a non-volatile status condition, is a Fire type, or has a substitute, Will-O-Wisp will not activate this Ability.",
+  "es": "Es inmune a los movimientos de tipo Fuego, salvo si está congelado. La primera vez que le da uno, el daño de sus ataques de tipo Fuego se multiplica por 1,5 mientras siga en combate y con esta habilidad. Fuego Fatuo no la activa si tiene un problema de estado, si es de tipo Fuego o si tiene un sustituto."
+ },
+ "6e533ed6ed05": {
+  "en": "If this Pokemon is a Castform, its type changes to the current weather condition's type, except Sandstorm.",
+  "es": "Si es Castform, su tipo pasa a ser el del clima que haya (Fuego con sol intenso, Agua con lluvia, Hielo con granizo; la tormenta de arena no le cambia nada)."
+ },
+ "0c6a8ad25961": {
+  "en": "This Pokemon's Attack is multiplied by 1.5 and the accuracy of its physical attacks is multiplied by 0.8.",
+  "es": "Su Ataque se multiplica por 1,5 y la precisión de sus ataques físicos, por 0,8."
+ },
+ "c7ac98befc2b": {
+  "en": "On switch-in, this Pokemon lowers the Attack of opposing Pokemon by 1 stage. Pokemon behind a substitute are immune.",
+  "es": "Al entrar en combate, baja 1 nivel el Ataque de los rivales. Los que están tras un sustituto no se ven afectados."
+ },
+ "3e7daad749e3": {
+  "en": "If this Pokemon is not the target of a single-target Electric-type move used by an opposing Pokemon, this Pokemon redirects that move to itself. This effect considers Hidden Power a Normal-type move.",
+  "es": "Si un rival usa un movimiento de tipo Eléctrico contra un solo objetivo que no es este Pokémon, lo atrae hacia sí. Para esto, Poder Oculto cuenta como de tipo Normal."
+ },
+ "b7b2591cad90": {
+  "en": "Prevents Steel-type Pokemon from choosing to switch out, other than this Pokemon.",
+  "es": "Los Pokémon de tipo Acero no pueden elegir cambiarse (salvo él mismo)."
+ },
+ "6586e7eaab2b": {
+  "en": "If an active Pokemon has the Plus Ability, this Pokemon's Special Attack is multiplied by 1.5.",
+  "es": "Si algún Pokémon en combate tiene la habilidad Más, su Ataque Especial se multiplica por 1,5."
+ },
+ "f47a005dd47f": {
+  "en": "If an active Pokemon has the Minus Ability, this Pokemon's Special Attack is multiplied by 1.5.",
+  "es": "Si algún Pokémon en combate tiene la habilidad Menos, su Ataque Especial se multiplica por 1,5."
+ },
+ "dc8003f29dca": {
+  "en": "1/3 chance a Pokemon making contact with this Pokemon will be poisoned. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "1/3 de probabilidades de envenenar al Pokémon que lo toque con un movimiento de contacto. No pasa si el ataque no le ha quitado PS."
+ },
+ "7b7984bd4b5b": {
+  "en": "If this Pokemon is the target of another Pokemon's move, that move loses one additional PP.",
+  "es": "Si otro Pokémon usa un movimiento contra él, ese movimiento gasta 1 PP más."
+ },
+ "ccdabb062f05": {
+  "en": "If Rain Dance is active, this Pokemon restores 1/16 of its maximum HP, rounded down, at the end of each turn.",
+  "es": "Con lluvia, al final de cada turno recupera 1/16 de sus PS máximos (redondeando hacia abajo)."
+ },
+ "6f663e7869c2": {
+  "en": "Pokemon making contact with this Pokemon lose 1/16 of their maximum HP, rounded down. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "Los Pokémon que lo tocan con un movimiento de contacto pierden 1/16 de sus PS máximos (redondeando hacia abajo). No pasa si el ataque no le ha quitado PS."
+ },
+ "ba3d73546c07": {
+  "en": "Prevents opposing Pokemon from choosing to switch out.",
+  "es": "Los rivales no pueden elegir cambiarse."
+ },
+ "7f7fa023234a": {
+  "en": "1/3 chance a Pokemon making contact with this Pokemon will be paralyzed. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "1/3 de probabilidades de paralizar al Pokémon que lo toque con un movimiento de contacto. No pasa si el ataque no le ha quitado PS."
+ },
+ "13ee6d22d2c8": {
+  "en": "On switch-in, this Pokemon copies a random opposing Pokemon's Ability.",
+  "es": "Al entrar en combate, copia la habilidad de un rival al azar."
+ },
+ "dbecd0aadcc3": {
+  "en": "This Pokemon skips every other turn instead of using a move. If this Pokemon replaces a Pokemon that fainted during end-of-turn effects, its first turn will be skipped.",
+  "es": "Se pasa un turno sí y otro no sin moverse. Si entra en lugar de un Pokémon debilitado por los efectos del final del turno, se salta su primer turno."
+ },
+ "f020e99707c6": {
+  "en": "This Pokemon is immune to damaging Electric-type moves and restores 1/4 of its maximum HP, rounded down, when hit by one.",
+  "es": "Es inmune a los movimientos de tipo Eléctrico que hacen daño y, cuando le da uno, recupera 1/4 de sus PS máximos (redondeando hacia abajo)."
+ },
+ "0128f0216465": {
+  "en": "While this Pokemon is active, the effects of weather conditions are disabled.",
+  "es": "Mientras está en combate, el clima no tiene ningún efecto."
+ },
+ "d80b0b0997a1": {
+  "en": "When this Pokemon has 1/3 or less of its maximum HP, rounded down, its Fire-type attacks have their power multiplied by 1.5.",
+  "es": "Con 1/3 de sus PS máximos o menos (redondeando hacia abajo), la potencia de sus ataques de tipo Fuego se multiplica por 1,5."
+ },
+ "c3a46ab19b9c": {
+  "en": "This Pokemon's type changes to match the type of the last move that hit it, unless that type is already one of its types. This effect applies after each hit from a multi-hit move. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "Su tipo pasa a ser el del último movimiento que le ha dado, salvo que ya sea uno de sus tipos. Con los movimientos de varios golpes, cambia tras cada golpe. No pasa si el ataque no le ha quitado PS."
+ },
+ "d2db8d450aef": {
+  "en": "This Pokemon's moves have their accuracy multiplied by 1.3.",
+  "es": "La precisión de sus movimientos se multiplica por 1,3."
+ },
+ "1284f8aa3c3e": {
+  "en": "This Pokemon cannot fall asleep. Gaining this Ability while asleep cures it.",
+  "es": "No puede dormirse. Si consigue esta habilidad estando dormido, se despierta."
+ },
+ "56e70468500a": {
+  "en": "This Pokemon damages those draining HP from it for as much as they would heal. This effect does not consider Dream Eater.",
+  "es": "A quien le absorbe PS le quita lo que habría recuperado, en vez de dejarle recuperarlo. Comesueños no cuenta."
+ },
+ "2e748bf115f3": {
+  "en": "This Pokemon has its non-volatile status condition cured when it switches out.",
+  "es": "Al retirarse del combate, se cura de su problema de estado."
+ },
+ "e4998e2539ab": {
+  "en": "When this Pokemon has 1/3 or less of its maximum HP, rounded down, its Grass-type attacks have their power multiplied by 1.5.",
+  "es": "Con 1/3 de sus PS máximos o menos (redondeando hacia abajo), la potencia de sus ataques de tipo Planta se multiplica por 1,5."
+ },
+ "c41f9b098720": {
+  "en": "If Sandstorm is active, the accuracy of moves used against this Pokemon is multiplied by 0.8. This Pokemon takes no damage from Sandstorm.",
+  "es": "Con tormenta de arena, la precisión de los movimientos contra él se multiplica por 0,8. La tormenta de arena no le hace daño."
+ },
+ "48248aa310e3": {
+  "en": "This Pokemon's moves have their secondary effect chance doubled.",
+  "es": "Las probabilidades del efecto secundario de sus movimientos se duplican."
+ },
+ "fec07e64080c": {
+  "en": "This Pokemon has a 33% chance to have its non-volatile status condition cured at the end of each turn.",
+  "es": "Al final de cada turno, 33 % de probabilidades de curarse de su problema de estado."
+ },
+ "85c0327b4afb": {
+  "en": "This Pokemon's Speed is raised by 1 stage at the end of each full turn it has been on the field.",
+  "es": "Al final de cada turno completo que lleva en el campo, su Velocidad sube 1 nivel."
+ },
+ "ffac16708747": {
+  "en": "This Pokemon cannot lose its held item due to another Pokemon's attack, even if the attack knocks out this Pokemon. A Sticky Barb will be transferred to other Pokemon regardless of this Ability.",
+  "es": "Los ataques de otros Pokémon no le pueden quitar el objeto, aunque lo debiliten. La Toxiestrella pasa a otros Pokémon igualmente."
+ },
+ "2c9bba15afaf": {
+  "en": "OHKO moves fail when used against this Pokemon.",
+  "es": "Los movimientos fulminantes fallan contra él."
+ },
+ "0457c99fceb2": {
+  "en": "When this Pokemon has 1/3 or less of its maximum HP, rounded down, its Bug-type attacks have their power multiplied by 1.5.",
+  "es": "Con 1/3 de sus PS máximos o menos (redondeando hacia abajo), la potencia de sus ataques de tipo Bicho se multiplica por 1,5."
+ },
+ "5cf3e407c47e": {
+  "en": "If another Pokemon burns, paralyzes, or poisons this Pokemon, that Pokemon receives the same non-volatile status condition. If another Pokemon badly poisons this Pokemon, that Pokemon becomes poisoned.",
+  "es": "Si otro Pokémon lo quema, lo paraliza o lo envenena, a ese Pokémon le pasa lo mismo. Si lo envenena gravemente, ese Pokémon queda envenenado (sin el grave)."
+ },
+ "1113cb9c763b": {
+  "en": "If a Pokemon uses a Fire- or Ice-type attack against this Pokemon, that Pokemon's Special Attack is halved when calculating the damage to this Pokemon.",
+  "es": "Si un Pokémon le ataca con un movimiento de tipo Fuego o Hielo, su Ataque Especial cuenta la mitad al calcular el daño."
+ },
+ "fd0f935241a7": {
+  "en": "When this Pokemon has 1/3 or less of its maximum HP, rounded down, its Water-type attacks have their power multiplied by 1.5.",
+  "es": "Con 1/3 de sus PS máximos o menos (redondeando hacia abajo), la potencia de sus ataques de tipo Agua se multiplica por 1,5."
+ },
+ "5b98d9956cbb": {
+  "en": "This Pokemon is only damaged by supereffective moves and indirect damage.",
+  "es": "Solo le hacen daño los movimientos superefectivos y el daño indirecto."
+ },
+ "d6165660553a": {
+  "en": "Prevents other Pokemon from lowering this Pokemon's accuracy stat stage.",
+  "es": "Los demás Pokémon no pueden bajarle la precisión."
+ },
+ "6121b112ac85": {
+  "en": "This Pokemon cannot be infatuated. Gaining this Ability while infatuated cures it.",
+  "es": "No puede ser enamorado. Si consigue esta habilidad estando enamorado, se le pasa."
+ },
+ "69e1dc303961": {
+  "en": "This Pokemon is immune to sound-based moves, including Heal Bell.",
+  "es": "Es inmune a los movimientos de sonido, también a Cascabel Cura."
+ },
+ "fdba325dc92a": {
+  "en": "This Pokemon cannot be made to flinch.",
+  "es": "No se le puede hacer retroceder."
+ },
+ "1889fd7657cd": {
+  "en": "This Pokemon cannot be confused. Gaining this Ability while confused cures it.",
+  "es": "No puede ser confundido. Si consigue esta habilidad estando confundido, se le pasa."
+ },
+ "0ae6ba8694c6": {
+  "en": "Prevents opposing Pokemon from choosing to switch out unless they are airborne.",
+  "es": "Los rivales no pueden elegir cambiarse, salvo los que no tocan el suelo."
+ },
+ "44d3166f7941": {
+  "en": "This Pokemon cannot be struck by a critical hit.",
+  "es": "No puede recibir golpes críticos."
+ },
+ "f344d93acf5f": {
+  "en": "If Sunny Day is active, this Pokemon's Speed is doubled.",
+  "es": "Con sol intenso, su Velocidad se duplica."
+ },
+ "57aa8fa935e0": {
+  "en": "Prevents other Pokemon from lowering this Pokemon's stat stages.",
+  "es": "Los demás Pokémon no pueden bajarle los stats."
+ },
+ "6d525658d764": {
+  "en": "While this Pokemon is active, Explosion and Self-Destruct are prevented from having an effect.",
+  "es": "Mientras está en combate, Explosión y Autodestrucción no tienen efecto."
+ },
+ "cf8ecdcdde13": {
+  "en": "On switch-in, this Pokemon summons Rain Dance.",
+  "es": "Al entrar en combate, hace llover (como Danza Lluvia)."
+ },
+ "1f611f4d8efb": {
+  "en": "On switch-in, this Pokemon summons Sunny Day.",
+  "es": "Al entrar en combate, trae el sol intenso (como Día Soleado)."
+ },
+ "ed3bd1bd6ede": {
+  "en": "This Pokemon's sleep counter drops by 2 instead of 1.",
+  "es": "Su contador de sueño baja de 2 en 2 en vez de 1 en 1 (se despierta en la mitad de turnos)."
+ },
+ "35c899ac035c": {
+  "en": "If this Pokemon has a non-volatile status condition, its Attack is multiplied by 1.5. This Pokemon's physical attacks ignore the burn effect of halving damage.",
+  "es": "Si tiene un problema de estado (parálisis, quemadura, veneno, sueño o congelación), su Ataque se multiplica por 1,5. A sus ataques físicos no les afecta que la quemadura reduzca el daño a la mitad."
+ },
+ "16dc4cb02bff": {
+  "en": "This Pokemon's Attack is doubled.",
+  "es": "Su Ataque se duplica."
+ },
+ "a58ea2c01583": {
+  "en": "Prevents other Pokemon from lowering this Pokemon's Attack stat stage.",
+  "es": "Los demás Pokémon no pueden bajarle el Ataque."
+ },
+ "8ae4cc3e3324": {
+  "en": "This Pokemon cannot be poisoned. Gaining this Ability while poisoned cures it.",
+  "es": "No puede ser envenenado. Si consigue esta habilidad estando envenenado, se cura."
+ },
+ "41464b1768bc": {
+  "en": "This Pokemon is immune to Ground-type attacks and the effects of Spikes and the Arena Trap Ability.",
+  "es": "Es inmune a los ataques de tipo Tierra, a Púas y a la habilidad Trampa Arena."
+ },
+ "769fe2c47a16": {
+  "en": "This Pokemon cannot be paralyzed. Gaining this Ability while paralyzed cures it.",
+  "es": "No puede ser paralizado. Si consigue esta habilidad estando paralizado, se cura."
+ },
+ "b2ad038fc126": {
+  "en": "This Pokemon cannot be frozen. Gaining this Ability while frozen cures it.",
+  "es": "No puede ser congelado. Si consigue esta habilidad estando congelado, se descongela."
+ },
+ "4d895f4c21ea": {
+  "en": "If this Pokemon has a non-volatile status condition, its Defense is multiplied by 1.5.",
+  "es": "Si tiene un problema de estado, su Defensa se multiplica por 1,5."
+ },
+ "1ae3e19185d9": {
+  "en": "This Pokemon does not take recoil damage, except Struggle. Does not affect crash damage.",
+  "es": "No recibe daño de rebote, salvo el de Forcejeo. No le libra del daño de choque (el de fallar ciertos ataques)."
+ },
+ "5e188cc5f284": {
+  "en": "On switch-in, this Pokemon summons Sandstorm.",
+  "es": "Al entrar en combate, levanta una tormenta de arena."
+ },
+ "6faf534c6337": {
+  "en": "This Pokemon is not affected by the secondary effect of another Pokemon's attack. Attacks with secondary effects that are prevented include those with a chance (even 100%) to paralyze, sleep, freeze, burn, poison, confuse, cause this Pokemon to flinch, or cause this Pokemon's stat stages to be lowered. The secondary effect added by King's Rock is also prevented against this Pokemon.",
+  "es": "No le afecta el efecto secundario de los ataques de otros Pokémon: los que tienen probabilidades (aunque sean del 100 %) de paralizar, dormir, congelar, quemar, envenenar, confundir, hacer retroceder o bajar stats. Tampoco el que añade la Roca del Rey."
+ },
+ "4a693bdd2ac6": {
+  "en": "This Pokemon cannot be forced to switch out by another Pokemon's attack or item.",
+  "es": "Ni los ataques ni los objetos de otros Pokémon le pueden obligar a retirarse."
+ },
+ "c32c6c6d8475": {
+  "en": "If Rain Dance is active, this Pokemon's Speed is doubled.",
+  "es": "Con lluvia, su Velocidad se duplica."
+ },
+ "d53158ab6d6c": {
+  "en": "This Pokemon is immune to Water-type moves and restores 1/4 of its maximum HP, rounded down, when hit by a Water-type move.",
+  "es": "Es inmune a los movimientos de tipo Agua y, cuando le da uno, recupera 1/4 de sus PS máximos (redondeando hacia abajo)."
+ },
+ "cc911a8d71cb": {
+  "en": "This Pokemon cannot be burned. Gaining this Ability while burned cures it.",
+  "es": "No puede ser quemado. Si consigue esta habilidad estando quemado, se cura."
+ },
+ "a8d2188e958c": {
+  "en": "If this Pokemon, or its substitute, is struck by a critical hit, its Attack is raised by 12 stages.",
+  "es": "Si recibe un golpe crítico (él o su sustituto), su Ataque sube 12 niveles (al máximo)."
+ },
+ "b12e33df270c": {
+  "en": "Causes opposing Pokemon to lose 1/8 of their maximum HP, rounded down, at the end of each turn if they are asleep.",
+  "es": "Al final de cada turno, los rivales dormidos pierden 1/8 de sus PS máximos (redondeando hacia abajo)."
+ },
+ "763196673db3": {
+  "en": "There is a 30% chance a Pokemon making contact with this Pokemon will become infatuated if it is of the opposite gender. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "30 % de probabilidades de enamorar al Pokémon que lo toque con un movimiento de contacto, si es del sexo contrario. No pasa si el ataque no le ha quitado PS."
+ },
+ "dac23010e1d5": {
+  "en": "On switch-in, this Pokemon's Attack or Special Attack is raised by 1 stage based on the weaker combined defensive stat of all opposing Pokemon. Attack is raised if their Defense is lower, and Special Attack is raised if their Special Defense is the same or lower.",
+  "es": "Al entrar en combate, sube 1 nivel su Ataque o su Ataque Especial según la defensa más floja de los rivales (sumadas las de todos): el Ataque si su Defensa es menor; el Ataque Especial si su Defensa Especial es igual o menor."
+ },
+ "ba92da693bde": {
+  "en": "30% chance a Pokemon making contact with this Pokemon will be poisoned, paralyzed, or fall asleep. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "30 % de probabilidades de envenenar, paralizar o dormir al Pokémon que lo toque con un movimiento de contacto. No pasa si el ataque no le ha quitado PS."
+ },
+ "d6d9be8011f0": {
+  "en": "30% chance a Pokemon making contact with this Pokemon will be burned. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "30 % de probabilidades de quemar al Pokémon que lo toque con un movimiento de contacto. No pasa si el ataque no le ha quitado PS."
+ },
+ "1610524cff3e": {
+  "en": "This Pokemon is immune to Fire-type moves, as long as it is not frozen. The first time it is hit by a Fire-type move, damage from its Fire-type attacks will be multiplied by 1.5 as long as it remains active and has this Ability.",
+  "es": "Es inmune a los movimientos de tipo Fuego, salvo si está congelado. La primera vez que le da uno, el daño de sus ataques de tipo Fuego se multiplica por 1,5 mientras siga en combate y con esta habilidad."
+ },
+ "8352523966de": {
+  "en": "If Sunny Day is active, the Attack and Special Defense of this Pokemon and its allies are multiplied by 1.5.",
+  "es": "Con sol intenso, el Ataque y la Defensa Especial de este Pokémon y de sus aliados se multiplican por 1,5."
+ },
+ "23fd4247a2e4": {
+  "en": "On switch-in, this Pokemon is alerted to the move with the highest power, at random, known by an opposing Pokemon. This effect considers OHKO moves to have 150 power, Counter, Mirror Coat, and Metal Burst to have 120 power, and every other attacking move with an unspecified power to have 80 power.",
+  "es": "Al entrar en combate, avisa del movimiento más potente que tiene un rival (si hay empate, uno al azar). Para esto, los fulminantes cuentan como de potencia 150; Contraataque, Manto Espejo y Represión Metal, como de 120; y los demás ataques sin potencia fija, como de 80."
+ },
+ "d1d04caa8902": {
+  "en": "On switch-in, this Pokemon identifies the held item of a random opposing Pokemon.",
+  "es": "Al entrar en combate, descubre el objeto que lleva un rival al azar."
+ },
+ "c55f7dc98b65": {
+  "en": "This Pokemon has its non-volatile status condition cured at the end of each turn if Rain Dance is active.",
+  "es": "Con lluvia, se cura de su problema de estado al final de cada turno."
+ },
+ "fe30304fa02f": {
+  "en": "On switch-in, this Pokemon lowers the Attack of opposing Pokemon by 1 stage. Pokemon behind a substitute are immune. If U-turn breaks an opposing substitute and this Pokemon switches in as the replacement, the Pokemon that had the substitute is still immune to this Ability.",
+  "es": "Al entrar en combate, baja 1 nivel el Ataque de los rivales. Los que están tras un sustituto no se ven afectados; si Ida y Vuelta rompe el sustituto de un rival y este Pokémon entra en su lugar, ese rival sigue sin verse afectado."
+ },
+ "b97c79e2ddba": {
+  "en": "If Sunny Day is active, this Pokemon cannot become affected by a non-volatile status condition or Yawn, but can use Rest normally.",
+  "es": "Con sol intenso, no le pueden afectar los problemas de estado ni Bostezo, pero puede usar Descanso con normalidad."
+ },
+ "371404ef0d89": {
+  "en": "If this Pokemon is not the target of a single-target Electric-type move used by another Pokemon, this Pokemon redirects that move to itself.",
+  "es": "Si otro Pokémon usa un movimiento de tipo Eléctrico contra un solo objetivo que no es este Pokémon, lo atrae hacia sí."
+ },
+ "d866db131d22": {
+  "en": "This Pokemon can only be damaged by direct attacks. Curse and Substitute on use, Belly Drum, Pain Split, Struggle recoil, and confusion damage are considered direct damage. This Pokemon cannot be prevented from moving because of paralysis, and is unaffected by Toxic Spikes on switch-in.",
+  "es": "Solo pierde PS por los ataques directos. Cuentan como daño directo lo que cuesta usar Maldición y Sustituto, Tambor, Divide Dolor, el daño de rebote de Forcejeo y el daño de la confusión. La parálisis no le impide moverse, y Púas Tóxicas no le afectan al entrar en combate."
+ },
+ "294f5cd20614": {
+  "en": "If an active ally has the Plus Ability, this Pokemon's Special Attack is multiplied by 1.5.",
+  "es": "Si algún aliado en combate tiene la habilidad Más, su Ataque Especial se multiplica por 1,5."
+ },
+ "40032d8a04c8": {
+  "en": "If this Pokemon is an Arceus, its type changes to match its held Plate. This Pokemon cannot lose its held item due to another Pokemon's attack.",
+  "es": "Si es Arceus, su tipo pasa a ser el de la tabla que lleva. Los ataques de otros Pokémon no le pueden quitar el objeto."
+ },
+ "98184db58a3d": {
+  "en": "This Pokemon's moves are changed to be Normal type. This effect comes after other effects that change a move's type, except Struggle.",
+  "es": "Sus movimientos pasan a ser de tipo Normal. Va después de lo demás que cambia el tipo de un movimiento, salvo con Forcejeo."
+ },
+ "bf932b8c932b": {
+  "en": "If an active ally has the Minus Ability, this Pokemon's Special Attack is multiplied by 1.5.",
+  "es": "Si algún aliado en combate tiene la habilidad Menos, su Ataque Especial se multiplica por 1,5."
+ },
+ "e286d5f6b5c1": {
+  "en": "30% chance a Pokemon making contact with this Pokemon will be poisoned. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "30 % de probabilidades de envenenar al Pokémon que lo toque con un movimiento de contacto. No pasa si el ataque no le ha quitado PS."
+ },
+ "e264eab552e1": {
+  "en": "Pokemon making contact with this Pokemon lose 1/8 of their maximum HP, rounded down. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "Los Pokémon que lo tocan con un movimiento de contacto pierden 1/8 de sus PS máximos (redondeando hacia abajo). No pasa si el ataque no le ha quitado PS."
+ },
+ "7e59180d59d4": {
+  "en": "This Pokemon's stat stages are considered doubled during stat calculations. A stat stage cannot be considered more than 6 or less than -6.",
+  "es": "Al calcular sus stats, los niveles que ha subido o bajado cuentan el doble, sin pasar de +6 ni de −6."
+ },
+ "9eb1fd47c237": {
+  "en": "If Hail is active, the accuracy of moves used against this Pokemon is multiplied by 0.8. This Pokemon takes no damage from Hail.",
+  "es": "Con granizo, la precisión de los movimientos contra él se multiplica por 0,8. El granizo no le hace daño."
+ },
+ "6897b6545d13": {
+  "en": "This Pokemon moves last among Pokemon using the same or greater priority moves.",
+  "es": "Actúa el último entre los Pokémon que usan movimientos de su misma prioridad o mayor."
+ },
+ "ffa96a9c036c": {
+  "en": "30% chance a Pokemon making contact with this Pokemon will be paralyzed. This effect does not happen if this Pokemon did not lose HP from the attack.",
+  "es": "30 % de probabilidades de paralizar al Pokémon que lo toque con un movimiento de contacto. No pasa si el ataque no le ha quitado PS."
+ },
+ "72ebe95e05ee": {
+  "en": "If this Pokemon is not the target of a single-target Water-type move used by another Pokemon, this Pokemon redirects that move to itself.",
+  "es": "Si otro Pokémon usa un movimiento de tipo Agua contra un solo objetivo que no es este Pokémon, lo atrae hacia sí."
+ },
+ "af0e0a3b5245": {
+  "en": "This Pokemon's evasiveness is doubled as long as it is confused.",
+  "es": "Mientras está confundido, su evasión se duplica."
+ },
+ "1795fda94c92": {
+  "en": "The power of Fire- and Ice-type attacks against this Pokemon is halved.",
+  "es": "La potencia de los ataques de tipo Fuego y Hielo contra él se reduce a la mitad."
+ },
+ "57313b70b1f2": {
+  "en": "On switch-in, this Pokemon copies a random opposing Pokemon's Ability. Abilities that cannot be copied are Forecast, Multitype, and Trace. If no opposing Pokemon has an Ability that can be copied, this Ability will activate as soon as one does.",
+  "es": "Al entrar en combate, copia la habilidad de un rival al azar. No puede copiar Predicción, Multitipo ni Calco. Si ningún rival tiene una que se pueda copiar, se activa en cuanto alguno la tenga."
+ },
+ "560ef54c4e49": {
+  "en": "This Pokemon skips every other turn instead of using a move.",
+  "es": "Se pasa un turno sí y otro no sin moverse."
+ },
+ "5334f99f0e87": {
+  "en": "This Pokemon is only damaged by Fire Fang, supereffective moves, indirect damage.",
+  "es": "Solo le hacen daño Colmillo Ígneo, los movimientos superefectivos y el daño indirecto."
+ },
+ "7d166de78cd5": {
+  "en": "On switch-in, this Pokemon is alerted if any opposing Pokemon has an attacking move with a type that is super effective against this Pokemon, or any OHKO move if this Pokemon is not immune to the type and the Pokemon with the move is not a lower level than this Pokemon. This effect considers moves to be their original type. This effect is not activated by Counter, Dragon Rage, Metal Burst, Mirror Coat, Night Shade, Psywave, or Seismic Toss. This effect checks if this Pokemon is holding an Iron Ball, if it is under the effects of Foresight (Odor Sleuth), Gravity, Ingrain, Miracle Eye, or Roost, and whether each opposing Pokemon has the Normalize or Scrappy Abilities before determining if their attacks fit the conditions.",
+  "es": "Al entrar en combate, avisa si algún rival tiene un ataque de un tipo superefectivo contra él, o un movimiento fulminante si no es inmune a su tipo y el rival que lo tiene no es de menor nivel. Cuenta el tipo original de cada movimiento. No lo activan Contraataque, Furia Dragón, Represión Metal, Manto Espejo, Tinieblas, Psicoonda ni Sísmico. Antes de decidir si un ataque cuenta, tiene en cuenta si lleva una Bola Férrea, si está bajo Profecía (o Rastreo), Gravedad, Arraigo, Gran Ojo o Respiro, y si cada rival tiene la habilidad Normalidad o Intrépido."
+ },
+ "32429a8a7db3": {
+  "en": "If this Pokemon is knocked out with a contact move, that move's user loses 1/4 of its maximum HP, rounded down. This effect is prevented if the move's user has the Magic Guard Ability or if any active Pokemon has the Damp Ability.",
+  "es": "Si lo debilitan con un movimiento de contacto, quien lo usó pierde 1/4 de sus PS máximos (redondeando hacia abajo). No pasa si quien lo usó tiene la habilidad Muro Mágico o si algún Pokémon en combate tiene la habilidad Humedad."
+ },
+ "ce64a5453064": {
+  "en": "This Pokemon can hit Ghost types with Normal- and Fighting-type moves.",
+  "es": "Puede dar a los de tipo Fantasma con movimientos de tipo Normal y Lucha."
+ },
+ "0404eabf0e63": {
+  "en": "On switch-in, this Pokemon's Attack and Speed are halved for 5 turns.",
+  "es": "Al entrar en combate, su Ataque y su Velocidad se reducen a la mitad durante 5 turnos."
+ },
+ "ee09443bc761": {
+  "en": "This Pokemon's moves of 60 power or less have their power multiplied by 1.5, except Struggle. This effect comes after a move's effect changes its own power, as well as the effects of Charge and Helping Hand.",
+  "es": "La potencia de sus movimientos de 60 o menos se multiplica por 1,5, salvo la de Forcejeo. Se aplica después de lo que el propio movimiento hace con su potencia, y después de Carga y de Refuerzo."
+ },
+ "c1ccca7e9339": {
+  "en": "This Pokemon's moves that match one of its types have a same-type attack bonus (STAB) of 2 instead of 1.5.",
+  "es": "Sus movimientos de uno de sus tipos tienen un bonus por tipo (STAB) de ×2 en vez de ×1,5."
+ },
+ "7b67ea4bf103": {
+  "en": "Prevents opposing Pokemon from choosing to switch out unless they are airborne or holding a Shed Shell.",
+  "es": "Los rivales no pueden elegir cambiarse, salvo los que no tocan el suelo o llevan una Muda Concha."
+ },
+ "36c22652e607": {
+  "en": "While this Pokemon is active, Explosion, Self-Destruct, and the Aftermath Ability are prevented from having an effect.",
+  "es": "Mientras está en combate, Explosión, Autodestrucción y la habilidad Detonación no tienen efecto."
+ },
+ "341d1496dac8": {
+  "en": "This Pokemon is immune to Water-type moves and restores 1/4 of its maximum HP, rounded down, when hit by a Water-type move. The power of Fire-type moves is multiplied by 1.25 when used on this Pokemon. At the end of each turn, this Pokemon restores 1/8 of its maximum HP, rounded down, if the weather is Rain Dance, and loses 1/8 of its maximum HP, rounded down, if the weather is Sunny Day.",
+  "es": "Es inmune a los movimientos de tipo Agua y, cuando le da uno, recupera 1/4 de sus PS máximos (redondeando hacia abajo). La potencia de los movimientos de tipo Fuego contra él se multiplica por 1,25. Al final de cada turno, con lluvia recupera 1/8 de sus PS máximos y con sol intenso pierde 1/8 (redondeando hacia abajo)."
+ },
+ "96e529744974": {
+  "en": "This Pokemon receives 3/4 damage from supereffective attacks.",
+  "es": "Recibe 3/4 del daño de los ataques superefectivos."
+ },
+ "a99a424d9337": {
+  "en": "When this Pokemon is holding a Berry that usually activates with 1/4 or less of its maximum HP, it is eaten at 1/2 or less of its maximum HP instead.",
+  "es": "Si lleva una baya que normalmente se come con 1/4 de sus PS máximos o menos, se la come ya con la mitad o menos."
+ },
+ "61501fb1089f": {
+  "en": "The power of Fire-type attacks against this Pokemon is halved. This Pokemon takes half of the usual burn damage, rounded down.",
+  "es": "La potencia de los ataques de tipo Fuego contra él se reduce a la mitad. La quemadura le quita la mitad de lo normal (redondeando hacia abajo)."
+ },
+ "adf9d0171dee": {
+  "en": "If Hail is active, this Pokemon restores 1/16 of its maximum HP, rounded down, at the end of each turn. This Pokemon takes no damage from Hail.",
+  "es": "Con granizo, al final de cada turno recupera 1/16 de sus PS máximos (redondeando hacia abajo). El granizo no le hace daño."
+ },
+ "575025666c74": {
+  "en": "This Pokemon's punch-based attacks have their power multiplied by 1.2.",
+  "es": "La potencia de sus ataques de puño se multiplica por 1,2."
+ },
+ "e8fbbdbdd4d6": {
+  "en": "This Pokemon's held item has no effect. This Pokemon cannot use Fling successfully. Macho Brace, Power Anklet, Power Band, Power Belt, Power Bracer, Power Lens, and Power Weight still have their effects.",
+  "es": "El objeto que lleva no tiene efecto, y no puede usar Lanzamiento con éxito. El Brazal Firme, la Franja Recia, la Banda Recia, el Cinto Recio, el Brazal Recio, la Lente Recia y la Pesa Recia sí funcionan."
+ },
+ "9db5520ce722": {
+  "en": "This Pokemon is immune to Ground-type attacks and the effects of Spikes, Toxic Spikes, and the Arena Trap Ability. The effects of Gravity, Ingrain, and Iron Ball nullify the immunity.",
+  "es": "Es inmune a los ataques de tipo Tierra, a Púas, a Púas Tóxicas y a la habilidad Trampa Arena. Gravedad, Arraigo y la Bola Férrea anulan esta inmunidad."
+ },
+ "7bf960bb9ec5": {
+  "en": "Prevents opposing Steel-type Pokemon from choosing to switch out, unless they are holding a Shed Shell.",
+  "es": "Los rivales de tipo Acero no pueden elegir cambiarse, salvo si llevan una Muda Concha."
+ },
+ "c02d46cc03e0": {
+  "en": "This Pokemon's moves and their effects ignore certain Abilities of other Pokemon. The Abilities that can be negated are Battle Armor, Clear Body, Damp, Dry Skin, Filter, Flash Fire, Flower Gift, Heatproof, Hyper Cutter, Immunity, Inner Focus, Insomnia, Keen Eye, Leaf Guard, Levitate, Lightning Rod, Limber, Magma Armor, Marvel Scale, Motor Drive, Oblivious, Own Tempo, Sand Veil, Shell Armor, Shield Dust, Simple, Snow Cloak, Solid Rock, Soundproof, Sticky Hold, Storm Drain, Sturdy, Suction Cups, Tangled Feet, Thick Fat, Unaware, Vital Spirit, Volt Absorb, Water Absorb, Water Veil, White Smoke, and Wonder Guard. This affects every other Pokemon on the field, whether or not it is a target of this Pokemon's move. The Attack modifier from an ally's Flower Gift Ability is not negated.",
+  "es": "Sus movimientos y sus efectos no hacen caso de ciertas habilidades de los demás: Armadura Batalla, Cuerpo Puro, Humedad, Piel Seca, Filtro, Absorbe Fuego, Don Floral, Ignífugo, Corte Fuerte, Inmunidad, Fuerza Mental, Insomnio, Vista Lince, Defensa Hoja, Levitación, Pararrayos, Flexibilidad, Escudo Magma, Escama Especial, Electromotor, Despiste, Ritmo Propio, Velo Arena, Caparazón, Polvo Escudo, Simple, Manto Níveo, Roca Sólida, Insonorizar, Viscosidad, Colector, Robustez, Ventosas, Tumbos, Sebo, Ignorante, Espíritu Vital, Absorbe Electricidad, Absorbe Agua, Velo Agua, Humo Blanco y Superguarda. Vale para todos los demás Pokémon en el campo, sean o no el objetivo de su movimiento. No anula lo que el Don Floral de un aliado le sube el Ataque."
+ },
+ "be35ed91b9d7": {
+  "en": "This Pokemon is immune to Electric-type moves and raises its Speed by 1 stage when hit by an Electric-type move.",
+  "es": "Es inmune a los movimientos de tipo Eléctrico y, cuando le da uno, su Velocidad sube 1 nivel."
+ },
+ "c3ecd45767bb": {
+  "en": "Every move used by or against this Pokemon will always hit.",
+  "es": "Todos los movimientos que usa y que usan contra él aciertan siempre."
+ },
+ "bc1e2e808fee": {
+  "en": "If this Pokemon is poisoned, it restores 1/8 of its maximum HP, rounded down, at the end of each turn instead of losing HP.",
+  "es": "Si está envenenado, al final de cada turno recupera 1/8 de sus PS máximos (redondeando hacia abajo) en vez de perderlos."
+ },
+ "46723fd650da": {
+  "en": "If this Pokemon has a non-volatile status condition, its Speed is multiplied by 1.5. This Pokemon ignores the paralysis effect of quartering Speed.",
+  "es": "Si tiene un problema de estado, su Velocidad se multiplica por 1,5. No le afecta que la parálisis le reduzca la Velocidad a la cuarta parte."
+ },
+ "f9eeed1b871a": {
+  "en": "This Pokemon's attacks with recoil or crash damage have their power multiplied by 1.2. Does not affect Struggle.",
+  "es": "La potencia de sus ataques con daño de rebote o de choque (los que le quitan PS al fallar) se multiplica por 1,2. No afecta a Forcejeo."
+ },
+ "d60a0220d14b": {
+  "en": "This Pokemon's attacks have their power multiplied by 1.25 against targets of the same gender or multiplied by 0.75 against targets of the opposite gender. There is no modifier if either this Pokemon or the target is genderless.",
+  "es": "La potencia de sus ataques se multiplica por 1,25 contra los del mismo sexo y por 0,75 contra los del sexo contrario. Si él o el objetivo no tienen sexo, no cambia."
+ },
+ "a775ee678749": {
+  "en": "This Pokemon does not take recoil damage, except Struggle. Does not affect Life Orb damage or crash damage.",
+  "es": "No recibe daño de rebote, salvo el de Forcejeo. No le libra del daño de la Vidasfera ni del de choque (el de fallar ciertos ataques)."
+ },
+ "43e567de7ae7": {
+  "en": "Prevents opposing Pokemon from choosing to switch out, unless they are holding a Shed Shell or also have this Ability.",
+  "es": "Los rivales no pueden elegir cambiarse, salvo si llevan una Muda Concha o también tienen esta habilidad."
+ },
+ "347f4be5f70e": {
+  "en": "This Pokemon is not affected by the secondary effect of another Pokemon's attack. Attacks with secondary effects that are prevented include those with a chance (even 100%) to paralyze, sleep, freeze, burn, poison, confuse, cause this Pokemon to flinch, cause this Pokemon's stat stages to be lowered, and Fling. Secondary effects added by King's Rock and Razor Fang are also prevented against this Pokemon.",
+  "es": "No le afecta el efecto secundario de los ataques de otros Pokémon: los que tienen probabilidades (aunque sean del 100 %) de paralizar, dormir, congelar, quemar, envenenar, confundir, hacer retroceder o bajar stats, ni Lanzamiento. Tampoco los que añaden la Roca del Rey y el Colmillo Agudo."
+ },
+ "d92af5521f63": {
+  "en": "This Pokemon's multi-hit attacks always hit the maximum number of times. Does not affect Triple Kick.",
+  "es": "Sus ataques de varios golpes golpean siempre el máximo de veces. No afecta a Triple Patada."
+ },
+ "47f4515f6a1f": {
+  "en": "If this Pokemon strikes with a critical hit, the damage is multiplied by 1.5.",
+  "es": "Si da un golpe crítico, el daño se multiplica por 1,5 (sobre lo que ya multiplica el crítico)."
+ },
+ "c91741729483": {
+  "en": "On switch-in, this Pokemon summons Hail.",
+  "es": "Al entrar en combate, hace que granice."
+ },
+ "3e49c59c3d04": {
+  "en": "If Sunny Day is active, this Pokemon's Special Attack is multiplied by 1.5 and it loses 1/8 of its maximum HP, rounded down, at the end of each turn.",
+  "es": "Con sol intenso, su Ataque Especial se multiplica por 1,5 y al final de cada turno pierde 1/8 de sus PS máximos (redondeando hacia abajo)."
+ },
+ "4e36b9abef80": {
+  "en": "If this Pokemon flinches, its Speed is raised by 1 stage.",
+  "es": "Si retrocede, su Velocidad sube 1 nivel."
+ },
+ "ce57df678242": {
+  "en": "This Pokemon's critical hit ratio is raised by 1 stage.",
+  "es": "Su índice de golpe crítico sube 1 nivel."
+ },
+ "dc67d01dbacf": {
+  "en": "This Pokemon's attacks that are not very effective on a target deal double damage.",
+  "es": "Sus ataques poco eficaces contra el objetivo hacen el doble de daño."
+ },
+ "f7e73265f2bb": {
+  "en": "This Pokemon ignores other Pokemon's Attack, Special Attack, and accuracy stat stages when taking damage, and ignores other Pokemon's Defense, Special Defense, and evasiveness stat stages when dealing damage.",
+  "es": "Al recibir daño, no hace caso de lo que hayan subido o bajado el Ataque, el Ataque Especial y la precisión de los demás; al hacer daño, no hace caso de lo que hayan subido o bajado su Defensa, su Defensa Especial y su evasión."
+ },
+ "d1931da2306f": {
+  "en": "If this Pokemon loses its held item for any reason, its Speed is doubled as long as it remains active, has this Ability, and is not holding an item.",
+  "es": "Si pierde el objeto que lleva, por lo que sea, su Velocidad se duplica mientras siga en combate, con esta habilidad y sin objeto."
+ },
+ "2603cbf1b67a": {
+  "en": "This Pokemon is immune to Electric-type moves and restores 1/4 of its maximum HP, rounded down, when hit by an Electric-type move.",
+  "es": "Es inmune a los movimientos de tipo Eléctrico y, cuando le da uno, recupera 1/4 de sus PS máximos (redondeando hacia abajo)."
+ },
+ "2c9265ffb720": {
+  "en": "On switch-in, this Pokemon is alerted if any opposing Pokemon has an attacking move with a type that is super effective against this Pokemon, or any OHKO move. This effect considers moves to be their original type.",
+  "es": "Al entrar en combate, avisa si algún rival tiene un ataque de un tipo superefectivo contra él o un movimiento fulminante. Cuenta el tipo original de cada movimiento."
+ },
+ "d155de2c96d6": {
+  "en": "This Pokemon's moves ignore the opposing side's Reflect, Light Screen, Safeguard, and Mist.",
+  "es": "Sus movimientos no hacen caso de Reflejo, Pantalla de Luz, Velo Sagrado ni Neblina del lado rival."
+ },
+ "577f2b7adc27": {
+  "en": "This Pokemon is unaffected by certain non-damaging moves directed at it and will instead use such moves against the original user. Moves reflected in this way are unable to be reflected again by this or Magic Coat's effect. Spikes, Stealth Rock, and Toxic Spikes can only be reflected once per side, by the leftmost Pokemon under this or Magic Coat's effect. The Lightning Rod and Storm Drain Abilities redirect their respective moves before this Ability takes effect.",
+  "es": "No le afectan algunos movimientos que no hacen daño dirigidos a él: los devuelve a quien los usó. Los devueltos así no se pueden volver a devolver, ni con esta habilidad ni con Capa Mágica. Púas, Trampa Rocas y Púas Tóxicas solo se devuelven una vez por lado, por el Pokémon de más a la izquierda que tenga esta habilidad o Capa Mágica. Las habilidades Pararrayos y Colector atraen sus movimientos antes de que esta actúe."
+ },
+ "fe5c769c1d07": {
+  "en": "This Pokemon is immune to damage from Sandstorm or Hail.",
+  "es": "La tormenta de arena y el granizo no le hacen daño."
+ },
+ "e7b63c1fd157": {
+  "en": "This Pokemon is immune to Grass-type moves and raises its Attack by 1 stage when hit by a Grass-type move.",
+  "es": "Es inmune a los movimientos de tipo Planta y, cuando le da uno, su Ataque sube 1 nivel."
+ },
+ "8fcd67e06889": {
+  "en": "This Pokemon's moves have their secondary effect chance doubled. This effect stacks with the Rainbow effect, except for secondary effects that cause the target to flinch.",
+  "es": "Las probabilidades del efecto secundario de sus movimientos se duplican. Se suma al arcoíris (Voto Agua y Voto Fuego), salvo en los efectos de hacer retroceder."
+ },
+ "9f9511546e04": {
+  "en": "This Pokemon is immune to sound-based moves, except Heal Bell.",
+  "es": "Es inmune a los movimientos de sonido, salvo Cascabel Cura."
+ },
+ "f9605d5d7071": {
+  "en": "Pokemon making contact with this Pokemon lose 1/8 of their maximum HP, rounded down.",
+  "es": "Los Pokémon que lo tocan con un movimiento de contacto pierden 1/8 de sus PS máximos (redondeando hacia abajo)."
+ },
+ "41378215b85c": {
+  "en": "This Pokemon damages those draining HP from it for as much as they would heal.",
+  "es": "A quien le absorbe PS le quita lo que habría recuperado, en vez de dejarle recuperarlo."
+ },
+ "af18ebe2d382": {
+  "en": "This Pokemon can only be damaged by direct attacks. Curse and Substitute on use, Belly Drum, Pain Split, Struggle recoil, and confusion damage are considered direct damage.",
+  "es": "Solo pierde PS por los ataques directos. Cuentan como daño directo lo que cuesta usar Maldición y Sustituto, Tambor, Divide Dolor, el daño de rebote de Forcejeo y el daño de la confusión."
+ },
+ "6cd69f7e1fed": {
+  "en": "This Pokemon's moves are changed to be Normal type. This effect comes before other effects that change a move's type.",
+  "es": "Sus movimientos pasan a ser de tipo Normal. Va antes de lo demás que cambia el tipo de un movimiento."
+ },
+ "1815b8d94552": {
+  "en": "If a physical attack hits this Pokemon, its Defense is lowered by 1 stage and its Speed is raised by 1 stage.",
+  "es": "Si le da un ataque físico, su Defensa baja 1 nivel y su Velocidad sube 1 nivel."
+ },
+ "31d476f1ebcc": {
+  "en": "If this Pokemon is a Darmanitan, it changes to Zen Mode if it has 1/2 or less of its maximum HP at the end of a turn. If Darmanitan's HP is above 1/2 of its maximum HP at the end of a turn, it changes back to Standard Mode. If Darmanitan loses this Ability while in Zen Mode, it reverts to Standard Mode immediately.",
+  "es": "Si es Darmanitan, pasa a Modo Daruma si al final de un turno tiene la mitad de sus PS máximos o menos, y vuelve a su forma normal si al final de un turno tiene más de la mitad. Si pierde esta habilidad en Modo Daruma, vuelve a su forma normal en el acto."
+ },
+ "007441fb6f8d": {
+  "en": "This Pokemon has a random stat raised by 2 stages and another stat lowered by 1 stage at the end of each turn.",
+  "es": "Al final de cada turno, sube 2 niveles un stat al azar y baja 1 nivel otro."
+ },
+ "180f4e1c11d4": {
+  "en": "This Pokemon's Speed is raised by 1 stage if hit by a Bug-, Dark-, or Ghost-type attack.",
+  "es": "Si le da un ataque de tipo Bicho, Siniestro o Fantasma, su Velocidad sube 1 nivel."
+ },
+ "536d66aa11aa": {
+  "en": "This Pokemon's moves of 60 power or less have their power multiplied by 1.5, including Struggle. This effect comes after a move's effect changes its own power.",
+  "es": "La potencia de sus movimientos de 60 o menos se multiplica por 1,5, también la de Forcejeo. Se aplica después de lo que el propio movimiento hace con su potencia."
+ },
+ "a7fb83921bdf": {
+  "en": "The power of this Pokemon's move is multiplied by 1.3 if it is the last to move in a turn. Does not affect Doom Desire and Future Sight.",
+  "es": "Si es el último en moverse en el turno, la potencia de su movimiento se multiplica por 1,3. No afecta a Deseo Oculto ni a Premonición."
+ },
+ "514d7fdf204e": {
+  "en": "If this Pokemon, but not its substitute, is struck by a critical hit, its Attack is raised by 12 stages.",
+  "es": "Si recibe un golpe crítico (él, no su sustituto), su Ataque sube 12 niveles (al máximo)."
+ },
+ "c2997a580a95": {
+  "en": "Prevents adjacent opposing Pokemon from choosing to switch out unless they are airborne or holding a Shed Shell.",
+  "es": "Los rivales adyacentes no pueden elegir cambiarse, salvo los que no tocan el suelo o llevan una Muda Concha."
+ },
+ "029bba5bb087": {
+  "en": "Causes adjacent opposing Pokemon to lose 1/8 of their maximum HP, rounded down, at the end of each turn if they are asleep.",
+  "es": "Al final de cada turno, los rivales adyacentes dormidos pierden 1/8 de sus PS máximos (redondeando hacia abajo)."
+ },
+ "3fbb9a49d6b0": {
+  "en": "Prevents other Pokemon from lowering this Pokemon's Defense stat stage.",
+  "es": "Los demás Pokémon no pueden bajarle la Defensa."
+ },
+ "4fae5d5512ec": {
+  "en": "When this Pokemon has 1/3 or less of its maximum HP, rounded down, its offensive stat is multiplied by 1.5 while using a Fire-type attack.",
+  "es": "Con 1/3 de sus PS máximos o menos (redondeando hacia abajo), su stat de ataque (Ataque o Ataque Especial) se multiplica por 1,5 al usar un ataque de tipo Fuego."
+ },
+ "9cfd71491627": {
+  "en": "This Pokemon's type changes to match the type of the last move that hit it, unless that type is already one of its types. This effect applies after all hits from a multi-hit move. This effect is prevented if the move had a secondary effect removed by the Sheer Force Ability.",
+  "es": "Su tipo pasa a ser el del último movimiento que le ha dado, salvo que ya sea uno de sus tipos. Con los movimientos de varios golpes, cambia tras el último. No pasa si al movimiento le ha quitado el efecto secundario la habilidad Potencia Bruta."
+ },
+ "c6ddac785bbe": {
+  "en": "If this Pokemon has a stat stage raised it is lowered instead, and vice versa.",
+  "es": "Los cambios de sus stats van al revés: lo que le subiría un stat se lo baja, y al revés."
+ },
+ "47781926aa76": {
+  "en": "If this Pokemon is hit by an attack, there is a 30% chance that move gets disabled unless one of the attacker's moves is already disabled.",
+  "es": "Si le da un ataque, 30 % de probabilidades de que ese movimiento quede anulado, salvo que el atacante ya tenga otro anulado."
+ },
+ "4d79b4530055": {
+  "en": "There is a 30% chance a Pokemon making contact with this Pokemon will become infatuated if it is of the opposite gender.",
+  "es": "30 % de probabilidades de enamorar al Pokémon que lo toque con un movimiento de contacto, si es del sexo contrario."
+ },
+ "1871754fa737": {
+  "en": "While this Pokemon has 1/2 or less of its maximum HP, its Attack and Special Attack are halved.",
+  "es": "Con la mitad de sus PS máximos o menos, su Ataque y su Ataque Especial se reducen a la mitad."
+ },
+ "38056de7a670": {
+  "en": "This Pokemon's Attack is raised by 2 stages for each of its stat stages that is lowered by an opposing Pokemon.",
+  "es": "Por cada stat que le baje un rival, su Ataque sube 2 niveles."
+ },
+ "3d02c6897e8f": {
+  "en": "30% chance a Pokemon making contact with this Pokemon will be poisoned, paralyzed, or fall asleep.",
+  "es": "30 % de probabilidades de envenenar, paralizar o dormir al Pokémon que lo toque con un movimiento de contacto."
+ },
+ "b8d12b4af88c": {
+  "en": "30% chance a Pokemon making contact with this Pokemon will be burned.",
+  "es": "30 % de probabilidades de quemar al Pokémon que lo toque con un movimiento de contacto."
+ },
+ "3b7f85f7891b": {
+  "en": "While this Pokemon is burned, the power of its special attacks is multiplied by 1.5.",
+  "es": "Mientras está quemado, la potencia de sus ataques especiales se multiplica por 1,5."
+ },
+ "fd34dbb58263": {
+  "en": "This Pokemon is immune to Fire-type moves. The first time it is hit by a Fire-type move, its offensive stat is multiplied by 1.5 while using a Fire-type attack as long as it remains active and has this Ability. If this Pokemon is frozen, it cannot be defrosted by Fire-type attacks.",
+  "es": "Es inmune a los movimientos de tipo Fuego. La primera vez que le da uno, su stat de ataque (Ataque o Ataque Especial) se multiplica por 1,5 al usar ataques de tipo Fuego, mientras siga en combate y con esta habilidad. Si está congelado, los ataques de tipo Fuego no lo descongelan."
+ },
+ "2274e8845b9c": {
+  "en": "If this Pokemon is a Cherrim and Sunny Day is active, it changes to Sunshine Form and the Attack and Special Defense of it and its allies are multiplied by 1.5.",
+  "es": "Si es Cherrim y hay sol intenso, pasa a su forma soleada, y el Ataque y la Defensa Especial suyos y de sus aliados se multiplican por 1,5."
+ },
+ "b0494eb56cb4": {
+  "en": "On switch-in, this Pokemon is alerted to the move with the highest power, at random, known by an opposing Pokemon. This effect considers OHKO moves to have 150 power, Counter, Mirror Coat, and Metal Burst to have 120 power, every other attacking move with an unspecified power to have 80 power, and non-damaging moves to have 1 power.",
+  "es": "Al entrar en combate, avisa del movimiento más potente que tiene un rival (si hay empate, uno al azar). Para esto, los fulminantes cuentan como de potencia 150; Contraataque, Manto Espejo y Represión Metal, como de 120; los demás ataques sin potencia fija, como de 80; y los que no hacen daño, como de 1."
+ },
+ "3407953f9b18": {
+  "en": "This Pokemon's allies receive 3/4 damage from other Pokemon's attacks.",
+  "es": "Sus aliados reciben 3/4 del daño de los ataques de los demás Pokémon."
+ },
+ "506bb6d5ef86": {
+  "en": "If the last item this Pokemon used is a Berry, there is a 50% chance it gets restored at the end of each turn. If Sunny Day is active, this chance is 100%.",
+  "es": "Si lo último que gastó fue una baya, al final de cada turno tiene un 50 % de probabilidades de recuperarla; con sol intenso, siempre."
+ },
+ "74838cf3deed": {
+  "en": "30% chance each of this Pokemon's adjacent allies has its non-volatile status condition cured at the end of each turn.",
+  "es": "Al final de cada turno, cada aliado adyacente tiene un 30 % de probabilidades de curarse de su problema de estado."
+ },
+ "e0196d236db2": {
+  "en": "This Pokemon's weight is doubled. This effect is calculated after the effect of Autotomize, and before the effect of Float Stone.",
+  "es": "Su peso se duplica. Se calcula después de Aligerar y antes de la Piedra Pómez."
+ },
+ "f9a240475f9d": {
+  "en": "When this Pokemon switches in, it appears as the last unfainted Pokemon in its party until it takes direct damage from another Pokemon's attack. This Pokemon's actual level and HP are displayed instead of those of the mimicked Pokemon.",
+  "es": "Al entrar en combate, aparece con el aspecto del último Pokémon de su equipo que no esté debilitado, hasta que recibe daño directo de un ataque de otro Pokémon. Se ven su nivel y sus PS de verdad, no los del Pokémon que imita."
+ },
+ "92a20650c617": {
+  "en": "On switch-in, this Pokemon Transforms into the opposing Pokemon that is facing it. If there is no Pokemon at that position, this Pokemon does not Transform.",
+  "es": "Al entrar en combate, se transforma (como con Transformación) en el rival que tiene enfrente. Si no hay ninguno en ese sitio, no se transforma."
+ },
+ "67c21e69a6f9": {
+  "en": "On switch-in, this Pokemon lowers the Attack of adjacent opposing Pokemon by 1 stage. Pokemon behind a substitute are immune.",
+  "es": "Al entrar en combate, baja 1 nivel el Ataque de los rivales adyacentes. Los que están tras un sustituto no se ven afectados."
+ },
+ "3a0417252a8a": {
+  "en": "This Pokemon's Attack is raised by 1 stage after it is damaged by a Dark-type move.",
+  "es": "Cuando recibe daño de un movimiento de tipo Siniestro, su Ataque sube 1 nivel."
+ },
+ "fc27c603c19f": {
+  "en": "If Sunny Day is active, this Pokemon cannot become affected by a non-volatile status condition or Yawn, and Rest will fail for it.",
+  "es": "Con sol intenso, no le pueden afectar los problemas de estado ni Bostezo, y Descanso le falla."
+ },
+ "6d78ef58210c": {
+  "en": "This Pokemon is immune to Ground-type attacks and the effects of Spikes, Toxic Spikes, and the Arena Trap Ability. The effects of Gravity, Ingrain, Smack Down, and Iron Ball nullify the immunity.",
+  "es": "Es inmune a los ataques de tipo Tierra, a Púas, a Púas Tóxicas y a la habilidad Trampa Arena. Gravedad, Arraigo, Antiaéreo y la Bola Férrea anulan esta inmunidad."
+ },
+ "3eb11f3765ba": {
+  "en": "This Pokemon's weight is halved, rounded down to a tenth of a kilogram. This effect is calculated after the effect of Autotomize, and before the effect of Float Stone. A Pokemon's weight will not drop below 0.1 kg.",
+  "es": "Su peso se reduce a la mitad (redondeando hacia abajo a la décima de kilo). Se calcula después de Aligerar y antes de la Piedra Pómez. Nunca baja de 0,1 kg."
+ },
+ "bc3e4030a15f": {
+  "en": "This Pokemon is immune to Electric-type moves and raises its Special Attack by 1 stage when hit by an Electric-type move. If this Pokemon is not the target of a single-target Electric-type move used by another Pokemon, this Pokemon redirects that move to itself if it is within the range of that move. If multiple Pokemon could redirect with this Ability, it goes to the one with the highest Speed, or in the case of a tie to the one that has had this Ability active longer.",
+  "es": "Es inmune a los movimientos de tipo Eléctrico y, cuando le da uno, su Ataque Especial sube 1 nivel. Si otro Pokémon usa un movimiento de tipo Eléctrico contra un solo objetivo que no es este Pokémon, lo atrae hacia sí si está a su alcance. Si varios Pokémon podrían atraerlo con esta habilidad, va al más rápido; si empatan, al que lleva más tiempo con ella activa."
+ },
+ "0eff7a395e90": {
+  "en": "Prevents adjacent opposing Steel-type Pokemon from choosing to switch out, unless they are holding a Shed Shell.",
+  "es": "Los rivales adyacentes de tipo Acero no pueden elegir cambiarse, salvo si llevan una Muda Concha."
+ },
+ "dc4e55076f0d": {
+  "en": "If an active ally has this Ability or the Plus Ability, this Pokemon's Special Attack is multiplied by 1.5.",
+  "es": "Si algún aliado en combate tiene esta habilidad o la habilidad Más, su Ataque Especial se multiplica por 1,5."
+ },
+ "092b80a11d58": {
+  "en": "This Pokemon's moves and their effects ignore certain Abilities of other Pokemon. The Abilities that can be negated are Battle Armor, Big Pecks, Clear Body, Contrary, Damp, Dry Skin, Filter, Flash Fire, Flower Gift, Friend Guard, Heatproof, Heavy Metal, Hyper Cutter, Immunity, Inner Focus, Insomnia, Keen Eye, Leaf Guard, Levitate, Light Metal, Lightning Rod, Limber, Magic Bounce, Magma Armor, Marvel Scale, Motor Drive, Multiscale, Oblivious, Own Tempo, Sand Veil, Sap Sipper, Shell Armor, Shield Dust, Simple, Snow Cloak, Solid Rock, Soundproof, Sticky Hold, Storm Drain, Sturdy, Suction Cups, Tangled Feet, Telepathy, Thick Fat, Unaware, Vital Spirit, Volt Absorb, Water Absorb, Water Veil, White Smoke, Wonder Guard, and Wonder Skin. This affects every other Pokemon on the field, whether or not it is a target of this Pokemon's move, and whether or not their Ability is beneficial to this Pokemon.",
+  "es": "Sus movimientos y sus efectos no hacen caso de ciertas habilidades de los demás: Armadura Batalla, Sacapecho, Cuerpo Puro, Respondón, Humedad, Piel Seca, Filtro, Absorbe Fuego, Don Floral, Compiescolta, Ignífugo, Metal Pesado, Corte Fuerte, Inmunidad, Fuerza Mental, Insomnio, Vista Lince, Defensa Hoja, Levitación, Metal Liviano, Pararrayos, Flexibilidad, Espejo Mágico, Escudo Magma, Escama Especial, Electromotor, Multiescamas, Despiste, Ritmo Propio, Velo Arena, Herbívoro, Caparazón, Polvo Escudo, Simple, Manto Níveo, Roca Sólida, Insonorizar, Viscosidad, Colector, Robustez, Ventosas, Tumbos, Telepatía, Sebo, Ignorante, Espíritu Vital, Absorbe Electricidad, Absorbe Agua, Velo Agua, Humo Blanco, Superguarda y Piel Milagro. Vale para todos los demás Pokémon en el campo, sean o no el objetivo de su movimiento y le venga bien o no su habilidad."
+ },
+ "2da992b5d35b": {
+  "en": "This Pokemon's Attack is raised by 1 stage if it attacks and knocks out another Pokemon.",
+  "es": "Cuando debilita a otro Pokémon con un ataque, su Ataque sube 1 nivel."
+ },
+ "7c723460c14f": {
+  "en": "If this Pokemon is at full HP, damage taken from attacks is halved.",
+  "es": "Con los PS al máximo, recibe la mitad del daño de los ataques."
+ },
+ "ceb4dc803e5b": {
+  "en": "If this Pokemon is an Arceus, its type changes to match its held Plate.",
+  "es": "Si es Arceus, su tipo pasa a ser el de la tabla que lleva."
+ },
+ "e125c1815261": {
+  "en": "Pokemon making contact with this Pokemon have their Ability changed to Mummy. Does not affect Pokemon with the Multitype or Mummy Abilities.",
+  "es": "A los Pokémon que lo tocan con un movimiento de contacto se les cambia la habilidad por Momia. No afecta a los que tienen Multitipo o Momia."
+ },
+ "9114b8c3b218": {
+  "en": "When this Pokemon has 1/3 or less of its maximum HP, rounded down, its offensive stat is multiplied by 1.5 while using a Grass-type attack.",
+  "es": "Con 1/3 de sus PS máximos o menos (redondeando hacia abajo), su stat de ataque (Ataque o Ataque Especial) se multiplica por 1,5 al usar un ataque de tipo Planta."
+ },
+ "119db6b4de52": {
+  "en": "If this Pokemon has no item and is hit by a contact move, it steals the attacker's item. This effect applies after all hits from a multi-hit move. This effect is prevented if the move had a secondary effect removed by the Sheer Force Ability.",
+  "es": "Si no lleva objeto y le da un movimiento de contacto, le roba el objeto al atacante. Con los movimientos de varios golpes, tras el último. No pasa si al movimiento le ha quitado el efecto secundario la habilidad Potencia Bruta."
+ },
+ "a35e99c522a7": {
+  "en": "At the end of each turn, if this Pokemon is not holding an item and at least one adjacent Pokemon used an item during this turn, one of those Pokemon is selected at random and this Pokemon obtains that Pokemon's last used item. An item is not considered the last used if it was a popped Air Balloon, if the item was picked up by another Pokemon with this Ability, or if the item was lost to Bug Bite, Covet, Incinerate, Knock Off, Pluck, or Thief. Items thrown with Fling can be picked up.",
+  "es": "Al final de cada turno, si no lleva objeto y algún Pokémon adyacente ha gastado uno en ese turno, se queda con el último que gastó uno de ellos, elegido al azar. No cuenta un Globo Helio reventado, un objeto que ya ha recogido otro Pokémon con esta habilidad ni uno perdido por Picadura, Antojo, Calcinación, Desarme, Picoteo o Ladrón. Lo lanzado con Lanzamiento sí se puede recoger."
+ },
+ "473c6009cfab": {
+  "en": "If an active ally has this Ability or the Minus Ability, this Pokemon's Special Attack is multiplied by 1.5.",
+  "es": "Si algún aliado en combate tiene esta habilidad o la habilidad Menos, su Ataque Especial se multiplica por 1,5."
+ },
+ "a9f6419b2659": {
+  "en": "30% chance a Pokemon making contact with this Pokemon will be poisoned.",
+  "es": "30 % de probabilidades de envenenar al Pokémon que lo toque con un movimiento de contacto."
+ },
+ "feaaeff9eb1a": {
+  "en": "This Pokemon's contact moves have a 30% chance of poisoning. This effect comes after a move's inherent secondary effect chance.",
+  "es": "Sus movimientos de contacto tienen un 30 % de probabilidades de envenenar. Se comprueba después del efecto secundario propio del movimiento."
+ },
+ "6d2f56b52dbc": {
+  "en": "This Pokemon's non-damaging moves have their priority increased by 1.",
+  "es": "Sus movimientos que no hacen daño tienen 1 más de prioridad."
+ },
+ "28fe334e5a55": {
+  "en": "If this Pokemon is the target of an opposing Pokemon's move, that move loses one additional PP. Imprison and Snatch also lose one additional PP when used by an opposing Pokemon.",
+  "es": "Si un rival usa un movimiento contra él, ese movimiento gasta 1 PP más. Sellar y Robo también gastan 1 PP más cuando los usa un rival."
+ },
+ "e2b3543cd498": {
+  "en": "This Pokemon restores 1/3 of its maximum HP, rounded down, when it switches out.",
+  "es": "Al retirarse del combate, recupera 1/3 de sus PS máximos (redondeando hacia abajo)."
+ },
+ "193c4595ab86": {
+  "en": "If Sandstorm is active, this Pokemon's Ground-, Rock-, and Steel-type attacks have their power multiplied by 1.3. This Pokemon takes no damage from Sandstorm.",
+  "es": "Con tormenta de arena, la potencia de sus ataques de tipo Tierra, Roca y Acero se multiplica por 1,3. La tormenta de arena no le hace daño."
+ },
+ "3ab7e3e6642f": {
+  "en": "If Sandstorm is active, this Pokemon's Speed is doubled. This Pokemon takes no damage from Sandstorm.",
+  "es": "Con tormenta de arena, su Velocidad se duplica. La tormenta de arena no le hace daño."
+ },
+ "990af04f8166": {
+  "en": "Prevents adjacent opposing Pokemon from choosing to switch out, unless they are holding a Shed Shell or also have this Ability.",
+  "es": "Los rivales adyacentes no pueden elegir cambiarse, salvo si llevan una Muda Concha o también tienen esta habilidad."
+ },
+ "f670ef797b49": {
+  "en": "This Pokemon's attacks with secondary effects have their power multiplied by 1.3, but the secondary effects are removed. If a secondary effect was removed, it also removes the user's Life Orb recoil and Shell Bell recovery, and prevents the target's Color Change, Pickpocket, Red Card, and Eject Button from activating.",
+  "es": "La potencia de sus ataques con efecto secundario se multiplica por 1,3, pero se quedan sin el efecto. Si se lo quita, tampoco pierde PS por la Vidasfera ni los recupera con el Cascabel Concha, y al objetivo no se le activan Cambio Color, Hurto, la Tarjeta Roja ni el Botón Escape."
+ },
+ "2856b6e4804f": {
+  "en": "This Pokemon is not affected by the secondary effect of another Pokemon's attack. Attacks with secondary effects that are prevented include those with a chance (even 100%) to paralyze, sleep, freeze, burn, poison, confuse, cause this Pokemon to flinch, cause this Pokemon's stat stages to be lowered, and Fling. Secondary effects added by King's Rock, Razor Fang, and the Poison Touch and Stench Abilities are also prevented against this Pokemon.",
+  "es": "No le afecta el efecto secundario de los ataques de otros Pokémon: los que tienen probabilidades (aunque sean del 100 %) de paralizar, dormir, congelar, quemar, envenenar, confundir, hacer retroceder o bajar stats, ni Lanzamiento. Tampoco los que añaden la Roca del Rey, el Colmillo Agudo y las habilidades Toque Tóxico y Hedor."
+ },
+ "83f866ca8aa1": {
+  "en": "When one of this Pokemon's stat stages is raised or lowered, the amount is doubled.",
+  "es": "Cuando le suben o le bajan un stat, cambia el doble de niveles."
+ },
+ "e19ca1ff2f24": {
+  "en": "This Pokemon's multi-hit attacks always hit the maximum number of times. Triple Kick does not check accuracy for the second and third hits.",
+  "es": "Sus ataques de varios golpes golpean siempre el máximo de veces. Con Triple Patada, el segundo y el tercer golpe no comprueban la precisión."
+ },
+ "d5762af304ae": {
+  "en": "30% chance a Pokemon making contact with this Pokemon will be paralyzed.",
+  "es": "30 % de probabilidades de paralizar al Pokémon que lo toque con un movimiento de contacto."
+ },
+ "a80939047162": {
+  "en": "This Pokemon's attacks without a chance to make the target flinch gain a 10% chance to make the target flinch.",
+  "es": "Sus ataques que no pueden hacer retroceder ganan un 10 % de probabilidades de hacerlo."
+ },
+ "d6d44bcc37c0": {
+  "en": "This Pokemon cannot lose its held item due to another Pokemon's Ability or attack, unless the attack knocks out this Pokemon. A Sticky Barb will be transferred to other Pokemon regardless of this Ability.",
+  "es": "Ni las habilidades ni los ataques de otros Pokémon le pueden quitar el objeto, salvo si el ataque lo debilita. La Toxiestrella pasa a otros Pokémon igualmente."
+ },
+ "4daa86a9bae0": {
+  "en": "This Pokemon is immune to Water-type moves and raises its Special Attack by 1 stage when hit by a Water-type move. If this Pokemon is not the target of a single-target Water-type move used by another Pokemon, this Pokemon redirects that move to itself if it is within the range of that move. If multiple Pokemon could redirect with this Ability, it goes to the one with the highest Speed, or in the case of a tie to the one that has had this Ability active longer.",
+  "es": "Es inmune a los movimientos de tipo Agua y, cuando le da uno, su Ataque Especial sube 1 nivel. Si otro Pokémon usa un movimiento de tipo Agua contra un solo objetivo que no es este Pokémon, lo atrae hacia sí si está a su alcance. Si varios Pokémon podrían atraerlo con esta habilidad, va al más rápido; si empatan, al que lleva más tiempo con ella activa."
+ },
+ "252eb2d51584": {
+  "en": "If this Pokemon is at full HP, it survives one hit with at least 1 HP. OHKO moves fail when used against this Pokemon.",
+  "es": "Con los PS al máximo, aguanta un golpe que lo debilitaría y se queda con 1 PS como mínimo. Los movimientos fulminantes fallan contra él."
+ },
+ "5f5dbec4e4c0": {
+  "en": "When this Pokemon has 1/3 or less of its maximum HP, rounded down, its offensive stat is multiplied by 1.5 while using a Bug-type attack.",
+  "es": "Con 1/3 de sus PS máximos o menos (redondeando hacia abajo), su stat de ataque (Ataque o Ataque Especial) se multiplica por 1,5 al usar un ataque de tipo Bicho."
+ },
+ "9ddcba6bf3f1": {
+  "en": "If another Pokemon burns, paralyzes, poisons, or badly poisons this Pokemon, that Pokemon receives the same non-volatile status condition.",
+  "es": "Si otro Pokémon lo quema, lo paraliza, lo envenena o lo envenena gravemente, a ese Pokémon le pasa lo mismo."
+ },
+ "da9cd69545dc": {
+  "en": "This Pokemon does not take damage from attacks made by its allies.",
+  "es": "Los ataques de sus aliados no le hacen daño."
+ },
+ "a1786f886458": {
+  "en": "If a Pokemon uses a Fire- or Ice-type attack against this Pokemon, that Pokemon's offensive stat is halved when calculating the damage to this Pokemon.",
+  "es": "Si un Pokémon le ataca con un movimiento de tipo Fuego o Hielo, su stat de ataque (Ataque o Ataque Especial) cuenta la mitad al calcular el daño."
+ },
+ "7d54e9ce26e0": {
+  "en": "When this Pokemon has 1/3 or less of its maximum HP, rounded down, its offensive stat is multiplied by 1.5 while using a Water-type attack.",
+  "es": "Con 1/3 de sus PS máximos o menos (redondeando hacia abajo), su stat de ataque (Ataque o Ataque Especial) se multiplica por 1,5 al usar un ataque de tipo Agua."
+ },
+ "46208e1957af": {
+  "en": "While this Pokemon is poisoned, the power of its physical attacks is multiplied by 1.5.",
+  "es": "Mientras está envenenado, la potencia de sus ataques físicos se multiplica por 1,5."
+ },
+ "388a4aa3f2da": {
+  "en": "On switch-in, this Pokemon copies a random adjacent opposing Pokemon's Ability. Abilities that cannot be copied are Flower Gift, Forecast, Illusion, Imposter, Multitype, Trace, and Zen Mode. If no opposing Pokemon has an Ability that can be copied, this Ability will activate as soon as one does.",
+  "es": "Al entrar en combate, copia la habilidad de un rival adyacente al azar. No puede copiar Don Floral, Predicción, Ilusión, Impostor, Multitipo, Calco ni Modo Daruma. Si ningún rival tiene una que se pueda copiar, se activa en cuanto alguno la tenga."
+ },
+ "49bb574c1f7a": {
+  "en": "While this Pokemon is active, it prevents opposing Pokemon from using their Berries. This Ability activates before hazards and other Abilities take effect.",
+  "es": "Mientras está en combate, los rivales no pueden comerse sus bayas. Se activa antes que las trampas del campo y las demás habilidades."
+ },
+ "783961bd5ebe": {
+  "en": "This Pokemon and its allies' moves have their accuracy multiplied by 1.1.",
+  "es": "La precisión de sus movimientos y de los de sus aliados se multiplica por 1,1."
+ },
+ "73df048da528": {
+  "en": "This Pokemon can only be damaged by supereffective moves and indirect damage.",
+  "es": "Solo le hacen daño los movimientos superefectivos y el daño indirecto."
+ },
+ "3b9d293244af": {
+  "en": "Non-damaging moves that check accuracy have their accuracy changed to 50% when used against this Pokemon. This effect comes before other effects that modify accuracy.",
+  "es": "Los movimientos que no hacen daño y que comprueban la precisión tienen un 50 % de precisión contra él. Se aplica antes que lo demás que cambia la precisión."
+ }
+}

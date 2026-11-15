@@ -606,10 +606,14 @@ private fun AbilitiesCard(m: Mon, d: Dex, onOpenAbility: (Int) -> Unit) {
                         }
                     }
                     info?.let {
-                        Text(it.d, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        it.notes.filter { n -> m.gen in n }.forEach { n ->
-                            Text(n.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
-                        }
+                        // Cómo funciona en su generación (0.15.0), en corto; entero, en su ficha.
+                        Text(
+                            it.howIn(m.gen) ?: it.d,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 Icon(

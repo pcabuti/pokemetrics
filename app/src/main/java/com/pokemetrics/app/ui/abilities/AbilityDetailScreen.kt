@@ -45,19 +45,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.data.AbilityJson
+import com.pokemetrics.app.model.Dex
+import com.pokemetrics.app.model.HowText
 import com.pokemetrics.app.model.Learning
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.CardBottom
 import com.pokemetrics.app.ui.components.CardTop
 import com.pokemetrics.app.ui.components.MonRow
+import com.pokemetrics.app.ui.components.Section
+import com.pokemetrics.app.ui.components.SmallTag
 import com.pokemetrics.app.ui.components.TitleAction
+import com.pokemetrics.app.ui.moves.HowLinks
+import com.pokemetrics.app.ui.moves.HowView
 import com.pokemetrics.app.ui.theme.tabular
 
 /**
- * La ficha de una habilidad: qué hace (en la Gen 5, y lo que cambia antes si
- * el contexto es de una generación anterior) y quién la tiene en el contexto,
- * primero como habilidad normal y luego como oculta.
+ * La ficha de una habilidad: la descripción de los juegos, cómo funciona con
+ * todo detalle en la generación del contexto (0.15.0), lo que hace fuera de
+ * combate, los conceptos (estados, tocar el suelo), cómo funciona en las demás
+ * generaciones y quién la tiene en el contexto, primero como habilidad normal
+ * y luego como oculta.
  */
 @Composable
 fun AbilityDetailScreen(
@@ -66,6 +74,7 @@ fun AbilityDetailScreen(
     onBack: () -> Unit,
     onOpenMon: (Int) -> Unit,
     onShowInList: (Int) -> Unit,
+    links: HowLinks = HowLinks(),
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
@@ -133,14 +142,22 @@ fun AbilityDetailScreen(
                     )
                 }
             } else {
-                AbilityPage(a, gen, mons, onOpenMon) { onShowInList(a.id) }
+                AbilityPage(a, gen, d, mons, links, onOpenMon) { onShowInList(a.id) }
             }
         }
     }
 }
 
 @Composable
-private fun AbilityPage(a: AbilityJson, gen: Int, mons: List<Mon>, onOpenMon: (Int) -> Unit, onShowInList: () -> Unit) {
+private fun AbilityPage(
+    a: AbilityJson,
+    gen: Int,
+    d: Dex,
+    mons: List<Mon>,
+    links: HowLinks,
+    onOpenMon: (Int) -> Unit,
+    onShowInList: () -> Unit,
+) {
     val holders = remember(a.id, mons) { Learning.holders(a.id, mons) }
     val normal = holders.filter { !it.hidden }
     val hidden = holders.filter { it.hidden }
@@ -183,25 +200,59 @@ private fun AbilityPage(a: AbilityJson, gen: Int, mons: List<Mon>, onOpenMon: (I
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(a.d, style = MaterialTheme.typography.bodyLarge)
-                a.notes.filter { gen in it }.forEach { n ->
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.tertiaryContainer)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(n.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                    }
-                }
-                if (gen < 5 && a.notes.none { gen in it }) {
-                    Spacer(Modifier.height(6.dp))
+                if (gen < 5) {
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "Es la descripción de la Gen 5.",
+                        "Es la descripción de los juegos de la Gen 5; cómo funciona en la Gen $gen, aquí debajo.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                // Con todo detalle (suyo, 0.15.0: "Asegúrate que todos los números salen... Todo lo que hacen realmente").
+                a.howIn(gen)?.let { how ->
+                    Spacer(Modifier.height(14.dp))
+                    Overline("Cómo funciona · Gen $gen")
+                    Spacer(Modifier.height(6.dp))
+                    val blocks = remember(d, a.id, gen, how) { HowText.of(d, gen).parse(how) }
+                    HowView(blocks, d, gen, links)
+                }
+            }
+        }
+        a.fieldIn(gen)?.let { field ->
+            item { Spacer(Modifier.height(12.dp)) }
+            item {
+                Section("Fuera de combate", subtitle = "En la Gen $gen") {
+                    HowView(remember(d, gen, field) { HowText.of(d, gen).parse(field) }, d, gen, links)
+                }
+            }
+        }
+        val concepts = a.mechanics.filter { (_, since) -> since <= gen }.keys.mapNotNull { d.mechanic(it, gen) }
+        if (concepts.isNotEmpty()) {
+            item { Spacer(Modifier.height(12.dp)) }
+            item {
+                val how = remember(d, gen) { HowText.of(d, gen) }
+                Section("Conceptos", subtitle = "Cómo funcionan en la Gen $gen") {
+                    concepts.forEachIndexed { i, (name, text) ->
+                        Spacer(Modifier.height(if (i == 0) 10.dp else 16.dp))
+                        Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        HowView(remember(how, text) { how.parse(text) }, d, gen, links)
+                    }
+                }
+            }
+        }
+        val elsewhere = a.how.filter { gen !in it }
+        if (elsewhere.isNotEmpty()) {
+            item { Spacer(Modifier.height(12.dp)) }
+            item {
+                Section("En otras generaciones", subtitle = "Cómo funciona en cada una (en esta, arriba)") {
+                    elsewhere.forEachIndexed { i, n ->
+                        Spacer(Modifier.height(if (i == 0) 10.dp else 16.dp))
+                        SmallTag(n.gens, MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(6.dp))
+                        // Con los nombres y estados de la última generación del tramo.
+                        HowView(remember(d, n) { HowText.of(d, n.to).parse(n.text) }, d, n.to, links)
+                    }
                 }
             }
         }
@@ -234,4 +285,15 @@ private fun AbilityPage(a: AbilityJson, gen: Int, mons: List<Mon>, onOpenMon: (I
         }
         item { CardBottom(if (holders.isEmpty()) "Ningún Pokémon la tiene en este contexto." else null) }
     }
+}
+
+/** Un rótulo pequeño en versalitas, en el color de la app, encima de un bloque de texto. */
+@Composable
+private fun Overline(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+    )
 }

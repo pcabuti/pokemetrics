@@ -1182,6 +1182,59 @@ class CapturasTest {
         shot("117-perla-ficha-spiritomb")
     }
 
+    // ---- Habilidades con todo detalle (0.15.0)
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun habilidadPararrayos() {
+        val vm = vm()
+        screen { AbilityDetailScreen(vm, 31, {}, {}, {}) }
+        shot("120-habilidad-pararrayos")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun habilidadSincroniaEnPerla() {
+        val vm = vm()
+        pearl(vm)
+        screen { AbilityDetailScreen(vm, 28, {}, {}, {}) }
+        shot("121-habilidad-sincronia-perla")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun habilidadRompemoldes() {
+        val vm = vm()
+        screen { AbilityDetailScreen(vm, 104, {}, {}, {}) }
+        shot("122-habilidad-rompemoldes")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun habilidadRecogidaGen3() {
+        val vm = vm()
+        vm.setContext(GameContext(game = null, gen = 3))
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { AbilityDetailScreen(vm, 53, {}, {}, {}) }
+        shot("123-habilidad-recogida-gen3")
+    }
+
+    @Test
+    @Config(qualifiers = DARK, fontScale = 1.3f)
+    fun habilidadElectricidadEstaticaLetraGrande() {
+        val vm = vm()
+        screen { AbilityDetailScreen(vm, 9, {}, {}, {}) }
+        shot("124-habilidad-electricidad-estatica-letra-grande")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaConHabilidadesExplicadas() {
+        val vm = vm()
+        screen { DetailScreen(vm, 26, {}, {}) }
+        shot("125-ficha-raichu-habilidades")
+    }
+
     private companion object {
         // El orden de Android: tamaño, modo noche, densidad.
         const val DARK = "w411dp-h891dp-night-xxhdpi"

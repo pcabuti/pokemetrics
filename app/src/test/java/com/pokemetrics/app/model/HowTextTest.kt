@@ -168,4 +168,28 @@ class HowTextTest {
         }
         assertNotNull(blocks("toxic"))
     }
+
+    @Test
+    fun abilityTextsParseWithoutLosingAnything() {
+        // Lo mismo con las habilidades (0.15.0) y lo que hacen fuera de combate.
+        for (gen in 3..5) {
+            val h = HowText(dex, gen)
+            for (a in dex.json.abilities.values) {
+                for (text in listOfNotNull(a.howIn(gen), a.fieldIn(gen))) {
+                    val blocks = h.parse(text)
+                    assertTrue(a.k, blocks.isNotEmpty())
+                    if (blocks.deep().none { it is HowBlock.Table || it is HowBlock.Names }) {
+                        val joined = blocks.joinToString(" ") { b ->
+                            when (b) {
+                                is HowBlock.Lead -> b.line.text()
+                                is HowBlock.Points -> b.items.joinToString(" ") { (it as HowBlock.Lead).line.text() }
+                                else -> ""
+                            }
+                        }
+                        assertEquals(a.k, HowText.sentences(text).sorted(), HowText.sentences(joined).sorted())
+                    }
+                }
+            }
+        }
+    }
 }

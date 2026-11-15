@@ -125,6 +125,19 @@ banco de ideas.
   tiene (como normal / oculta, de qué tipos, cuántos, de una sola familia),
   Qué hace (30 opciones curadas en tres grupos: qué hace, clima, cuándo
   actúa; al marcar, la lista de las que entran) y Generación.
+- CÓMO FUNCIONA CADA HABILIDAD (suyo, 0.15.0: "A las habilidades les pasa lo
+  mismo que les pasaba a la descripción del efecto de los movimientos. Es muy
+  escueto y falta información. Asegúrate que todos los números salen... Todo
+  lo que hacen realmente"): en su ficha (`ability/{id}`), bajo el texto del
+  juego, "Cómo funciona · Gen N" con todo detalle (ver "Los datos"),
+  ordenado y con enlaces como el de los movimientos (`HowText`/`HowView`;
+  tocar un movimiento o habilidad nombrados abre su ficha). De Claude: "Fuera
+  de combate" (lo que hace con los salvajes, al criar, al acabar el combate:
+  Sincronía 50 %, Recogida 10 %, Recogemiel 5-50 %...; en la Gen 3, casi todo
+  solo en Esmeralda), "Conceptos" (los estados que causa o de los que libra,
+  tocar el suelo) y "En otras generaciones" (por tramos). En la ficha del
+  Pokémon, cada habilidad con su "Cómo funciona" de la generación (4 líneas;
+  tocar abre la ficha entera).
 - CÓMO LO APRENDE ESE POKÉMON (suyo, 0.10.0, tras preguntar por la Drenadoras
   de Ferrothorn y la Barrera de Musharna: "añadiría un lo aprende, o lo
   aprende sin intercambios... que quede claro cuando pongo como filtro un
@@ -525,6 +538,21 @@ banco de ideas.
 - **Habilidades**: descripción de X/Y igual (3 corregidas, `ABILITY_DESC_GEN5`)
   y notas de lo que cambió en la Gen 5 para contextos 3-4 (`ABILITY_NOTES`:
   Hedor, Robustez, Pararrayos, Colector, Más/Menos, Piel Tosca).
+- **Cómo funciona cada habilidad** (0.15.0, `how` de cada habilidad:
+  [[desde, hasta, texto]], Gen 3-5): los `desc` de Pokémon Showdown por
+  generación (`tools/showdown_abilities.js` → `sd_abilities_<gen>.json` en la
+  carpeta de Showdown, una generación por proceso) traducidos A MANO en
+  `tools/ability_mechanics_es.json` (220 textos; clave: 12 primeros del SHA-1
+  del inglés; si falta uno, la construcción para), con las convenciones de los
+  movimientos. A mano (`ABILITY_HOW_FIX`): Fuga (Bulbapedia: huye siempre de
+  los salvajes, aunque esté atrapado) y las que Showdown despacha con "No
+  competitive use" (Recogida y Hedor en la 3-4, Iluminación, Recogemiel: "En
+  combate no hace nada"). Fuera de combate (`field`, `ABILITY_FIELD`, curado
+  de Bulbapedia; en la Gen 3, solo Esmeralda salvo Recogida, Hedor,
+  Iluminación e Inmunidad). Conceptos (`mk`: {clave de `mechanics`: desde
+  qué generación}, `ABILITY_MECH`). Probado que ningún texto pierde frases al
+  ordenarlo (`HowTextTest`) y que las 164 tienen texto en cada generación
+  (`AbilityHowTest`).
 - **Qué aprende cada uno** (`learnsets.txt`): de `pokemon_moves.csv`, por
   juego (los 12 de las Gen 1-5, sin Colosseum/XD ni Stadium); formas: L nivel,
   M MT/MO, E huevo, B huevo con Bola Luminosa, T tutor, F al cambiar de forma
@@ -672,13 +700,13 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.15.0** (`versionCode` 19; MENOR: cómo funciona cada
+  habilidad). Pedida a media ronda de la 0.14.0, para justo después en otra
+  release. Ver "CÓMO FUNCIONA CADA HABILIDAD". De Claude: "Fuera de combate",
+  "Conceptos", "En otras generaciones" y el texto detallado también en la
+  ficha del Pokémon. Espera que la pruebe.
 - Versión **0.14.0** (`versionCode` 18; MENOR: Pokémon Perla). Ver "PERLA".
-  Pendiente, pedido a media ronda para justo después, en otra release: las
-  HABILIDADES con el mismo detalle que los movimientos ("A las habilidades
-  les pasa lo mismo que les pasaba a la descripción del efecto de los
-  movimientos. Es muy escueto y falta información. Asegúrate que todos los
-  números salen... Todo lo que hacen realmente"): textos de Showdown por
-  generación traducidos a mano, como "Cómo funciona" (0.15.0).
+  Espera que la pruebe.
 
 - Versión **0.13.1** (`versionCode` 17; ARREGLO). Su lista (en castellano):
   la potencia de los ataques que no son "tan simples", con un criterio por
@@ -833,10 +861,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Efectos de los movimientos fuera de combate (MO, Teletransporte, Excavar
   como Cuerda Huida, Dulce Aroma, Ovocuración/Batido para dar PS...) y lo de
   Ladrón/Antojo con los objetos de los salvajes.
-- Las habilidades con el mismo detalle que los movimientos (Showdown también
-  tiene sus textos por generación) y sus conceptos.
-- Tocar un concepto o un movimiento nombrado en un texto ("Giro Rápido") y
-  abrir su ficha.
 
 - MOVIMIENTOS, lo que falta (suyo): columna y filtro "nº de MO que aprende",
   ordenar por ello; columnas de movimientos en la lista (aprende X: sí/no).
@@ -853,8 +877,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Filtros de movimientos guardados con nombre ("mis coberturas"), y la
   eficacia contra un Pokémon concreto (con su habilidad: Levitación...).
 - En la ficha del Pokémon, filtrar sus movimientos con los mismos filtros.
-- Efectos de las habilidades fuera de combate (Sincronía, Intimidación,
-  Imán, Cuerpo Llama para eclosionar...).
 - Más juegos de contexto: Verde Hoja, Zafiro, SoulSilver (los suyos).
 - Poké Transfer: qué se puede traer de sus juegos de la Gen 4 a Blanco; y el
   Parque Compi, de los de GBA a Perla.
@@ -935,3 +957,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   tabla de PS...); la columna "Mejor" en su cobertura.
 - 0.14.0 — Pokémon Perla como segundo juego: disponibilidad, Pokédex de
   Sinnoh, medallas, MT/MO y tutores, guardería, inicial; la ranura GBA aparte.
+- 0.15.0 — cómo funciona cada habilidad, con todo detalle y por generación
+  (Showdown, traducido); lo que hacen fuera de combate; conceptos; en otras
+  generaciones; el detalle también en la ficha del Pokémon.

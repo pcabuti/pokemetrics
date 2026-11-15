@@ -52,6 +52,9 @@ data class DexJson(
                         d = x.strOrNull("d") ?: "",
                         notes = x["notes"]?.let(::notes).orEmpty(),
                         effects = x["ef"]?.jsonObject?.mapValues { it.value.jsonPrimitive.int }.orEmpty(),
+                        how = x["how"]?.let(::notes).orEmpty(),
+                        field = x["field"]?.let(::notes).orEmpty(),
+                        mechanics = x["mk"]?.jsonObject?.mapValues { it.value.jsonPrimitive.int }.orEmpty(),
                     )
                 },
                 eggGroups = o.obj("eggGroups").strings(),
@@ -237,7 +240,7 @@ data class DexJson(
 
 data class TypeJson(val k: String, val n: String)
 
-/** Una habilidad: su descripción (la de la Gen 5) y lo que cambia en generaciones anteriores. */
+/** Una habilidad: su descripción (la de la Gen 5), cómo funciona en cada generación y lo que hace fuera de combate. */
 data class AbilityJson(
     val id: Int,
     val n: String,
@@ -247,7 +250,18 @@ data class AbilityJson(
     val notes: List<NoteJson> = emptyList(),
     /** Qué hace, para filtrar (claves de [com.pokemetrics.app.model.AbilityEffect]) y desde qué generación. */
     val effects: Map<String, Int> = emptyMap(),
-)
+    /** Cómo funciona en combate, con todo detalle, por tramos de generaciones (desde la 3). */
+    val how: List<NoteJson> = emptyList(),
+    /** Lo que hace fuera de combate, por tramos de generaciones. */
+    val field: List<NoteJson> = emptyList(),
+    /** Los conceptos que se explican en su ficha ("par", "ground"...) y desde qué generación. */
+    val mechanics: Map<String, Int> = emptyMap(),
+) {
+    /** Cómo funciona en la generación [gen] (null si aún no existe o es de antes de la 3). */
+    fun howIn(gen: Int): String? = how.firstOrNull { gen in it }?.text
+
+    fun fieldIn(gen: Int): String? = field.firstOrNull { gen in it }?.text
+}
 
 /** Una nota que vale para las generaciones [from] a [to]. */
 data class NoteJson(val from: Int, val to: Int, val text: String) {

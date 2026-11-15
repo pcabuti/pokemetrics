@@ -1662,6 +1662,120 @@ ABILITY_NOTES = {
     'minus': [[3, 4, 'En la Gen 3 y 4 solo funciona con un aliado que tenga Más.']],
     'rough-skin': [[3, 3, 'En la Gen 3 quita 1/16 de los PS en vez de 1/8.']],
 }
+# ---- Cómo funciona cada habilidad (0.15.0, suyo: "A las habilidades les pasa lo
+# mismo que les pasaba a la descripción del efecto de los movimientos. Es muy
+# escueto y falta información. Asegúrate que todos los números salen"): los
+# "desc" de Pokémon Showdown por generación (MIT; tools/showdown_abilities.js)
+# traducidos A MANO en tools/ability_mechanics_es.json (clave: 12 primeros del
+# SHA-1 del inglés; si Showdown cambia uno, la construcción para), con las
+# mismas convenciones que los movimientos.
+SD_AB = {}
+for _g in (3, 4, 5):
+    with open(os.path.join(SD_DIR, f'sd_abilities_{_g}.json'), encoding='utf-8') as _f:
+        SD_AB[_g] = json.load(_f)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ability_mechanics_es.json'), encoding='utf-8') as _f:
+    AB_MECH_ES = json.load(_f)
+# CURADO: las que Showdown despacha con "No competitive use" (solo hacen algo
+# fuera de combate, ver ABILITY_FIELD) y Fuga, que sí hace algo en combates
+# contra salvajes (Bulbapedia).
+_RUN_AWAY = ('Siempre puede huir de los combates contra Pokémon salvajes, aunque esté atrapado (Mal de Ojo, '
+             'Atadura y los que son como ella, Sombra Trampa, Trampa Arena o Imán). No le sirve para cambiarse de '
+             'Pokémon ni en los combates contra entrenadores.')
+ABILITY_HOW_FIX = {
+    'run-away': {3: _RUN_AWAY + ' Si se debilita en un combate contra un salvaje y huyes en vez de sacar a otro, '
+                                'escapas seguro.',
+                 4: _RUN_AWAY + ' Si se debilita en un combate contra un salvaje y huyes en vez de sacar a otro, '
+                                'escapas seguro.',
+                 5: _RUN_AWAY},
+    'pickup': {3: 'En combate no hace nada.', 4: 'En combate no hace nada.'},
+    'stench': {3: 'En combate no hace nada.', 4: 'En combate no hace nada.'},
+    'illuminate': {g: 'En combate no hace nada.' for g in (3, 4, 5)},
+    'honey-gather': {g: 'En combate no hace nada.' for g in (4, 5)},
+}
+# CURADO: lo que hacen fuera de combate (Bulbapedia; en la Gen 3, casi todo solo
+# desde Esmeralda: en Rubí, Zafiro, Rojo Fuego y Verde Hoja solo Recogida,
+# Hedor, Iluminación e Inmunidad). [desde, hasta, texto].
+_LEAD = 'Si va el primero del equipo (aunque esté debilitado), '
+_EMERALD = ' En la Gen 3, solo en Pokémon Esmeralda.'
+def _field(text, emerald=True, since=3):
+    out = []
+    if since <= 3:
+        out.append((3, 3, text + (_EMERALD if emerald else '')))
+    out.append((max(since, 4), 5, text))
+    return out
+ABILITY_FIELD = {
+    'pickup': [(3, 5, 'Al acabar un combate, si no lleva objeto, tiene un 10 % de probabilidades de recoger uno, '
+                      'aunque no haya combatido. Desde Pokémon Esmeralda, lo que encuentra depende de su nivel: '
+                      'cuanto más alto, mejores objetos.')],
+    'honey-gather': [(4, 5, 'Al acabar un combate, si no lleva objeto, puede encontrar Miel: 5 % de probabilidades '
+                            'hasta el nivel 10 y un 5 % más cada 10 niveles, hasta el 50 % entre los niveles 91 '
+                            'y 100.')],
+    'illuminate': [(3, 5, _LEAD + 'salen el doble de Pokémon salvajes.')],
+    'stench': [(3, 3, _LEAD + 'salen la mitad de Pokémon salvajes (en la Pirámide Batalla de Esmeralda, un 25 % menos).'),
+               (4, 5, _LEAD + 'salen la mitad de Pokémon salvajes.')],
+    'immunity': [(3, 4, 'Fuera de combate, el veneno no le quita PS.')],
+    'synchronize': _field(_LEAD + 'el Pokémon salvaje tiene un 50 % de probabilidades de tener su misma naturaleza '
+                                  '(si no, la que salga al azar). No vale con los Pokémon errantes ni con los que te '
+                                  'regalan.'),
+    'cute-charm': _field(_LEAD + 'el Pokémon salvaje tiene 2/3 de probabilidades de ser del sexo contrario, si su '
+                                 'especie puede ser macho o hembra.'),
+    'magnet-pull': _field(_LEAD + '50 % de probabilidades de que el Pokémon salvaje sea de tipo Acero, si en la zona '
+                                  'sale alguno.'),
+    'static': _field(_LEAD + '50 % de probabilidades de que el Pokémon salvaje sea de tipo Eléctrico, si en la zona '
+                             'sale alguno.'),
+    'intimidate': _field(_LEAD + 'la mitad de las veces no salen los Pokémon salvajes que tengan 5 niveles o más '
+                                 'por debajo del suyo.'),
+    'keen-eye': _field(_LEAD + 'la mitad de las veces no salen los Pokémon salvajes que tengan 5 niveles o más '
+                               'por debajo del suyo.'),
+    'hustle': _field(_LEAD + 'sube un 50 % la probabilidad de que los Pokémon salvajes salgan con más nivel.'),
+    'pressure': _field(_LEAD + 'sube un 50 % la probabilidad de que los Pokémon salvajes salgan con más nivel.'),
+    'vital-spirit': _field(_LEAD + 'sube un 50 % la probabilidad de que los Pokémon salvajes salgan con más nivel.'),
+    'flame-body': _field('Si está en el equipo, los huevos eclosionan en la mitad de pasos. No se suma con Escudo '
+                         'Magma ni con otro Pokémon con la misma habilidad.'),
+    'magma-armor': _field('Si está en el equipo, los huevos eclosionan en la mitad de pasos. No se suma con Cuerpo '
+                          'Llama ni con otro Pokémon con la misma habilidad.'),
+    'compound-eyes': _field(_LEAD + 'los Pokémon salvajes llevan objeto más a menudo: lo que llevan con un 50 %, '
+                                    'un 5 % o un 1 % de probabilidades pasa al 60 %, al 20 % o al 5 %.'),
+    'arena-trap': _field(_LEAD + 'salen el doble de Pokémon salvajes.'),
+    'no-guard': _field(_LEAD + 'salen el doble de Pokémon salvajes.', since=4),
+    'white-smoke': _field(_LEAD + 'salen la mitad de Pokémon salvajes.'),
+    'quick-feet': _field(_LEAD + 'salen la mitad de Pokémon salvajes.', since=4),
+    'sand-veil': _field(_LEAD + 'en las zonas con tormenta de arena salen la mitad de Pokémon salvajes.'),
+    'snow-cloak': _field(_LEAD + 'en las zonas con nevada o ventisca salen la mitad de Pokémon salvajes.', since=4),
+    'sticky-hold': _field(_LEAD + 'al pescar, pican más a menudo.'),
+    'suction-cups': _field(_LEAD + 'al pescar, pican más a menudo.'),
+}
+# CURADO: los conceptos (MECHANICS) que se explican en su ficha (con (clave, desde) si no es desde siempre).
+ABILITY_MECH = {
+    'static': ['par'], 'limber': ['par'], 'quick-feet': ['par'],
+    'flame-body': ['brn'], 'water-veil': ['brn'], 'heatproof': ['brn'], 'flare-boost': ['brn'], 'guts': ['brn'],
+    'poison-point': ['psn'], 'immunity': ['psn'], 'poison-touch': ['psn'], 'toxic-boost': ['psn', 'tox'],
+    'poison-heal': ['psn', 'tox'], 'effect-spore': ['psn', 'par', 'slp'], 'synchronize': ['brn', 'par', 'psn', 'tox'],
+    'insomnia': ['slp'], 'vital-spirit': ['slp'], 'early-bird': ['slp'], 'bad-dreams': ['slp'],
+    'magma-armor': ['frz'], 'own-tempo': ['conf'], 'tangled-feet': ['conf'],
+    'inner-focus': ['flinch'], 'steadfast': ['flinch'], 'stench': [('flinch', 5)],
+    'levitate': ['ground'], 'arena-trap': ['ground'],
+}
+
+
+def ability_how(aid, ident, first):
+    """[[desde, hasta, texto]]: cómo funciona en cada tramo de generaciones (desde la 3)."""
+    out = []
+    for g in range(max(3, first), MAX_GEN + 1):
+        es = ABILITY_HOW_FIX.get(ident, {}).get(g)
+        if es is None:
+            en = SD_AB[g][str(aid)]['desc']
+            tr = AB_MECH_ES.get(hashlib.sha1(en.encode()).hexdigest()[:12])
+            if tr is None or tr['en'] != en:
+                raise SystemExit(f'Sin traducir (tools/ability_mechanics_es.json): {ident} gen {g}: {en}')
+            es = tr['es']
+        if out and out[-1][2] == es and out[-1][1] == g - 1:
+            out[-1][1] = g
+        else:
+            out.append([g, g, es])
+    return out
+
+
 out_abilities = {}
 for a, r in sorted(abilities.items()):
     if r['is_main_series'] != '1' or int(r['generation_id']) > MAX_GEN:
@@ -1670,6 +1784,13 @@ for a, r in sorted(abilities.items()):
          'd': ABILITY_DESC_GEN5.get(r['identifier'], ability_desc[a])}
     if r['identifier'] in ABILITY_NOTES:
         e['notes'] = ABILITY_NOTES[r['identifier']]
+    e['how'] = ability_how(a, r['identifier'], int(r['generation_id']))
+    if r['identifier'] in ABILITY_FIELD:
+        e['field'] = [list(x) for x in ABILITY_FIELD[r['identifier']]]
+    if r['identifier'] in ABILITY_MECH:
+        # {concepto: desde qué generación} (Hedor hace retroceder desde la 5).
+        e['mk'] = {(k if isinstance(k, str) else k[0]): (max(3, int(r['generation_id'])) if isinstance(k, str) else k[1])
+                   for k in ABILITY_MECH[r['identifier']]}
     out_abilities[str(a)] = e
 # CURADO (0.8.0, para filtrar las habilidades por lo que hacen): qué hace cada una,
 # en grupos, y desde qué generación si no es desde que existe (Bulbapedia;
