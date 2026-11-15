@@ -1113,7 +1113,8 @@ class CapturasTest {
 
     @Test
     fun listaBuscando() {
-        // Su queja de la 0.16.3: al dar a buscar, el texto se borraba. Ahora se queda, y la lista, filtrada.
+        // Al dar a buscar, la lista se queda filtrada; el campo, sin teclado, se ve vacío (suyo, 0.17.3:
+        // "nunca se ve si hay algo escrito al cerrar el teclado").
         val vm = vm()
         screen { ListScreen(vm, {}, {}, {}) }
         compose.onNodeWithContentDescription("Buscar").performClick()
@@ -1122,7 +1123,7 @@ class CapturasTest {
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.waitForIdle()
         check(vm.query.value.search == "pika") { "La búsqueda tendría que seguir puesta: '${vm.query.value.search}'" }
-        compose.onNodeWithText("pika").assertExists()
+        compose.onNodeWithText("pika").assertDoesNotExist()
         shot("144-lista-buscando")
         // Suyo, 0.16.5: "al clicar se tiene que limpiar": tocarlo otra vez lo deja vacío para buscar otra cosa.
         compose.onNode(hasSetTextAction()).performClick()

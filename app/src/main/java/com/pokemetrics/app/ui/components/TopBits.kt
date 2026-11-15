@@ -90,12 +90,17 @@ fun ContextTitle(label: String, count: String?, filtered: Boolean, onClick: () -
  *   cambia por otro lado (Quitar todos, ir a la lista con un filtro...).
  * - Al abrirlo vacío (con la lupa), el teclado sale solo; al volver a él con texto
  *   (de una ficha, por ejemplo), no.
- * - Buscar esconde el teclado y deja el texto a la vista (lo que filtra).
  * - TOCARLO OTRA VEZ LO LIMPIA (suyo, 0.16.5: "siempre que doy a buscar, sale
  *   limpio... al clicar se tiene que limpiar"): cada búsqueda empieza de cero.
  *   Al esconderse el teclado (buscar, atrás, desplazar la lista, su propia tecla)
  *   el campo suelta el foco; el siguiente toque lo coge y, si había texto, lo
  *   borra (y la lista vuelve a salir entera mientras escribe).
+ * - SIN TECLADO, EL CAMPO SE VE VACÍO (suyo, 0.17.3: "borra siempre la
+ *   visualización del texto de las barras de búsqueda... tú buscas o no, pero
+ *   nunca se ve si hay algo escrito al cerrar el teclado"): lo buscado sigue
+ *   filtrando (la lista dice cuántos salen), pero el campo solo enseña el texto
+ *   mientras se escribe. Con el teclado ya ido, el campo no tiene sesión de
+ *   teclado: cambiar lo que enseña no lo deshace nadie.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -139,7 +144,8 @@ fun SearchField(text: String, placeholder: String = "Nombre o número", onDone: 
         onChange(v)
     }
     TextField(
-        value = field,
+        // Sin el foco (sin teclado), vacío a la vista; lo buscado sigue en [field] y filtrando.
+        value = if (focused) field else TextFieldValue(""),
         onValueChange = { v ->
             val changed = v.text != field.text
             field = v
@@ -164,7 +170,7 @@ fun SearchField(text: String, placeholder: String = "Nombre o número", onDone: 
             onDone()
         }),
         trailingIcon = {
-            if (field.text.isNotEmpty()) {
+            if (focused && field.text.isNotEmpty()) {
                 IconButton(onClick = {
                     field = TextFieldValue("")
                     change("")

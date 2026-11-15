@@ -60,8 +60,12 @@ banco de ideas.
   cuatro: Pokémon, Movimientos, Habilidades y Zonas. TOCARLO LO LIMPIA (suyo,
   0.16.5, aclarando lo de la 0.16.4: "siempre que doy a buscar, sale limpio...
   me da igual si se va o no el texto, lo que al clicar se tiene que limpiar"):
-  tras Enter el texto se ve (lo que filtra); al irse el teclado el campo suelta
-  el foco (`isImeVisible`), y el siguiente toque, si hay texto, lo borra.
+  al irse el teclado el campo suelta el foco (`isImeVisible`), y el siguiente
+  toque, si hay texto, lo borra. SIN TECLADO SE VE VACÍO (suyo, 0.17.3: "borra
+  siempre la visualización del texto de las barras de búsqueda... tú buscas o
+  no, pero nunca se ve si hay algo escrito al cerrar el teclado"): lo buscado
+  sigue filtrando (la lista dice cuántos salen), pero el campo solo enseña el
+  texto con el foco (`value = if (focused) field else ""`); la ✕, igual.
 - FASES Y POKÉDEX REGIONAL (suyo, 0.16.5: "¿«durante la aventura» y «tras la
   historia» son el mismo invertido?... ¿en qué se diferencia «en la Pokédex
   regional» de «durante la aventura»?... acláralos en la app"): cada Pokémon
@@ -952,6 +956,10 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.17.3** (`versionCode` 34; ARREGLO). Su petición (en
+  castellano): que el texto de los buscadores no se vea al cerrar el teclado
+  (ver "LOS BUSCADORES DE ARRIBA"). De Claude: lo buscado sigue filtrando
+  (no se pierden los resultados). Espera que la pruebe.
 - Versión **0.17.2** (`versionCode` 33; ARREGLO). Su petición (en
   castellano): elegir el caso de los ataques de potencia variable en el build
   (ver "ELEGIR EL CASO"); a media ronda, las dos bolas de tipo para filtrar
@@ -1320,3 +1328,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   (el peso del rival, atacar segundo, el clima, el turno...) y es el que
   cuenta en la tabla y la cobertura; filtrar las combinaciones de la
   cobertura con dos bolas de tipo.
+- 0.17.3 — los buscadores, sin teclado, se ven vacíos (lo buscado sigue
+  filtrando).
