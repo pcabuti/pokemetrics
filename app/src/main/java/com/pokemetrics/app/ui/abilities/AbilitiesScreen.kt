@@ -2,7 +2,6 @@
 
 package com.pokemetrics.app.ui.abilities
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -67,6 +66,7 @@ import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.FastScroller
 import com.pokemetrics.app.ui.components.RemovableChip
+import com.pokemetrics.app.ui.components.SearchBackHandler
 import com.pokemetrics.app.ui.components.SearchField
 import com.pokemetrics.app.ui.list.ContextSheet
 import com.pokemetrics.app.ui.theme.tabular
@@ -103,7 +103,7 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Un
         searching = false
         vm.setAbilitySearch("")
     }
-    BackHandler(enabled = searching) { closeSearch() }
+    SearchBackHandler(searching) { closeSearch() }
     LaunchedEffect(search) { listState.scrollToItem(0) }
     LaunchedEffect(lastAbility, results) {
         val id = lastAbility ?: return@LaunchedEffect

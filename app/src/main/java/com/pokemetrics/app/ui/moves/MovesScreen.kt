@@ -2,7 +2,6 @@
 
 package com.pokemetrics.app.ui.moves
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
@@ -91,6 +90,7 @@ import com.pokemetrics.app.ui.components.CategoryIcon
 import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.FastScroller
 import com.pokemetrics.app.ui.components.RemovableChip
+import com.pokemetrics.app.ui.components.SearchBackHandler
 import com.pokemetrics.app.ui.components.SearchField
 import com.pokemetrics.app.ui.components.TypeTag
 import com.pokemetrics.app.ui.components.hitColor
@@ -137,7 +137,7 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) 
         searching = false
         vm.updateMoveQuery { it.copy(search = "") }
     }
-    BackHandler(enabled = searching) { closeSearch() }
+    SearchBackHandler(searching) { closeSearch() }
 
     // Al cambiar el orden, los filtros o la búsqueda, arriba del todo (al volver de una ficha, no).
     val listKey = "$query|$ctx|$version"

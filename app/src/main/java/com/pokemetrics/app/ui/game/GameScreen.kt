@@ -2,7 +2,6 @@
 
 package com.pokemetrics.app.ui.game
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +87,7 @@ import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.MedalTrack
 import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.RemovableChip
+import com.pokemetrics.app.ui.components.SearchBackHandler
 import com.pokemetrics.app.ui.components.SearchField
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.Segmented
@@ -135,7 +135,7 @@ fun GameScreen(
         searching = false
         vm.updateZoneQuery { it.copy(text = "") }
     }
-    BackHandler(enabled = zoneTab && searching) { closeSearch() }
+    SearchBackHandler(zoneTab && searching) { closeSearch() }
 
     Scaffold(
         topBar = {

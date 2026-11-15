@@ -2,7 +2,6 @@
 
 package com.pokemetrics.app.ui.list
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -94,6 +93,7 @@ import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.FastScroller
+import com.pokemetrics.app.ui.components.SearchBackHandler
 import com.pokemetrics.app.ui.components.SearchField
 import com.pokemetrics.app.ui.components.RemovableChip
 import kotlinx.coroutines.delay
@@ -129,7 +129,7 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
         searching = false
         vm.updateQuery { it.copy(search = "") }
     }
-    BackHandler(enabled = searching) { closeSearch() }
+    SearchBackHandler(searching) { closeSearch() }
 
     // Al cambiar el orden, los filtros o la búsqueda, la lista vuelve arriba
     // (pero no al volver de una ficha: ahí sigue donde estaba).

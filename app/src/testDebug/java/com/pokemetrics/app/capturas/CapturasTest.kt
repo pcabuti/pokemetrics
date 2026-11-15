@@ -25,8 +25,10 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import com.pokemetrics.app.model.AbilityBoost
 import com.pokemetrics.app.model.AbilityEffect
@@ -1048,6 +1050,21 @@ class CapturasTest {
         scrollToItem(BUILD_COVERAGE)
         compose.onNodeWithText("Por Pokémon").performClick()
         shot("141-build-estadistica-por-pokemon")
+    }
+
+    @Test
+    fun listaBuscando() {
+        // Su queja de la 0.16.3: al dar a buscar, el texto se borraba. Ahora se queda, y la lista, filtrada.
+        val vm = vm()
+        screen { ListScreen(vm, {}, {}, {}) }
+        compose.onNodeWithContentDescription("Buscar").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("pika")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+        check(vm.query.value.search == "pika") { "La búsqueda tendría que seguir puesta: '${vm.query.value.search}'" }
+        compose.onNodeWithText("pika").assertExists()
+        shot("144-lista-buscando")
     }
 
     @Test

@@ -46,6 +46,18 @@ banco de ideas.
   por ella (otra vez, al revés); si se ordena por algo que no está, su columna
   sale al final, de paso (cabecera en cursiva). Cosas pequeñas sin miedo:
   "tengo buena vista".
+- LOS BUSCADORES DE ARRIBA (suyo, 0.16.4: "no se guarda el texto en las
+  barras de búsqueda. Al dar enter se borra... si me salgo sin enter, se borra
+  igual. Y nunca se levanta el teclado de antemano"): `SearchField` en
+  `ui/components/TopBits.kt` guarda el texto en el propio campo, al momento, y
+  lo manda fuera; lo de fuera (el ViewModel, un fotograma tarde) solo manda
+  cuando cambia por otro lado (Quitar todos, "Ver en la lista"...): si el
+  campo enseña lo que vuelve del ViewModel, el teclado (sobre todo el de
+  Samsung) ve su texto deshecho y lo borra al acabar la palabra. Al abrirlo
+  vacío con la lupa, el teclado sale solo (un fotograma y 80 ms después);
+  volviendo con texto, no. Atrás con el teclado fuera solo lo esconde
+  (`SearchBackHandler`); sin teclado, cierra la búsqueda (y la quita). Los
+  cuatro: Pokémon, Movimientos, Habilidades y Zonas.
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de la lista se esconde al
   bajar; la barra rápida de la derecha (sale al desplazarse) lleva a
   cualquier punto, con una bombolla de lo que se ordena; en la ficha se pasa
@@ -830,6 +842,11 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.16.4** (`versionCode` 27; ARREGLO). Su lista (en castellano):
+  los buscadores (ver "LOS BUSCADORES DE ARRIBA"). Se entrega con la 0.16.3,
+  que no llegó a contarse. De Claude: atrás con el teclado fuera solo lo
+  esconde; la ✕ deja el teclado puesto para escribir otra cosa. Espera que la
+  pruebe.
 - Versión **0.16.3** (`versionCode` 26; se publicó antes como 25 y se rehízo
   tras mirar las capturas: las vitaminas que le sobran, tachadas en gris, no
   en rojo, que se confundía con los PS; ARREGLO). Su petición (en
@@ -1143,3 +1160,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.16.3 — tocar una combinación de la cobertura del build abre la lista con
   sus Pokémon; con objetivo de EVs, los que le van bien primero y las
   vitaminas, plumas y bayas marcadas.
+- 0.16.4 — los buscadores guardan el texto (no se borra al buscar ni al salir
+  del campo) y el teclado sale solo al abrirlos.
