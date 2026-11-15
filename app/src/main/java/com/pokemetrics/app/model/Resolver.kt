@@ -65,7 +65,7 @@ object Resolver {
                 types = types,
                 stats = variant.s,
                 abilities = variant.a.map { (id, hidden) -> Ability(id, dex.abilityName(id), hidden == 1) },
-                evs = variant.ev,
+                evs = game?.evFix?.get(e.id) ?: variant.ev,
                 pre = preOf[e.sp],
                 next = next,
                 stage = stage(e.sp),

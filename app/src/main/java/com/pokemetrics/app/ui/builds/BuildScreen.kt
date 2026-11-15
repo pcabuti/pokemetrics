@@ -37,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -75,6 +76,7 @@ import com.pokemetrics.app.model.PowerLine
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.TypeCombo
 import com.pokemetrics.app.ui.DexViewModel
+import com.pokemetrics.app.ui.game.EvTrainingCard
 import com.pokemetrics.app.ui.components.CategoryIcon
 import com.pokemetrics.app.ui.components.FieldLabel
 import com.pokemetrics.app.ui.components.Pill
@@ -117,8 +119,10 @@ fun BuildScreen(
     onChangeMon: () -> Unit,
     onOpenMon: (Int) -> Unit,
     onOpenBuild: (Long) -> Unit,
+    onPickZone: () -> Unit = {},
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
+    val badges by vm.badges.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
     val builds by vm.builds.collectAsStateWithLifecycle()
@@ -149,7 +153,7 @@ fun BuildScreen(
                         )
                         if (d != null) {
                             Text(
-                                "Build · ${ctx.label(d)}",
+                                (if (build?.mine == true) "Tuyo · " else "Build · ") + ctx.label(d),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -170,6 +174,13 @@ fun BuildScreen(
                                     menu = false
                                     vm.duplicateBuild(id)?.let(onOpenBuild)
                                 })
+                                DropdownMenuItem(
+                                    text = { Text(if (build.mine) "Pasar a builds" else "Es mío: llevar sus EVs") },
+                                    onClick = {
+                                        menu = false
+                                        vm.setMine(id, !build.mine)
+                                    },
+                                )
                                 DropdownMenuItem(text = { Text("Borrar") }, onClick = {
                                     menu = false
                                     confirmDelete = true
@@ -232,7 +243,26 @@ fun BuildScreen(
                     onAbility = { a -> update { it.copy(ability = a, situational = false) } },
                     onSituational = { on -> update { it.copy(situational = on) } },
                     onPickItem = onPickItem,
+                    nick = if (build.mine) build.nick ?: "" else null,
+                    onNick = { t -> update { it.copy(nick = t.ifBlank { null }) } },
                 )
+            }
+            if (build.mine && view.gen >= 3) {
+                item {
+                    EvTrainingCard(
+                        build = build,
+                        dex = d,
+                        ctx = ctx,
+                        mons = mons,
+                        badges = badges,
+                        gen = view.gen,
+                        onBattle = { foe -> vm.trainBattle(id, foe) },
+                        onItem = { kind, stat -> vm.trainItem(id, kind, stat, view.gen) },
+                        onUndo = { vm.undoEvs(id) },
+                        onPokerus = { on -> update { it.copy(pokerus = on) } },
+                        onPickZone = onPickZone,
+                    )
+                }
             }
             item {
                 AttacksCard(
@@ -288,10 +318,23 @@ private fun HeaderCard(
     onAbility: (Int) -> Unit,
     onSituational: (Boolean) -> Unit,
     onPickItem: () -> Unit,
+    nick: String? = null,
+    onNick: (String) -> Unit = {},
 ) {
     val mon = view.mon
     val gen = view.gen
     Section("Pokémon", action = { TitleAction("Cambiar", onChangeMon) }) {
+        if (nick != null) {
+            OutlinedTextField(
+                value = nick,
+                onValueChange = { onNick(it.take(10)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 2.dp),
+                label = { Text("Mote (si lo tiene)") },
+                singleLine = true,
+            )
+        }
         Row(
             Modifier
                 .padding(top = 4.dp)

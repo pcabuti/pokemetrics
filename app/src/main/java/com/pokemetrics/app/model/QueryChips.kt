@@ -8,6 +8,9 @@ class ActiveFilter(val label: String, val group: FilterGroup, val remove: (Query
 
 val STAT_NAMES = listOf("PS", "Ataque", "Defensa", "At. Esp.", "Def. Esp.", "Velocidad")
 
+/** Los stats en corto (los EVs que da cada uno: "2 At"). */
+val STAT_SHORT = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
+
 /** Las etapas de una familia, como se dicen en los filtros. */
 val STAGE_NAMES = listOf("Básicos", "1.ª evolución", "2.ª evolución")
 

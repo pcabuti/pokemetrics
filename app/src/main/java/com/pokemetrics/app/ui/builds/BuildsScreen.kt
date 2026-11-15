@@ -61,123 +61,12 @@ import com.pokemetrics.app.ui.list.ContextSheet
 import kotlinx.coroutines.launch
 
 /**
- * La sección Builds (suyo, 0.13.0): arriba, empezar uno nuevo buscando el
- * Pokémon; debajo, los guardados (el último, primero). Cada uno se ve en el
- * contexto de ahora: si su Pokémon no existe en él, se dice.
- */
-@Composable
-fun BuildsScreen(vm: DexViewModel, onOpen: (Long) -> Unit) {
-    val dex by vm.dex.collectAsStateWithLifecycle()
-    val ctx by vm.context.collectAsStateWithLifecycle()
-    val mons by vm.mons.collectAsStateWithLifecycle()
-    val builds by vm.builds.collectAsStateWithLifecycle()
-    var showContext by remember { mutableStateOf(false) }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val d = dex
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column(
-                        Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = d != null) { showContext = true }
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                    ) {
-                        Text("Builds", style = MaterialTheme.typography.titleLarge)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (d != null) "En ${ctx.label(d)}" else "",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(
-                                Icons.Filled.ArrowDropDown,
-                                contentDescription = "Cambiar de juego o generación",
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        if (d == null || mons.isEmpty()) {
-            Box(
-                Modifier
-                    .padding(padding)
-                    .fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
-            return@Scaffold
-        }
-        val byId = remember(mons) { mons.associateBy { it.id } }
-        LazyColumn(
-            Modifier
-                .padding(padding)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                Section(
-                    "Nuevo build",
-                    subtitle = "Elige el Pokémon; después, sus movimientos, objeto, habilidad, nivel, naturaleza, IV y EV",
-                ) {
-                    Spacer(Modifier.height(8.dp))
-                    MonSearch(mons) { m -> onOpen(vm.newBuild(m.id)) }
-                }
-            }
-            if (builds.isEmpty()) {
-                item {
-                    Text(
-                        "Aún no tienes ninguno. Cada build se guarda solo, con todo lo que le pongas.",
-                        Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            items(builds, key = { it.id }) { b ->
-                BuildCard(
-                    b = b,
-                    dex = d,
-                    mon = byId[b.mon],
-                    contextName = ctx.label(d),
-                    onOpen = { onOpen(b.id) },
-                    onDuplicate = { vm.duplicateBuild(b.id) },
-                    onDelete = del@{
-                        val gone = vm.deleteBuild(b.id) ?: return@del
-                        scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            val name = byId[b.mon]?.name ?: d.byId[b.mon]?.n ?: "?"
-                            val r = snackbar.showSnackbar("Build de $name borrado", actionLabel = "Deshacer", withDismissAction = true)
-                            if (r == SnackbarResult.ActionPerformed) vm.restoreBuild(gone.first, gone.second)
-                        }
-                    },
-                )
-            }
-        }
-    }
-
-    if (showContext && d != null) {
-        ContextSheet(dex = d, ctx = ctx, onChange = vm::setContext, onDismiss = { showContext = false })
-    }
-}
-
-/**
  * Un build en la lista: el Pokémon, lo que lleva en una línea y sus cuatro
  * movimientos con el color de su tipo. Si el Pokémon no existe en el
  * contexto, en tenue y dicho.
  */
 @Composable
-private fun BuildCard(
+internal fun BuildCard(
     b: Build,
     dex: Dex,
     mon: Mon?,
@@ -185,6 +74,7 @@ private fun BuildCard(
     onOpen: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
+    onMakeMine: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val gen = mon?.gen
@@ -224,6 +114,12 @@ private fun BuildCard(
                             menu = false
                             onDuplicate()
                         })
+                        if (onMakeMine != null) {
+                            DropdownMenuItem(text = { Text("Es mío: llevar sus EVs") }, onClick = {
+                                menu = false
+                                onMakeMine()
+                            })
+                        }
                         DropdownMenuItem(text = { Text("Borrar") }, onClick = {
                             menu = false
                             onDelete()

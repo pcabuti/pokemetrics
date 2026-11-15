@@ -75,6 +75,7 @@ import com.pokemetrics.app.ui.components.InfoRow
 import com.pokemetrics.app.ui.components.PhaseBadge
 import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.Section
+import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.components.SmallTag
 import com.pokemetrics.app.ui.components.TypeBadge
 import com.pokemetrics.app.ui.components.TypeBadges
@@ -104,6 +105,8 @@ fun DetailScreen(
     onOpenMoveOf: ((move: Int, mon: Int) -> Unit)? = null,
     /** Hacer un build con este Pokémon (0.13.0). */
     onNewBuild: ((Int) -> Unit)? = null,
+    /** Ver las zonas donde sale, con cuánto en cada una (0.16.0). */
+    onShowZones: ((Int) -> Unit)? = null,
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
@@ -229,7 +232,16 @@ private fun DetailPage(
         item { MovesCard(m, d, ctx, moves, onOpenMove) }
         val a = m.availability
         val game = ctx.game?.let { d.games[it] }
-        if (a != null && game != null) item { GameCard(m, a, game, bySpecies) }
+        if (a != null && game != null) {
+            item {
+                val zoneCount = remember(d, ctx.game, m.id) {
+                    d.zones(ctx.game).count { z ->
+                        z.methods.any { mm -> mm.rows.any { it.mon == m.id } || mm.pools.any { p -> p.alts.any { it.first == m.id } } }
+                    }
+                }
+                GameCard(m, a, game, bySpecies, zoneCount, onShowZones?.let { f -> { f(m.id) } })
+            }
+        }
         val forms = mons.filter { it.number == m.number }
         if (forms.size > 1) item { FormsCard(m, forms, onOpen) }
         item { DataCard(m, d) }
@@ -677,8 +689,18 @@ private fun EvolutionNode(n: Mon, depth: Int, current: Mon, bySpecies: Map<Int, 
 }
 
 @Composable
-private fun GameCard(m: Mon, a: Availability, game: GameJson, bySpecies: Map<Int, Mon>) {
-    Section("En ${game.n}") {
+private fun GameCard(
+    m: Mon,
+    a: Availability,
+    game: GameJson,
+    bySpecies: Map<Int, Mon>,
+    zoneCount: Int = 0,
+    onZones: (() -> Unit)? = null,
+) {
+    Section(
+        "En ${game.n}",
+        action = { if (zoneCount > 0 && onZones != null) TitleAction("Cuánto sale", onZones) },
+    ) {
         Text(a.phase.label, style = MaterialTheme.typography.titleSmall, color = phaseColor(a.phase), fontWeight = FontWeight.Bold)
         val notes = buildList {
             when {
@@ -770,6 +792,15 @@ private fun GameCard(m: Mon, a: Availability, game: GameJson, bySpecies: Map<Int
                     )
                 }
             }
+        }
+        if (zoneCount > 0 && onZones != null) {
+            Text(
+                "Sale en " + (if (zoneCount == 1) "1 sitio" else "$zoneCount sitios") +
+                    ": toca \"Cuánto sale\" para ver el % y los niveles en cada uno.",
+                Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

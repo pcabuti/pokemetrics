@@ -55,13 +55,18 @@ import com.pokemetrics.app.model.MoveStat
 import com.pokemetrics.app.model.PowerCase
 import com.pokemetrics.app.model.StatDir
 import com.pokemetrics.app.model.StatKey
+import com.pokemetrics.app.model.ZoneQuery
+import com.pokemetrics.app.model.ZoneRef
 import com.pokemetrics.app.ui.AppNavHost
+import com.pokemetrics.app.ui.game.GameScreen
+import com.pokemetrics.app.ui.game.GameTab
+import com.pokemetrics.app.ui.game.ZoneFiltersScreen
+import com.pokemetrics.app.ui.game.ZoneScreen
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
 import com.pokemetrics.app.ui.builds.BuildItemScreen
 import com.pokemetrics.app.ui.builds.BuildMoveScreen
 import com.pokemetrics.app.ui.builds.BuildScreen
-import com.pokemetrics.app.ui.builds.BuildsScreen
 import com.pokemetrics.app.ui.builds.NatureGrid
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
@@ -981,7 +986,8 @@ class CapturasTest {
         build(vm, 212, listOf("bullet-punch", "u-turn", "superpower", "pursuit"), "choice-band", "Experto") { it.copy(nature = Nature.ADAMANT) }
         build(vm, 445, listOf("earthquake", "outrage", "fire-blast", "swords-dance"), "life-orb") { it.copy(nature = Nature.JOLLY) }
         build(vm, 609, listOf("shadow-ball", "flamethrower"), "choice-specs", "Absorbe Fuego")
-        screen { BuildsScreen(vm) {} }
+        vm.setGameTab(GameTab.MINE)
+        screen { GameScreen(vm, {}, {}, {}) }
         shot("91-builds-lista")
     }
 
@@ -1233,6 +1239,133 @@ class CapturasTest {
         val vm = vm()
         screen { DetailScreen(vm, 26, {}, {}) }
         shot("125-ficha-raichu-habilidades")
+    }
+
+    // ---- Partida: Mis Pokémon con sus EVs y las zonas (0.16.0)
+
+    /** Espera a que estén las zonas del juego del contexto. */
+    private fun waitZones(vm: DexViewModel) {
+        val end = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val z = vm.zones.value
+            if (z != null && z.game == vm.context.value.game) break
+            Thread.sleep(25)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** Un Scraggy tuyo a medio entrenar en la Ruta 4 (todo Ataque), con Brazal Recio. */
+    private fun myScraggy(vm: DexViewModel): Long {
+        val id = vm.newMine(559)
+        vm.updateBuild(id) {
+            it.copy(
+                nick = "Cría 1", level = 31, nature = Nature.ADAMANT, item = "power-bracer",
+                evs = listOf(8, 132, 0, 0, 0, 20), trainZone = ZoneRef("white", "Ruta 4", "walk").encode(),
+            )
+        }
+        vm.trainBattle(id, vm.mons.value.first { it.name == "Sandile" })
+        return id
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun partidaMisPokemon() {
+        val vm = vm()
+        myScraggy(vm)
+        val t = vm.newMine(602)
+        vm.updateBuild(t) { it.copy(level = 25, nature = Nature.RASH, evs = listOf(0, 0, 0, 64, 0, 0)) }
+        build(vm, 560, listOf("high-jump-kick", "crunch", "drain-punch", "bulk-up"), "leftovers", "Autoestima") {
+            it.copy(nature = Nature.ADAMANT, evs = listOf(252, 252, 0, 0, 4, 0))
+        }
+        vm.setGameTab(GameTab.MINE)
+        screen { GameScreen(vm, {}, {}, {}) }
+        shot("130-partida-mis-pokemon")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun partidaZonasBlanco() {
+        val vm = vm()
+        vm.setBadges("white", 3)
+        vm.setGameTab(GameTab.ZONES)
+        waitZones(vm)
+        screen { GameScreen(vm, {}, {}, {}) }
+        shot("131-zonas-blanco-3-medallas")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun partidaZonasAtaqueVelocidad() {
+        val vm = vm()
+        // Su ejemplo: un 80 % de solo Ataque y un 20 % de Velocidad.
+        vm.updateZoneQuery {
+            ZoneQuery(
+                evs = Pick(setOf(1, 5)),
+                only = mapOf(1 to Bounds(80, 100), 5 to Bounds(20, 100)),
+                season = null,
+            )
+        }
+        vm.setGameTab(GameTab.ZONES)
+        waitZones(vm)
+        screen { GameScreen(vm, {}, {}, {}) }
+        shot("132-zonas-ataque-velocidad")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun zonasFiltros() {
+        val vm = vm()
+        vm.updateZoneQuery { ZoneQuery(evs = Pick(setOf(1), setOf(0)), only = mapOf(1 to Bounds(80, 100))) }
+        waitZones(vm)
+        screen { ZoneFiltersScreen(vm) {} }
+        listOf("Afinar los EVs", "Cuándo juegas").forEach { compose.onNodeWithText(it).performClick() }
+        shot("133-zonas-filtros")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun zonaRuta2() {
+        val vm = vm()
+        waitZones(vm)
+        val i = vm.dex.value!!.zones("white").indexOfFirst { it.title == "Ruta 2" }
+        screen { ZoneScreen(vm, i, {}, {}, {}) }
+        shot("134-zona-ruta-2")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun zonaPerlaRuta210() {
+        val vm = vm()
+        pearl(vm)
+        vm.updateZoneQuery { it.copy(time = "ni") }
+        waitZones(vm)
+        val i = vm.dex.value!!.zones("pearl").indexOfFirst { it.title == "Ruta 210 · oeste (hacia Pueblo Caelestis)" }
+        screen { ZoneScreen(vm, i, {}, {}, {}) }
+        shot("135-zona-perla-ruta-210-noche")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildMioConEvs() {
+        val vm = vm()
+        val id = myScraggy(vm)
+        waitRoutes(vm, 559)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("136-mio-contador-evs")
+    }
+
+    @Test
+    @Config(qualifiers = DARK, fontScale = 1.3f)
+    fun partidaZonasPerlaLetraGrande() {
+        val vm = vm()
+        pearl(vm)
+        vm.setBadges("pearl", 5)
+        vm.updateZoneQuery { ZoneQuery(evs = Pick(setOf(5))) }
+        vm.setGameTab(GameTab.ZONES)
+        waitZones(vm)
+        screen { GameScreen(vm, {}, {}, {}) }
+        shot("137-zonas-perla-velocidad-letra-grande")
     }
 
     private companion object {

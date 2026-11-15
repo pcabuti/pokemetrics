@@ -78,6 +78,16 @@ data class Build(
     val evs: List<Int> = List(6) { 0 },
     /** Contar lo que su habilidad hace solo a veces (Mar Llamas con pocos PS...). */
     val situational: Boolean = false,
+    /** Uno de verdad de su partida (0.16.0: "Mis Pokémon"), con su contador de EVs; si no, un build. */
+    val mine: Boolean = false,
+    /** Su mote, si lo tiene (para distinguir dos iguales). */
+    val nick: String? = null,
+    /** Tiene Pokérus: dobla los EVs de cada combate. */
+    val pokerus: Boolean = false,
+    /** Dónde lo entrena ([ZoneRef]): sus Pokémon salen como botones del contador. */
+    val trainZone: String? = null,
+    /** Lo último que se le ha sumado o quitado, para deshacerlo (lo más nuevo, al final). */
+    val evLog: List<EvStep> = emptyList(),
 ) {
     val evTotal: Int get() = evs.sum()
 
@@ -161,4 +171,113 @@ object HiddenPower {
         val x = high(spc) + 2 * high(spe) + 4 * high(def) + 8 * high(atk)
         return type to (5 * x + spc % 4) / 2 + 31
     }
+}
+
+/** Un paso del contador de EVs: lo que cambió de verdad (con los topes ya aplicados) y por qué. */
+data class EvStep(val delta: List<Int>, val label: String)
+
+/**
+ * Dónde se entrena: un sitio y una forma de un juego, por su nombre (no por su
+ * posición en la lista, que puede cambiar con los datos): "white|Ruta 10|walk".
+ */
+data class ZoneRef(val game: String, val title: String, val method: String) {
+    fun encode(): String = "$game|$title|$method"
+
+    companion object {
+        fun decode(s: String?): ZoneRef? = s?.split('|')?.takeIf { it.size == 3 }?.let { ZoneRef(it[0], it[1], it[2]) }
+    }
+}
+
+/**
+ * Cómo se ganan y se quitan EVs en las Gen 3-5 (Bulbapedia, "Effort values" y
+ * "Vitamin"): cada combate da los del Pokémon derrotado; el Brazal Firme los
+ * dobla; un objeto recio (desde la Gen 4) suma 4 a su stat; el Pokérus dobla
+ * todo (también lo del objeto). Como mucho, 255 por stat y 510 en total.
+ */
+object EvTraining {
+    const val MACHO_BRACE = "macho-brace"
+
+    /** Los objetos recios, por el stat que suben (desde la Gen 4). */
+    val POWER_ITEMS = mapOf(
+        "power-weight" to 0, "power-bracer" to 1, "power-belt" to 2,
+        "power-lens" to 3, "power-band" to 4, "power-anklet" to 5,
+    )
+
+    /** Lo que da derrotar a uno que da [yield], con el objeto [item] y Pokérus o no. */
+    fun battle(yield: List<Int>, item: String?, pokerus: Boolean, gen: Int): List<Int> {
+        val power = if (gen >= 4) POWER_ITEMS[item] else null
+        val brace = item == MACHO_BRACE
+        return yield.mapIndexed { i, y ->
+            var v = if (brace) y * 2 else y
+            if (power == i) v += 4
+            if (pokerus) v *= 2
+            v
+        }
+    }
+
+    /** Suma [gain] a [evs] con los topes (en el orden de los stats, como el juego): lo que de verdad cambia. */
+    fun capped(evs: List<Int>, gain: List<Int>): List<Int> {
+        var total = evs.sum()
+        return gain.mapIndexed { i, g ->
+            if (g <= 0) {
+                maxOf(g, -evs[i])
+            } else {
+                val room = minOf(Build.MAX_EV - evs[i], Build.MAX_EV_TOTAL - total).coerceAtLeast(0)
+                val add = minOf(g, room)
+                total += add
+                add
+            }
+        }
+    }
+
+    /** Los objetos que suben o bajan EVs a mano. */
+    enum class Kind(val label: String) { VITAMIN("Vitaminas"), WING("Plumas"), BERRY("Bayas que bajan EVs") }
+
+    /** Su nombre (PokeAPI) por stat, en el orden de los stats. */
+    fun itemName(kind: Kind, stat: Int): String = when (kind) {
+        Kind.VITAMIN -> listOf("Más PS", "Proteína", "Hierro", "Calcio", "Zinc", "Carburante")
+        Kind.WING -> listOf("Pluma Vigor", "Pluma Músculo", "Pluma Aguante", "Pluma Intelecto", "Pluma Mente", "Pluma Ímpetu")
+        Kind.BERRY -> listOf("Baya Grana", "Baya Algama", "Baya Ispero", "Baya Meluce", "Baya Uvav", "Baya Tamate")
+    }[stat]
+
+    /** Qué hace cada uno, en palabras (para la ayuda). */
+    fun itemRule(kind: Kind, gen: Int): String = when (kind) {
+        Kind.VITAMIN -> "+10, solo hasta 100 en ese stat."
+        Kind.WING -> "+1, hasta 255 (no tienen el tope de 100)."
+        Kind.BERRY -> if (gen >= 5) "−10." else "−10; si tenía más de 110, lo deja en 100."
+    }
+
+    /** Los que hay en la generación [gen] (las plumas, desde la 5; las bayas, desde Esmeralda). */
+    fun kindsIn(gen: Int): List<Kind> = Kind.entries.filter { gen >= (if (it == Kind.WING) 5 else 3) }
+
+    /** Lo que cambia usar un objeto de [kind] para el stat [stat] (vacío si no hace nada). */
+    fun item(evs: List<Int>, kind: Kind, stat: Int, gen: Int): List<Int> {
+        val cur = evs[stat]
+        val delta = when (kind) {
+            // Si ya tiene 100 o más, no hace nada; si no, sube hasta 10 sin pasar de 100.
+            Kind.VITAMIN -> if (cur >= VITAMIN_CAP) 0 else minOf(10, VITAMIN_CAP - cur)
+            Kind.WING -> 1
+            // Gen 3-4: con más de 110, lo deja en 100; en la Gen 5, siempre 10 menos.
+            Kind.BERRY -> if (gen <= 4 && cur > 110) 100 - cur else -minOf(10, cur)
+        }
+        return capped(evs, List(6) { if (it == stat) delta else 0 })
+    }
+
+    const val VITAMIN_CAP = 100
+
+    /** Los EVs de [b] con [delta] aplicado y apuntado (con [label]) para poder deshacerlo. */
+    fun apply(b: Build, delta: List<Int>, label: String): Build {
+        if (delta.all { it == 0 }) return b
+        val evs = b.evs.mapIndexed { i, v -> v + delta[i] }
+        return b.copy(evs = evs, evLog = (b.evLog + EvStep(delta, label)).takeLast(LOG_SIZE))
+    }
+
+    /** Deshace el último paso. */
+    fun undo(b: Build): Build {
+        val last = b.evLog.lastOrNull() ?: return b
+        val evs = b.evs.mapIndexed { i, v -> (v - last.delta[i]).coerceIn(0, Build.MAX_EV) }
+        return b.copy(evs = evs, evLog = b.evLog.dropLast(1))
+    }
+
+    const val LOG_SIZE = 40
 }

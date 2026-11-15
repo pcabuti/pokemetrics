@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backpack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CatchingPokemon
 import androidx.compose.material.icons.filled.Category
@@ -71,7 +72,10 @@ import com.pokemetrics.app.ui.builds.BuildItemScreen
 import com.pokemetrics.app.ui.builds.BuildMonScreen
 import com.pokemetrics.app.ui.builds.BuildMoveScreen
 import com.pokemetrics.app.ui.builds.BuildScreen
-import com.pokemetrics.app.ui.builds.BuildsScreen
+import com.pokemetrics.app.ui.game.GameScreen
+import com.pokemetrics.app.ui.game.ZoneFiltersScreen
+import com.pokemetrics.app.ui.game.ZonePickerScreen
+import com.pokemetrics.app.ui.game.ZoneScreen
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
@@ -90,15 +94,16 @@ private enum class Section(val route: String, val label: String, val icon: Image
     MOVES("moves", "Movimientos", Icons.Filled.SportsMma),
     ABILITIES("abilities", "Habilidades", Icons.Filled.Psychology),
     TYPES("types", "Tipos", Icons.Filled.Category),
-    BUILDS("builds", "Builds", Icons.Filled.Build),
+    GAME("partida", "Partida", Icons.Filled.Backpack),
 }
 
 private val topLevel = Section.entries.map { it.route }.toSet()
 
 /**
  * Las pantallas. Abajo, las secciones (Pokémon, Movimientos, Habilidades,
- * Tipos y Builds); encima de ellas se abren las fichas, los filtros, las
- * columnas y la página de cada build (sin la barra de abajo).
+ * Tipos y Partida: tus Pokémon, los builds y las zonas); encima de ellas se
+ * abren las fichas, los filtros, las columnas, la página de cada build y la de
+ * cada zona (sin la barra de abajo).
  */
 @Composable
 fun AppNavHost() {
@@ -214,8 +219,33 @@ fun AppNavHost() {
                     },
                 )
             }
-            composable(Section.BUILDS.route) { entry ->
-                BuildsScreen(vm = vm, onOpen = { id -> if (entry.isActive()) nav.navigate("build/$id") })
+            composable(Section.GAME.route) { entry ->
+                GameScreen(
+                    vm = vm,
+                    onOpenBuild = { id -> if (entry.isActive()) nav.navigate("build/$id") },
+                    onOpenZone = { i -> if (entry.isActive()) nav.navigate("zone/$i") },
+                    onZoneFilters = { if (entry.isActive()) nav.navigate("zoneFilters") },
+                )
+            }
+            composable("zone/{index}", arguments = listOf(navArgument("index") { type = NavType.IntType })) { entry ->
+                ZoneScreen(
+                    vm = vm,
+                    index = entry.arguments?.getInt("index") ?: 0,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onOpenMon = { mon -> if (entry.isActive()) nav.navigate("detail/$mon") },
+                    onOpenBuild = { id -> if (entry.isActive()) nav.navigate("build/$id") },
+                )
+            }
+            composable("zoneFilters") { entry ->
+                ZoneFiltersScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
+            }
+            composable("buildZone/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                ZonePickerScreen(
+                    vm = vm,
+                    buildId = entry.arguments?.getLong("id") ?: 0L,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onFilters = { if (entry.isActive()) nav.navigate("zoneFilters") },
+                )
             }
             composable("build/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                 val id = entry.arguments?.getLong("id") ?: 0L
@@ -227,6 +257,7 @@ fun AppNavHost() {
                     onPickItem = { if (entry.isActive()) nav.navigate("buildItem/$id") },
                     onChangeMon = { if (entry.isActive()) nav.navigate("buildMon/$id") },
                     onOpenMon = { mon -> if (entry.isActive()) nav.navigate("detail/$mon") },
+                    onPickZone = { if (entry.isActive()) nav.navigate("buildZone/$id") },
                     // La copia (Duplicar) ocupa el sitio de la página: atrás, a la lista.
                     onOpenBuild = { copy ->
                         if (entry.isActive()) {
@@ -308,6 +339,12 @@ fun AppNavHost() {
                     onOpenMoveOf = { id, mon -> if (entry.isActive()) nav.navigate("move/$id?mon=$mon") },
                     onOpenAbility = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
                     onNewBuild = { mon -> if (entry.isActive()) nav.navigate("build/${vm.newBuild(mon)}") },
+                    onShowZones = { mon ->
+                        if (entry.isActive()) {
+                            vm.showZonesOf(mon)
+                            toSection(Section.GAME)
+                        }
+                    },
                     onShowMoves = { id ->
                         if (entry.isActive()) {
                             vm.updateMoveQuery { it.cleared().copy(search = "", learner = LearnerFilter(id)) }

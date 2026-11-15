@@ -28,6 +28,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 
@@ -2450,6 +2451,311 @@ for iid in sorted({i for g in SD_ITEMS for i in SD_ITEMS[g]}):
 assert {i for i in ITEM_POWER} <= {i for g in SD_ITEMS for i in SD_ITEMS[g]}, 'ITEM_POWER con objetos que no existen'
 out_items.sort(key=lambda e: e['n'])
 
+
+# ---------------------------------------------------------------------------
+# ZONAS (0.16.0): todas las apariciones de cada juego, sitio a sitio, con sus
+# porcentajes, niveles y condiciones, y desde cuándo se llega (el mismo orden
+# de la aventura que la disponibilidad). Para la lista de sitios y el buscador
+# de zonas de entreno de EVs.
+
+# Lo que no es una tabla de apariciones que se repite (va en la ficha de cada Pokémon).
+ZONE_SKIP = {'static', 'gift', 'gift-egg', 'npc-trade', 'roaming-grass', 'roaming-water', 'pokemon-ranger',
+             'feebas-tile-fishing'}
+ZONE_SEASON = {'season-spring': 'sp', 'season-summer': 'su', 'season-autumn': 'au', 'season-winter': 'wi'}
+ZONE_TIME = {'time-morning': 'mo', 'time-day': 'da', 'time-night': 'ni'}
+ZONE_GBA = {'slot2-none': '-', 'slot2-ruby': 'ru', 'slot2-sapphire': 'sa', 'slot2-emerald': 'em',
+            'slot2-firered': 'fr', 'slot2-leafgreen': 'lg'}
+ZONE_COND = {'radar-off': 'r:0', 'radar-on': 'r:1', 'swarm-no': 'w:0', 'swarm-yes': 'w:1',
+             'story-progress-before-national-dex': 'n:0', 'story-progress-national-dex': 'n:1',
+             'backlot-not-mentioned': 'k:0', 'backlot-mentioned': 'k:1',
+             'honey-tree-group-a': 'h:a', 'honey-tree-group-b': 'h:b', 'honey-tree-group-c': 'h:c'}
+
+# El nombre de cada parte de un sitio (los de PokeAPI, en castellano; los que no
+# se saben, por lo que son). None: el sitio entero (sin apellido).
+FLOOR = {'1f': 'planta 1', '2f': 'planta 2', '3f': 'planta 3', '4f': 'planta 4', '5f': 'planta 5', '6f': 'planta 6',
+         'b1f': 'sótano 1', 'b2f': 'sótano 2', 'b3f': 'sótano 3', 'b4f': 'sótano 4', 'b5f': 'sótano 5'}
+ZONE_AREA_ES = {
+    # Blanco
+    ('twist-mountain', 'b1f-3f'): None,   # todo el monte
+    ('desert-resort', 'entrance'): 'entrada',
+    ('dragonspiral-tower', 'entrance'): 'entrada', ('dragonspiral-tower', 'outside'): 'exterior',
+    ('dreamyard', 'b1f'): 'sótano',
+    ('giant-chasm', 'forest'): 'bosque', ('giant-chasm', 'forest-cave'): 'cueva del bosque',
+    ('giant-chasm', 'outside'): 'exterior',
+    ('pinwheel-forest', 'inside'): 'interior', ('pinwheel-forest', 'outside'): 'exterior',
+    # Castillo Ancestral (Bulbapedia, Serebii, veekun): A = 1F-S1, B = S2-S5, C = S6 y el laberinto, D = abajo del todo.
+    ('relic-castle', 'a'): 'planta 1 y sótano 1', ('relic-castle', 'b'): 'sótanos 2 a 5',
+    ('relic-castle', 'c'): 'sótano 6 y laberinto', ('relic-castle', 'd'): 'el fondo',
+    ('unova-route-10', 'victory-road-gate'): 'junto a la entrada de la Calle Victoria',
+    ('unova-victory-road', 'outside'): 'exterior', ('unova-victory-road', '1f-unknown-room'): 'interior (con agua)',
+    ('unova-victory-road', 'unknown-area-53'): 'interior (con agua)',
+    ('unova-victory-road', '4f-middle-room'): 'interior',
+    # Perla
+    ('lake-verity', 'before-galactic-intervention'): 'antes del Equipo Galaxia',
+    ('lake-verity', 'after-galactic-intervention'): 'después del Equipo Galaxia',
+    ('ruin-maniac-cave', '0-9-different-unown-caught'): 'con 0-9 Unown distintos atrapados',
+    ('ruin-maniac-cave', '10-25-different-unown-caught'): 'con 10-25 Unown distintos atrapados',
+    ('maniac-tunnel', '26-plus-different-unown-caught'): 'con 26 o más Unown distintos atrapados',
+    ('mt-coronet', '1f-from-exterior'): 'planta 1 (bajando del exterior)',
+    ('mt-coronet', '1f-route-207'): 'planta 1 (lado de la Ruta 207)',
+    ('mt-coronet', '1f-route-211'): 'planta 1 (lado de la Ruta 211)',
+    ('mt-coronet', '1f-route-216'): 'planta 1 (lado de la Ruta 216)',
+    ('mt-coronet', '4f-small-room'): 'planta 4 (sala pequeña)',
+    ('mt-coronet', 'exterior-snowfall'): 'exterior (nevada)', ('mt-coronet', 'exterior-blizzard'): 'exterior (ventisca)',
+    ('old-chateau', 'entrance'): 'entrada', ('old-chateau', 'dining-room'): 'comedor',
+    ('old-chateau', '2f'): 'planta 2', ('old-chateau', '2f-left-room'): 'habitación de la izquierda',
+    ('old-chateau', '2f-leftmost-room'): 'habitación del extremo izquierdo',
+    ('old-chateau', '2f-middle-room'): 'habitación del medio', ('old-chateau', '2f-private-room'): 'dormitorio',
+    ('old-chateau', '2f-right-room'): 'habitación de la derecha',
+    ('old-chateau', '2f-rightmost-room'): 'habitación del extremo derecho',
+    ('iron-island', 'b1f-left'): 'sótano 1 (izquierda)', ('iron-island', 'b1f-right'): 'sótano 1 (derecha)',
+    ('iron-island', 'b2f-left'): 'sótano 2 (izquierda)', ('iron-island', 'b2f-right'): 'sótano 2 (derecha)',
+    ('sinnoh-victory-road', 'inside'): 'la parte del fondo',
+    ('sinnoh-victory-road', 'inside-b1f'): 'la parte del fondo (sótano 1)',
+    ('sinnoh-victory-road', 'inside-exit'): 'la parte del fondo (salida)',
+    ('stark-mountain', ''): 'exterior', ('stark-mountain', 'entrance'): 'entrada',
+    ('stark-mountain', 'inside'): 'cueva principal',
+    ('turnback-cave', 'before-pillar-1'): 'antes del primer pilar', ('turnback-cave', 'pillar-1'): 'primer pilar',
+    ('turnback-cave', 'between-pillars-1-and-2'): 'entre el primer y el segundo pilar',
+    ('turnback-cave', 'pillar-2'): 'segundo pilar',
+    ('turnback-cave', 'between-pillars-2-and-3'): 'entre el segundo y el tercer pilar',
+    ('turnback-cave', 'pillar-3'): 'tercer pilar', ('turnback-cave', 'after-pillar-3'): 'después del tercer pilar',
+}
+
+
+def zone_area_label(loc, aid):
+    if (loc, aid) in ZONE_AREA_ES:
+        return ZONE_AREA_ES[(loc, aid)]
+    if aid in ('', 'area'):
+        return None
+    if aid in FLOOR:
+        return FLOOR[aid]
+    m = re.match(r'(north|south|east|west)-towards-(.+)$', aid)
+    if m:
+        side = {'north': 'norte', 'south': 'sur', 'east': 'este', 'west': 'oeste'}[m.group(1)]
+        to = PEARL_LOC.get(m.group(2), (None,))[0]
+        if to is None:
+            raise SystemExit(f'Hacia dónde: {loc} {aid}')
+        return f'{side} (hacia {to})'
+    m = re.match(r'area-(\d)$', aid)
+    if m:
+        return f'zona {m.group(1)}'
+    m = re.match(r'(b?\d)f-([a-e])$', aid)
+    if m:
+        return f'{FLOOR[m.group(1) + "f"]} ({m.group(2).upper()})'
+    if aid.startswith('unknown-area-'):
+        return 'interior'
+    raise SystemExit(f'Parte de un sitio sin nombre: {loc} {aid}')
+
+
+def merge_labels(parts):
+    """El nombre de varias partes de un sitio que tienen lo mismo: "sótanos 1 a 3", "zonas 1 y 2"..."""
+    if len(parts) == 1:
+        return parts[0]
+    named = list(dict.fromkeys(p for p in parts if p))
+    if not named:
+        return None
+    if len(named) == 1:
+        return named[0]
+    bases = {p.split(' (')[0] for p in named}
+    if len(bases) == 1:
+        return bases.pop()
+    m = [re.match(r'(planta|sótano|zona) (\d+)', p) for p in named]
+    if all(m) and len({x.group(1) for x in m}) == 1:
+        word = m[0].group(1)
+        nums = sorted({int(x.group(2)) for x in m})
+        plural = {'planta': 'plantas', 'sótano': 'sótanos', 'zona': 'zonas'}[word]
+        if len(nums) >= 3 and nums == list(range(nums[0], nums[-1] + 1)):
+            return f'{plural} {nums[0]} a {nums[-1]}'
+        return f'{plural} ' + ', '.join(map(str, nums[:-1])) + f' y {nums[-1]}'
+    if len(named) <= 3:
+        return ', '.join(named[:-1]) + ' y ' + named[-1]
+    return f'{len(parts)} salas'
+
+
+def zone_tokens(conds):
+    """Las condiciones de una fila: 'tipo:valor' (las del mismo tipo suman, las de tipos distintos, todas)."""
+    out = []
+    pool = False
+    for c in conds:
+        if c in ZONE_SEASON:
+            out.append('s:' + ZONE_SEASON[c])
+        elif c in ZONE_TIME:
+            out.append('t:' + ZONE_TIME[c])
+        elif c in ZONE_GBA:
+            out.append('g:' + ZONE_GBA[c])
+        elif c in ZONE_COND:
+            out.append(ZONE_COND[c])
+        elif c.startswith('great-marsh-daily-slot-'):
+            pool = True   # el Pokémon del día del Gran Pantano
+        else:
+            raise SystemExit(f'Condición de encuentro sin curar: {c}')
+    if 'k:1' in out:
+        pool = True       # el del día del Jardín Trofeo (en lugar de los de 'k:0')
+    return sorted(set(out)), pool
+
+
+def zones_of(version_id, game):
+    """Las zonas de un juego: [{n, s, ord, ms: [{m, o, r: [[pid, %, nv1, nv2, cond]], p: [...]}]}]."""
+    pearl = game == 'pearl'
+    by_area = defaultdict(lambda: defaultdict(list))
+    for e in rd('encounters'):
+        if int(e['version_id']) != version_id:
+            continue
+        pid = int(e['pokemon_id'])
+        area = areas[int(e['location_area_id'])]
+        loc = locations[int(area['location_id'])]['identifier']
+        aid = area['identifier']
+        slot = slots[int(e['encounter_slot_id'])]
+        m = methods[int(slot['encounter_method_id'])]
+        if m in ZONE_SKIP:
+            continue
+        conds = cond_map.get(int(e['id']), [])
+        by_area[(loc, aid)][m].append((int(slot['slot'] or 0), int(slot['rarity']), pid,
+                                       int(e['min_level']), int(e['max_level']), conds))
+    zones = []
+    for (loc, aid), ms in by_area.items():
+        table = PEARL_LOC if pearl else LOC
+        if loc not in table:
+            raise SystemExit(f'Sitio sin curar: {loc}')
+        name, base, post = table[loc]
+        if pearl and (loc, aid) in PEARL_AREA:
+            base, post = PEARL_AREA[(loc, aid)]
+        if not pearl and (loc, aid) in WHITE_AREA_ORDER:
+            base = WHITE_AREA_ORDER[(loc, aid)]
+        out_ms = []
+        for m, rows in sorted(ms.items(), key=lambda kv: ZONE_METHOD_ORDER.index(kv[0])):
+            order, mpost = base, post
+            if not pearl:
+                if (loc, aid) in AREA_POST and (loc != 'dreamyard' or m == 'dark-grass'):
+                    mpost = True
+                if m in ('surf', 'surf-spots', 'super-rod', 'super-rod-spots'):
+                    order = max(order, SURF_ORDER)
+                if m in ('super-rod', 'super-rod-spots'):
+                    mpost = True
+            else:
+                if m in ('surf', 'old-rod', 'good-rod', 'super-rod'):
+                    order = max(order, PEARL_SURF if m == 'surf' else PEARL_ROD.get(m, order))
+                if m == 'super-rod':
+                    mpost = True
+                if m == 'honey-tree':
+                    order = max(order, PEARL_HONEY)
+            o = order + (500 if mpost and order < 400 else 0)
+            merged = {}
+            pools = defaultdict(lambda: [0, 99, 0, set(), None])
+            for sl, rar, pid, lo, hi, conds in rows:
+                toks, pool = zone_tokens(conds)
+                if pool:
+                    # Un hueco que cambia cada día: uno de varios, cada uno con lo suyo (tras la Nacional...).
+                    key = (sl, ' '.join(t for t in toks if t.startswith('k:')))
+                    pl = pools[key]
+                    pl[0] = rar
+                    pl[1], pl[2] = min(pl[1], lo), max(pl[2], hi)
+                    pl[3].add((pid, ' '.join(t for t in toks if t.startswith('n:'))))
+                    pl[4] = key[1]
+                    continue
+                key = (pid, ' '.join(toks))
+                cur = merged.get(key)
+                merged[key] = [pid, rar + (cur[1] if cur else 0), min(lo, cur[2]) if cur else lo,
+                               max(hi, cur[3]) if cur else hi, key[1]]
+            # Los huecos del día: los del mismo hueco y condición, juntos; luego, los iguales, sumados.
+            pool_out = {}
+            for (sl, cond), (rar, lo, hi, pids, _) in pools.items():
+                k = (cond, tuple(sorted(pids)))
+                cur = pool_out.get(k)
+                pool_out[k] = [rar + (cur[0] if cur else 0), min(lo, cur[1]) if cur else lo,
+                               max(hi, cur[2]) if cur else hi, cond, [list(x) for x in sorted(pids)]]
+            r = sorted(merged.values(), key=lambda x: (-x[1], x[4], x[0]))
+            entry = {'m': m, 'o': o, 'r': r}
+            if pool_out:
+                entry['p'] = sorted(pool_out.values(), key=lambda x: (x[3], -x[0]))
+            out_ms.append(entry)
+        zones.append({'loc': loc, 'aid': aid, 'n': name, 's': zone_area_label(loc, aid), 'ms': out_ms})
+    # Las partes de un sitio con todo igual, en una sola zona.
+    joined = {}
+    for z in zones:
+        key = (z['loc'], json.dumps(z['ms'], sort_keys=True))
+        if key in joined:
+            joined[key]['parts'].append(z['s'])
+        else:
+            z['parts'] = [z['s']]
+            joined[key] = z
+    out = []
+    for z in joined.values():
+        s = merge_labels(z['parts'])
+        zo = {'n': z['n'], 'o': min(mm['o'] for mm in z['ms']), 'ms': z['ms']}
+        if s:
+            zo['s'] = s
+        if z['loc'] == 'great-marsh':
+            zo['safari'] = 1
+        note = ZONE_NOTE.get((game, z['loc']))
+        if note:
+            zo['note'] = note
+        out.append(zo)
+    if game == 'white':
+        # CURADO: el Bosque Blanco no está en PokeAPI (los mismos que en la disponibilidad).
+        out.append({'n': 'Bosque Blanco', 'o': 450, 'note': ZONE_NOTE[('white', 'white-forest')], 'ms': [
+            {'m': m, 'o': 450, 'r': [], 'p': [[100, 5, 5, '', [[pid_by_ident[i], ''] for i in sorted(ids)]]]}
+            for m, ids in (('walk', WHITE_FOREST), ('surf', WHITE_FOREST_SURF))]})
+    # Si dos zonas de un sitio se llaman igual, se distinguen por los niveles.
+    names = defaultdict(list)
+    for z in out:
+        names[(z['n'], z.get('s'))].append(z)
+    for same in names.values():
+        if len(same) > 1:
+            for z in same:
+                rows = z['ms'][0]['r']   # los niveles de su primera forma (caminando, casi siempre)
+                z['s'] = (z.get('s') or 'zona') + f' (Nv. {min(r[2] for r in rows)}-{max(r[3] for r in rows)})'
+    out.sort(key=lambda z: (z['o'], z['n'], z.get('s') or ''))
+    return out
+
+
+ZONE_METHOD_ORDER = ['walk', 'dark-grass', 'grass-spots', 'cave-spots', 'bridge-spots', 'surf', 'surf-spots',
+                     'old-rod', 'good-rod', 'super-rod', 'super-rod-spots', 'honey-tree']
+# Castillo Ancestral, sótanos 2-5: se baja en la historia tras la Torre Duodraco (7 medallas; Gamer Guides).
+WHITE_AREA_ORDER = {('relic-castle', 'b'): 265}
+ZONE_NOTE = {
+    ('pearl', 'great-marsh'): 'Es la Zona Safari: no hay combates (no da EVs ni experiencia).',
+    ('pearl', 'trophy-garden'): 'Tras la Pokédex Nacional, el dueño de la Mansión Pokémon te dice cada día un Pokémon que sale aquí.',
+    ('white', 'white-forest'): 'Lo que sale depende de quién viva en el Bosque Blanco.',
+}
+for _ident, _route in {**SWARMS_BOTH, **SWARMS_WHITE}.items():
+    ZONE_NOTE.setdefault(('white', f'unova-route-{_route}'), '')
+for _k in [k for k, v in ZONE_NOTE.items() if v == '']:
+    _sw = [species_es[sid_by_ident[i]]['name'] for i, r in {**SWARMS_BOTH, **SWARMS_WHITE}.items()
+           if f'unova-route-{r}' == _k[1]]
+    ZONE_NOTE[_k] = f'Tras la historia, a veces hay una aparición masiva de {" y ".join(_sw)} (no se sabe cuánto sale).'
+
+
+def check_zone_sums(zs, game):
+    """En cada combinación de condiciones, cada tabla suma 100 % (o 0: no hay)."""
+    import itertools
+    if game == 'white':
+        dims = {'s': ['sp', 'su', 'au', 'wi']}
+    else:
+        dims = {'t': ['mo', 'da', 'ni'], 'n': ['0', '1'], 'g': ['-', 'ru', 'sa', 'em', 'fr', 'lg'], 'r': ['0', '1'],
+                'w': ['0', '1'], 'k': ['0'], 'h': ['a', 'b', 'c']}
+    keys = list(dims)
+    for z in zs:
+        for mm in z['ms']:
+            for combo in itertools.product(*(dims[k] for k in keys)):
+                sc = dict(zip(keys, combo))
+
+                def on(cond):
+                    by = defaultdict(set)
+                    for t in cond.split():
+                        a, b = t.split(':')
+                        by[a].add(b)
+                    return all(sc.get(a) in v for a, v in by.items())
+                tot = sum(r[1] for r in mm['r'] if on(r[4])) + sum(p[0] for p in mm.get('p', []) if on(p[3]))
+                if tot not in (0, 100):
+                    raise SystemExit(f'{game}: {z["n"]} {z.get("s")} {mm["m"]} suma {tot} con {sc}')
+
+
+ZONES = {'white': zones_of(18, 'white'), 'pearl': zones_of(13, 'pearl')}
+for _g, _zs in ZONES.items():
+    check_zone_sums(_zs, _g)
+
 data = {
     'v': 1,
     'types': [{'k': t, 'n': type_es[i + 1]} for i, t in enumerate(TYPES)],
@@ -2469,7 +2775,10 @@ data = {
                   'pair': 'Pokémon Negro', 'transfer': 'el Poké Transfer',
                   'none': 'Solo trayéndolo con el Poké Transfer desde un juego de la 4.ª generación (o por evento).',
                   'none5': 'Solo por evento (repartos oficiales).',
-                  'msrc': white_move_sources(), 'daycare': {'w': 'Guardería de la Ruta 3', 'ord': 60}},
+                  'msrc': white_move_sources(), 'daycare': {'w': 'Guardería de la Ruta 3', 'ord': 60},
+                  # Los EVs que da cada uno, cuando en Blanco no son los de Negro 2/Blanco 2 (los de la Gen 5 de
+                  # PokeAPI). Serebii: Watchog da 1 de Ataque en Negro y Blanco y 2 en Negro 2 y Blanco 2.
+                  'evs': {pid_by_ident['watchog']: [0, 1, 0, 0, 0, 0]}},
         'pearl': {'n': 'Pokémon Perla', 'gen': 4, 'dex': 'sinnoh', 'vg': 8,
                   'starters': ['turtwig', 'chimchar', 'piplup'],
                   'pair': 'Pokémon Diamante', 'transfer': 'el Parque Compi',
@@ -2480,6 +2789,7 @@ data = {
                   'daycare': {'w': 'Guardería de Pueblo Sosiego', 'ord': 95}},
     },
     'pokemon': out_pokemon,
+    'zones': ZONES,
 }
 assert {str(a) for a in used_abilities} <= set(out_abilities)
 with open(OUT, 'w', encoding='utf-8') as f:

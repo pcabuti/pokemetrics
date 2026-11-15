@@ -70,3 +70,20 @@ fun phaseColor(p: Phase): Color = when (p) {
 val PhysicalColor = Color(0xFFE0603A)
 val SpecialColor = Color(0xFF4E72D8)
 val StatusColor = Color(0xFF8C8580)
+
+/**
+ * El color de cada stat en lo de los EVs (zonas, contador): los de siempre de
+ * las webs de Pokémon (PS rojo, Ataque naranja, Defensa amarillo, At. Esp.
+ * azul, Def. Esp. verde, Velocidad rosa), algo más vivos para verse en los dos modos.
+ */
+fun evColor(stat: Int): Color = when (stat) {
+    0 -> Color(0xFFE5534B)
+    1 -> Color(0xFFF08A3C)
+    2 -> Color(0xFFE2B52C)
+    3 -> Color(0xFF5B8DEF)
+    4 -> Color(0xFF4CAF6A)
+    else -> Color(0xFFE86BA0)
+}
+
+/** Los que dan EVs de varios stats. */
+val EvMixedColor = Color(0xFF9C8FA8)

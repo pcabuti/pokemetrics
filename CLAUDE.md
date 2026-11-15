@@ -56,9 +56,11 @@ banco de ideas.
 - SECCIONES (abajo, barra propia de 64 dp, `SectionBar` en `AppNavHost`):
   Pokémon (la lista), Movimientos, Habilidades (0.5.0), Tipos (suyo, 0.4.0:
   "Calculadora de tipus. Hi hauran totes les ajudes pertinents als tipus") y
-  Builds (0.13.0). Las demás pantallas (fichas, filtros, columnas, la página
-  de un build y sus selectores) se abren encima, sin la barra. Herramientas nuevas: o una sección nueva abajo, o una pestaña dentro
-  de la suya (Tipos tendrá más).
+  Partida (0.16.0; antes Builds, 0.13.0: dentro, "Mis Pokémon | Zonas"). Las
+  demás pantallas (fichas, filtros, columnas, la página de un build o de una
+  zona y sus selectores) se abren encima, sin la barra. Herramientas nuevas: o
+  una pestaña dentro de la suya (Tipos tendrá más; Partida también), o una
+  sección nueva abajo (con 5 ya no caben más nombres: 6 no entran en 411 dp).
 - MOVIMIENTOS Y HABILIDADES (suyo, 0.5.0: "Vamos a añadir la totalidad de las
   habilidades (hasta gen 5), y la totalidad de los movimientos hasta gen 5
   también. Que tengan su propia página"): los 559 movimientos y las 164
@@ -138,6 +140,54 @@ banco de ideas.
   tocar el suelo) y "En otras generaciones" (por tramos). En la ficha del
   Pokémon, cada habilidad con su "Cómo funciona" de la generación (4 líneas;
   tocar abre la ficha entera).
+- PARTIDA (0.16.0): la sección de tu partida, con dos pestañas (`GameTab`,
+  se guarda): MIS POKÉMON y ZONAS. De Claude: juntar ahí los builds (un
+  "mío" es un build con `mine`: la misma página) y las zonas, para no pasar de
+  5 secciones.
+  - MIS POKÉMON Y CONTADOR DE EVs (suyo, 0.16.0: "zona de mis Pokémon y
+    contador de EV"): arriba "Tus Pokémon" (añadir buscando; cada uno con
+    mote, sus EVs en seis columnitas hasta 252, el total y dónde entrena) y
+    debajo "Builds" (como siempre). ⋮: duplicar, pasar a builds / "es mío",
+    borrar con deshacer. En su página (`build/{id}`, la del build), la tarjeta
+    "EVs" (`ui/game/EvTrainingCard.kt`): los seis con la raya de 252; "Dónde
+    entrena" (una zona: sus Pokémon salen como botones con "+2 At" ya con su
+    objeto y el Pokérus y el % de ahora); otro Pokémon cualquiera; vitaminas,
+    plumas (Gen 5) y bayas; Pokérus; deshacer lo último (`Build.evLog`).
+    Reglas (`EvTraining`, Bulbapedia "Effort values"/"Vitamin"): Brazal Firme
+    ×2; objeto recio +4 a su stat (desde la Gen 4); el Pokérus dobla todo
+    (también lo del objeto); 255 por stat y 510 en total, en el orden de los
+    stats; vitaminas +10 solo hasta 100; plumas +1 hasta 255; bayas −10 (Gen
+    3-4: con más de 110, a 100). La IV: él prefiere mandarme capturas (ver "El
+    usuario"), no hay calculadora.
+  - ZONAS (suyo, 0.16.0: "de cada juego... todas las apariciones de todos los
+    Pokémon en todas las rutas y sitios. Luego, saber todas estas rutas y
+    sitios a partir de cuándo son accesibles... una buscadora de zonas de
+    entreno de la hostia... tengo X medallas, quiero un sitio con un 80 % de
+    aparición de Pokémon de únicamente EV de ataque y el 20 % de vel... mucho
+    fine tuning"): `model/Zones.kt`. Cada sitio (o parte: "Monte Corona ·
+    planta 2") y cada forma (caminando, hierba oscura, manchas, Surf, cañas,
+    árboles de miel), con su tabla según la estación (Blanco) o el momento del
+    día (Perla), la Nacional, la ranura GBA, el Pokéradar, la aparición masiva
+    o el del día del Jardín Trofeo (`ZoneCond`, `ZoneScenario`, `ZoneTable`).
+    Lista (`ZonesList`): "Tus medallas" (por juego, `DexViewModel.badges`;
+    solo los sitios a los que llegas, con Surf, cañas...), las zonas con la
+    barra de lo que dan de EVs (color de cada stat, `evColor`), "Lo que
+    buscas: N %" y quién sale con su % y sus EVs; buscar por sitio o Pokémon.
+    Si algo cambia según la estación o la hora, una fila por cada tabla
+    distinta ("salvo en invierno", "de noche"). Filtros (`zoneFilters`,
+    `ZoneFilterGroup`): qué EVs quieres (con: algo da solo eso; tachado: nadie
+    da nada de eso), afinar (por stat, % de "solo ese stat"; % de "solo lo
+    que pides"), cuándo juegas (Blanco: la estación de este mes por defecto,
+    o una, o todas; Perla: mañana, día, noche o todos; y tras la Nacional, la
+    ranura GBA, el Pokéradar y la aparición masiva), cómo (formas, con y
+    sin), los salvajes (niveles, que salga o no un Pokémon). Orden: lo que
+    buscas, EVs por combate, aventura, nivel. Sin la Zona Safari ni árboles
+    de miel al buscar EVs. La página de una zona (`zone/{index}`): el momento
+    (estación u hora, y en Perla la Nacional, GBA...), cada forma con su
+    tabla, la leyenda de EVs y "Entrenar aquí" (elige uno de tus Pokémon). De
+    Claude: la ficha del Pokémon dice en cuántos sitios sale y "Cuánto sale"
+    abre las zonas con él filtrado; elegir zona desde el contador
+    (`buildZone/{id}`); EVs por combate de media.
 - CÓMO LO APRENDE ESE POKÉMON (suyo, 0.10.0, tras preguntar por la Drenadoras
   de Ferrothorn y la Barrera de Musharna: "añadiría un lo aprende, o lo
   aprende sin intercambios... que quede claro cuando pongo como filtro un
@@ -254,9 +304,10 @@ banco de ideas.
   lo usaré más que para stats, para visualizar los 4 movimientos, qué
   potencia final tienen según si es superefectivo, normal o poco eficaz (y
   STAB si aplica, etc.) y poder aplicar o no un factor basado en su ataque vs
-  ataque especial. Y ver coberturas"). La sección (`builds`) lista los
-  guardados (el último, primero; ⋮ Duplicar / Borrar con Deshacer) y arriba
-  "Nuevo build" buscando el Pokémon. La página (`build/{id}`): Pokémon
+  ataque especial. Y ver coberturas"). En Partida → Mis Pokémon (desde la
+  0.16.0; antes, su propia sección), "Builds" lista los guardados (el último,
+  primero; ⋮ Duplicar / Es mío / Borrar con Deshacer) y "Nuevo build" buscando
+  el Pokémon. La página (`build/{id}`): Pokémon
   (Cambiar), habilidad (y "Contar…" lo que hace solo a veces: Mar Llamas con
   pocos PS, Agallas, Poder Arena...), objeto; ATAQUES: tabla con ×4 ×2 ×1 ×½
   ×¼ de potencia final (= potencia × golpes × STAB × objeto × habilidad; la
@@ -382,6 +433,9 @@ banco de ideas.
 - Juega a Pokémon Blanco (Metro Batalla, cría, EVs): la precisión de los datos
   importa más que la cantidad. Nunca un dato inventado: si no está claro, se
   busca y se contrasta.
+- IVs (suyo, 0.16.0): "sobre la calculadora prefiero pasarte capturas, que me
+  es más rápido": los IV se los calculo yo cuando me manda capturas; la app no
+  lleva calculadora de IV.
 
 ## Flujo: nube, GitHub y móvil
 
@@ -553,6 +607,34 @@ banco de ideas.
   qué generación}, `ABILITY_MECH`). Probado que ningún texto pierde frases al
   ordenarlo (`HowTextTest`) y que las 164 tienen texto en cada generación
   (`AbilityHowTest`).
+- **Zonas** (0.16.0, `zones` del JSON: por juego, [{n, s, o, ms: [{m, o, r:
+  [[pid, %, nv1, nv2, "cond"]], p: [huecos del día]}]}], `zones_of`): de los
+  encuentros de PokeAPI (Blanco 18, Perla 13), sin lo que no se repite
+  (estáticos, regalos, intercambios, errantes, las casillas de Feebas). Cada
+  fila, con sus condiciones como fichas "tipo:valor" (s estación, t momento,
+  n Nacional, g ranura GBA, r Pokéradar, w aparición masiva, k el del día del
+  Jardín Trofeo, h grupo del árbol de miel); los huecos del día (Gran
+  Pantano, Jardín Trofeo), aparte. La construcción comprueba que en cada
+  combinación cada tabla suma 100 % (o 0: en invierno, Ciudad Teja, Ruta 8,
+  Pantano Teja y la hierba oscura de la entrada de la Torre Duodraco no
+  tienen). Las partes de un sitio con todo igual, juntas ("sótanos 1 a 3");
+  las que no tienen nombre, por sus niveles ("interior (Nv. 37-40)").
+  Nombres de las partes, a mano (`ZONE_AREA_ES`): Castillo Ancestral A
+  1F-S1, B S2-S5 (tras la Torre Duodraco, 7 medallas: orden 265, Gamer
+  Guides), C S6 y laberinto, D el fondo (Bulbapedia, Serebii, veekun). Desde
+  cuándo: el orden de la disponibilidad (`LOC`, `PEARL_LOC`, `PEARL_AREA`) y
+  lo que pide cada forma (Surf, cañas, Miel, la Supercaña tras la historia).
+  Contrastado: Blanco/Negro con las tablas de huecos de shinyfinder (17 de 17
+  iguales, con estaciones y niveles); Perla con pokebip (Surf de todas las
+  rutas; Ruta 210 por la mañana, de día y de noche). Bosque Blanco (no está
+  en PokeAPI): los de la disponibilidad, como "según quién viva". Las
+  apariciones masivas de Blanco, como nota (no se sabe el %). EVs que da cada
+  uno: los de PokeAPI por generación; en Blanco, Watchog da 1 de Ataque (2
+  en Negro 2/Blanco 2, Serebii): `games.white.evs` (`GameJson.evFix`).
+  Estaciones de Blanco (Bulbapedia, Serebii, pokemondb): primavera enero, mayo
+  y septiembre; verano febrero, junio y octubre; otoño marzo, julio y
+  noviembre; invierno abril, agosto y diciembre. Perla (Bulbapedia): mañana
+  4:00-9:59, día 10:00-19:59, noche 20:00-3:59.
 - **Qué aprende cada uno** (`learnsets.txt`): de `pokemon_moves.csv`, por
   juego (los 12 de las Gen 1-5, sin Colosseum/XD ni Stadium); formas: L nivel,
   M MT/MO, E huevo, B huevo con Bola Luminosa, T tutor, F al cambiar de forma
@@ -691,7 +773,15 @@ banco de ideas.
   contexto y buscador; `MoveBits`: icono de categoría dibujado, `TypeTag`;
   `Cards`: tarjeta partida para listas largas en LazyColumn y `MonRow`).
   `ui/theme/`: colores y tema.
-- `ui/builds/`: `BuildsScreen` (la sección), `BuildScreen` (la página: tabla de
+- `ui/game/`: la sección Partida (`GameScreen`: las pestañas, `ZonesList`,
+  Mis Pokémon con `MineCard` y `EvColumns`), `ZoneBits` (`ZoneCard`,
+  `EvMixBar`, `AccessBadge`), `ZoneScreen` (la página de una zona),
+  `ZoneFiltersScreen`, `ZonePickerScreen` (dónde entrena uno tuyo) y
+  `EvTrainingCard` (el contador, en la página del build). `model/Zones.kt`:
+  `ZoneMethod`, `Season`, `DayTime`, `GbaGame`, `ZoneScenario`, `ZoneTable`,
+  `ZoneEvs`, `ZoneView`, `Zones`, `ZoneQuery`, `ZoneFilterGroup`. En
+  `model/Build.kt`, además, `EvStep`, `ZoneRef` y `EvTraining`.
+- `ui/builds/`: `BuildsScreen` (solo `BuildCard`), `BuildScreen` (la página: tabla de
   ataques, stats, `NatureGrid`, cobertura, "Le paran"), `BuildPickers`
   (elegir movimiento, objeto y Pokémon), `BuildBits` (`MonSearch`,
   `NumberField`, `itemEffect`). Ojo: `ui/builds`, no `ui/build` (el
@@ -700,6 +790,16 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.16.0** (`versionCode` 20; MENOR: la sección Partida con Mis
+  Pokémon y las zonas). Su lista (en castellano): la calculadora de IV no
+  (prefiere mandarme capturas); "zona de Mis Pokémon y contador de EV" (ver
+  "PARTIDA"); y lo grande, todas las apariciones de Blanco y Perla por sitio,
+  desde cuándo se llega, y el buscador de zonas de entreno con mucho ajuste.
+  De Claude: juntar builds y Mis Pokémon en Partida; los botones del
+  contador con lo que suma cada uno; vitaminas, plumas y bayas; la estación
+  de este mes por defecto; una fila por tabla distinta; EVs por combate;
+  "Cuánto sale" en la ficha del Pokémon; Watchog en Blanco (1 de Ataque).
+  Espera que la pruebe.
 - Versión **0.15.0** (`versionCode` 19; MENOR: cómo funciona cada
   habilidad). Pedida a media ronda de la 0.14.0, para justo después en otra
   release. Ver "CÓMO FUNCIONA CADA HABILIDAD". De Claude: "Fuera de combate",
@@ -854,7 +954,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   equipos de builds (3 o 6, para la Metro Batalla) con sus debilidades y su
   cobertura juntas; DV y experiencia de stats en la Gen 1-2; comparar dos
   builds; la velocidad frente a
-  otros (a quién adelanta); calculadora de IV a partir de los stats.
+  otros (a quién adelanta).
 - Las descripciones de los objetos (en castellano solo desde X/Y: habría que
   contrastarlas como las de los movimientos).
 
@@ -887,10 +987,8 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   columna "Med."; en la ficha de la habilidad, sus "qué hace" como fichas que
   abren la lista filtrada.
 - Comparar dos o tres Pokémon lado a lado.
-- Calculadora de IVs a partir de los stats (él cría y anota EVs); los stats a
-  un nivel ya están en el build.
 - Equipos: guardar equipos y ver sus debilidades en conjunto.
-- Favoritos / marcar los que ya tiene en su partida.
+- Favoritos / marcar los que ya tiene en su partida (más allá de Mis Pokémon).
 - Imágenes: el sprite de espaldas y las diferencias de hembra; elegir qué se
   ve en la lista (icono o sprite) y su tamaño.
 - Vistas guardadas con nombre (sus propios juegos de columnas, además de los
@@ -900,14 +998,20 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   PixelCopy de la actividad no las ve.
 - Mantener una fila de la lista: vista rápida del Pokémon sin abrir la ficha.
 - Recordar en la ficha qué imagen prefiere (sprite, animado o arte) para todos.
-- Dónde entrenar EVs en Blanco (qué Pokémon salen y qué dan, por zona).
 - TIPOS, más herramientas (él: "hi hauran totes les ajudes pertinents"): la
   tabla de tipos entera, cobertura de un equipo (debilidades compartidas),
   cobertura con un Pokémon concreto (sus tipos de ataque probables), en el
   modo defensa elegir los tipos de un Pokémon buscándolo, tener en cuenta
   habilidades en la cobertura (Levitación, Absorbe Agua...), excluir Pokémon
   por debajo de un total de stats en "Te paran".
-- Mapa de Teselia por zonas: qué sale en cada sitio.
+- ZONAS, lo que falta: lo que dan las manchas además de Pokémon (plumas en
+  las sombras de los puentes, gemas y piedras en el polvo); las apariciones
+  masivas de Blanco con su %; cada árbol de miel; las casillas de Feebas;
+  las zonas de Verde Hoja, Zafiro y SoulSilver cuando lleguen esos juegos;
+  un mapa de cada región.
+- MIS POKÉMON, lo que falta: un objetivo de EVs (o el build al que va) con
+  aviso al llegar; el Repartir Experiencia en el contador; sus IV (que me
+  manda en capturas) guardados con fecha; el nivel que sube al combatir.
 
 ## Historial
 
@@ -960,3 +1064,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.15.0 — cómo funciona cada habilidad, con todo detalle y por generación
   (Showdown, traducido); lo que hacen fuera de combate; conceptos; en otras
   generaciones; el detalle también en la ficha del Pokémon.
+- 0.16.0 — la sección Partida: Mis Pokémon con su contador de EVs (y los
+  builds); las zonas de Blanco y Perla (todo lo que sale en cada sitio, por
+  estación u hora, desde cuándo se llega) y el buscador de zonas de entreno.

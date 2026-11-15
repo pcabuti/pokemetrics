@@ -22,6 +22,9 @@ class Dex(val json: DexJson) {
 
     val games: Map<String, GameJson> get() = json.games
 
+    /** Los sitios de un juego con lo que sale en cada uno (0.16.0), en el orden de la aventura. */
+    fun zones(game: String?): List<com.pokemetrics.app.data.ZoneJson> = game?.let { json.zones[it] }.orEmpty()
+
     fun type(key: String): PokeType = typeByKey.getValue(key)
 
     /** Como [type], pero "???" (el tipo de Maldición en las Gen 2-4) también vale. */

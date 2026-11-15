@@ -16,6 +16,12 @@ import com.pokemetrics.app.model.AbilityIndex
 import com.pokemetrics.app.model.AbilityInfo
 import com.pokemetrics.app.model.AbilityQuery
 import com.pokemetrics.app.model.Build
+import com.pokemetrics.app.model.EvTraining
+import com.pokemetrics.app.model.ZoneRef
+import com.pokemetrics.app.model.ZoneState
+import com.pokemetrics.app.model.Zones
+import com.pokemetrics.app.model.ZoneQuery
+import com.pokemetrics.app.ui.game.GameTab
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.CoverageScope
@@ -515,6 +521,93 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         saveBuilds(_builds.value.toMutableList().also { it.add(index.coerceIn(0, it.size), b) })
     }
 
+    // ---- Mis Pokémon y su contador de EVs (0.16.0)
+
+    /** Uno de tu partida (el primero de la lista); su id. De primeras, al nivel 5 (lo cambias). */
+    fun newMine(mon: Int): Long {
+        val id = freshBuildId()
+        saveBuilds(listOf(Build(id = id, mon = mon, mine = true, level = 5)) + _builds.value)
+        return id
+    }
+
+    fun setMine(id: Long, mine: Boolean) = updateBuild(id) { it.copy(mine = mine) }
+
+    /** Ha derrotado a [defeated]: le suma sus EVs (con su objeto y el Pokérus). */
+    fun trainBattle(id: Long, defeated: Mon) {
+        val y = defeated.evs ?: return
+        updateBuild(id) { b ->
+            val gain = EvTraining.battle(y, b.item, b.pokerus, defeated.gen)
+            EvTraining.apply(b, EvTraining.capped(b.evs, gain), defeated.displayName)
+        }
+    }
+
+    /** Ha usado una vitamina, una pluma o una baya en el stat [stat]. */
+    fun trainItem(id: Long, kind: EvTraining.Kind, stat: Int, gen: Int) {
+        updateBuild(id) { b -> EvTraining.apply(b, EvTraining.item(b.evs, kind, stat, gen), EvTraining.itemName(kind, stat)) }
+    }
+
+    fun undoEvs(id: Long) = updateBuild(id) { EvTraining.undo(it) }
+
+    fun setTrainZone(id: Long, zone: ZoneRef?) = updateBuild(id) { it.copy(trainZone = zone?.encode()) }
+
+    // ---- Zonas (0.16.0): lo que sale en cada sitio y el buscador de zonas de entreno
+
+    /** La parte de la sección Partida que se ve (Mis Pokémon o Zonas): se guarda. */
+    private val _gameTab = MutableStateFlow(
+        GameTab.entries.firstOrNull { it.name == prefs.getString(KEY_GAME_TAB, null) } ?: GameTab.MINE,
+    )
+    val gameTab: StateFlow<GameTab> = _gameTab.asStateFlow()
+
+    fun setGameTab(tab: GameTab) {
+        _gameTab.value = tab
+        prefs.edit().putString(KEY_GAME_TAB, tab.name).apply()
+    }
+
+    /** Las zonas donde sale un Pokémon (desde su ficha): el filtro puesto y la pestaña de las zonas. */
+    fun showZonesOf(mon: Int) {
+        updateZoneQuery { it.copy(mon = mon, monIn = true) }
+        setGameTab(GameTab.ZONES)
+    }
+
+    /** Las medallas de cada partida, por juego: hasta dónde llega el buscador de zonas. */
+    private val _badges = MutableStateFlow(StateCodec.decodeBadges(prefs.getString(KEY_BADGES, null)))
+    val badges: StateFlow<Map<String, Int>> = _badges.asStateFlow()
+
+    fun setBadges(game: String, step: Int?) {
+        val m = if (step == null) _badges.value - game else _badges.value + (game to step)
+        _badges.value = m
+        prefs.edit().putString(KEY_BADGES, StateCodec.encodeBadges(m)).apply()
+    }
+
+    private val _zoneQuery = MutableStateFlow(StateCodec.decodeZoneQuery(prefs.getString(KEY_ZONE_QUERY, null)))
+    val zoneQuery: StateFlow<ZoneQuery> = _zoneQuery.asStateFlow()
+
+    fun updateZoneQuery(change: (ZoneQuery) -> ZoneQuery) {
+        val q = change(_zoneQuery.value)
+        _zoneQuery.value = q
+        prefs.edit().putString(KEY_ZONE_QUERY, StateCodec.encode(q)).apply()
+    }
+
+    /** Las zonas del juego del contexto: todas (en el momento elegido) y las que entran en los filtros. */
+    val zones: StateFlow<ZoneState?> = combine(_dex.filterNotNull(), _context, mons, _zoneQuery, _badges) { d, c, ms, q, b ->
+        val game = c.game?.takeIf { d.zones(it).isNotEmpty() } ?: return@combine null
+        if (ms.isEmpty()) return@combine null
+        val isWhite = game == GameContext.WHITE
+        val byId = ms.associateBy { it.id }
+        val progress = b[game]
+        val moments = q.moments(isWhite, java.time.LocalDate.now().monthValue)
+        val all = Zones.views(d.zones(game), isWhite, moments, q.scenario(progress)) { byId[it]?.evs }
+        val reachable = all.filter { Zones.reachable(it.order, progress) }
+        ZoneState(
+            game = game,
+            isWhite = isWhite,
+            progress = progress,
+            moments = moments,
+            total = reachable.size,
+            results = q.apply(all, progress) { byId[it]?.displayName ?: "" },
+        )
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** Contar el Ataque y el Ataque Especial en la potencia final (se guarda). */
     private val _buildStatFactor = MutableStateFlow(prefs.getBoolean(KEY_BUILD_STAT_FACTOR, false))
     val buildStatFactor: StateFlow<Boolean> = _buildStatFactor.asStateFlow()
@@ -654,6 +747,9 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_MOVE_QUERY = "moveQuery"
         const val KEY_ABILITY_QUERY = "abilityQuery"
         const val KEY_BUILDS = "builds"
+        const val KEY_BADGES = "badges"
+        const val KEY_ZONE_QUERY = "zoneQuery"
+        const val KEY_GAME_TAB = "gameTab"
         const val KEY_BUILD_STAT_FACTOR = "buildStatFactor"
         const val KEY_BUILD_SCOPE = "buildScope"
     }

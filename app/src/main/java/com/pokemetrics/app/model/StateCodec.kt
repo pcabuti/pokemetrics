@@ -276,6 +276,67 @@ object StateCodec {
         )
     }
 
+    /** Las medallas de cada partida, por juego ({"white": 5}). */
+    fun encodeBadges(map: Map<String, Int>): String =
+        JsonObject(map.entries.associate { (g, b) -> g to JsonPrimitive(b) }).toString()
+
+    fun decodeBadges(text: String?): Map<String, Int> {
+        val o = parse(text) ?: return emptyMap()
+        return o.entries.mapNotNull { (g, v) -> (v as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..Progress.FINISHED }?.let { g to it } }.toMap()
+    }
+
+    fun encode(q: ZoneQuery): String = buildJsonObject {
+        put("text", q.text)
+        pickStrings("methods", Pick(q.methods.yes.map { it.key }.toSet(), q.methods.no.map { it.key }.toSet()))
+        put("season", q.season ?: "all")
+        put("time", q.time)
+        put("gba", q.gba.key)
+        put("radar", q.radar)
+        put("swarm", q.swarm)
+        pickInts("evs", q.evs)
+        putJsonObject("only") { q.only.forEach { (s, b) -> put(s.toString(), ints(listOf(b.min, b.max))) } }
+        q.useful?.let { put("useful", ints(listOf(it.min, it.max))) }
+        q.levels?.let { put("levels", ints(listOf(it.min, it.max))) }
+        put("mon", q.mon)
+        tri("monIn", q.monIn)
+        put("sort", q.sort.name)
+        put("desc", q.desc)
+    }.toString()
+
+    fun decodeZoneQuery(text: String?): ZoneQuery {
+        val o = parse(text) ?: return ZoneQuery()
+        val d = ZoneQuery()
+        val methods = o.pickStrings("methods")
+        fun bounds(el: JsonElement?): Bounds? = (el as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+            ?.takeIf { it.size == 2 && it[0] in 0..100 && it[1] in it[0]..100 }?.let { Bounds(it[0], it[1]) }
+        return ZoneQuery(
+            text = o.string("text") ?: "",
+            methods = Pick(methods.yes.mapNotNull(ZoneMethod::of).toSet(), methods.no.mapNotNull(ZoneMethod::of).toSet()),
+            season = when (val s = o.string("season")) {
+                null -> d.season
+                "all" -> null
+                ZoneQuery.NOW -> ZoneQuery.NOW
+                else -> Season.of(s)?.key ?: d.season
+            },
+            time = DayTime.of(o.string("time"))?.key,
+            gba = GbaGame.of(o.string("gba")),
+            radar = o.bool("radar") ?: false,
+            swarm = o.bool("swarm") ?: false,
+            evs = o.pickInts("evs").filter { it in 0..5 },
+            only = (o["only"] as? JsonObject)?.mapNotNull { (k, v) ->
+                val s = k.toIntOrNull()?.takeIf { it in 0..5 } ?: return@mapNotNull null
+                bounds(v)?.let { s to it }
+            }?.toMap().orEmpty(),
+            useful = bounds(o["useful"]),
+            levels = (o["levels"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+                ?.takeIf { it.size == 2 && it[0] in 1..100 && it[1] in it[0]..100 }?.let { Bounds(it[0], it[1]) },
+            mon = o.int("mon"),
+            monIn = o.tri("monIn"),
+            sort = o.enumOf("sort", d.sort),
+            desc = o.bool("desc") ?: false,
+        )
+    }
+
     /** El juego elegido para ver lo que se aprende, por generación ({"4": 10}). */
     fun encodeVersions(map: Map<Int, Int>): String =
         JsonObject(map.entries.associate { (g, v) -> g.toString() to JsonPrimitive(v) }).toString()
@@ -304,6 +365,11 @@ object StateCodec {
                 put("ivs", ints(b.ivs))
                 put("evs", ints(b.evs))
                 put("situational", b.situational)
+                put("mine", b.mine)
+                put("nick", b.nick)
+                put("pokerus", b.pokerus)
+                put("trainZone", b.trainZone)
+                put("evLog", JsonArray(b.evLog.map { st -> buildJsonObject { put("d", ints(st.delta)); put("l", st.label) } }))
             }
         },
     ).toString()
@@ -329,6 +395,15 @@ object StateCodec {
                 ivs = ivs.takeIf { l -> l.size == 6 && l.all { it in 0..Build.MAX_IV } } ?: d.ivs,
                 evs = evs.takeIf { l -> l.size == 6 && l.all { it in 0..Build.MAX_EV } } ?: d.evs,
                 situational = o.bool("situational") ?: false,
+                mine = o.bool("mine") ?: false,
+                nick = o.string("nick")?.takeIf { it.isNotBlank() },
+                pokerus = o.bool("pokerus") ?: false,
+                trainZone = o.string("trainZone"),
+                evLog = o.list("evLog").mapNotNull { st ->
+                    val x = st as? JsonObject ?: return@mapNotNull null
+                    val dl = x.list("d").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.takeIf { it.size == 6 }
+                    dl?.let { EvStep(it, x.string("l") ?: "") }
+                }.takeLast(EvTraining.LOG_SIZE),
             )
         }.distinctBy { it.id }
     }

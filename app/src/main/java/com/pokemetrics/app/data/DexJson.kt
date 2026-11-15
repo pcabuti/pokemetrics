@@ -34,6 +34,8 @@ data class DexJson(
     val mechanics: Map<String, MechanicJson> = emptyMap(),
     /** Los objetos que se pueden equipar (Gen 2-5), por nombre. */
     val items: List<ItemJson> = emptyList(),
+    /** Por juego ("white", "pearl"): todos sus sitios con lo que sale en cada uno (0.16.0). */
+    val zones: Map<String, List<ZoneJson>> = emptyMap(),
 ) {
     companion object {
         fun parse(text: String): DexJson {
@@ -87,6 +89,7 @@ data class DexJson(
                         noneNote = x.strOrNull("none"),
                         noneNoteNew = x.strOrNull("none5"),
                         singleUseTms = x.bool("tmOnce"),
+                        evFix = x["evs"]?.jsonObject?.entries?.associate { (id, ev) -> id.toInt() to ev.intList() }.orEmpty(),
                     )
                 },
                 pokemon = o.array("pokemon").map { pokemon(it.jsonObject) },
@@ -123,8 +126,47 @@ data class DexJson(
                         berry = x.intOr("b", 0) == 1,
                     )
                 }.orEmpty(),
+                zones = o["zones"]?.jsonObject?.mapValues { (_, list) -> list.jsonArray.map { zone(it.jsonObject) } }.orEmpty(),
             )
         }
+
+        private fun zone(o: JsonObject) = ZoneJson(
+            name = o.str("n"),
+            part = o.strOrNull("s"),
+            order = o.int("o"),
+            safari = o.intOr("safari", 0) == 1,
+            note = o.strOrNull("note")?.takeIf { it.isNotEmpty() },
+            methods = o.array("ms").map { el ->
+                val m = el.jsonObject
+                ZoneMethodJson(
+                    key = m.str("m"),
+                    order = m.int("o"),
+                    rows = m.array("r").map { r ->
+                        val a = r.jsonArray
+                        ZoneRowJson(
+                            mon = a[0].jsonPrimitive.int,
+                            pct = a[1].jsonPrimitive.int,
+                            lo = a[2].jsonPrimitive.int,
+                            hi = a[3].jsonPrimitive.int,
+                            cond = ZoneCond.parse(a[4].jsonPrimitive.content),
+                        )
+                    },
+                    pools = m["p"]?.jsonArray?.map { p ->
+                        val a = p.jsonArray
+                        ZonePoolJson(
+                            pct = a[0].jsonPrimitive.int,
+                            lo = a[1].jsonPrimitive.int,
+                            hi = a[2].jsonPrimitive.int,
+                            cond = ZoneCond.parse(a[3].jsonPrimitive.content),
+                            alts = a[4].jsonArray.map { x ->
+                                val alt = x.jsonArray
+                                alt[0].jsonPrimitive.int to ZoneCond.parse(alt[1].jsonPrimitive.content)
+                            },
+                        )
+                    }.orEmpty(),
+                )
+            },
+        )
 
         /** [[desde, hasta, texto], ...] */
         private fun notes(el: JsonElement): List<NoteJson> = el.jsonArray.map { item ->
@@ -379,7 +421,70 @@ data class GameJson(
     val noneNoteNew: String? = null,
     /** Cada MT se gasta al usarla (hasta la Gen 4; las MO, no). */
     val singleUseTms: Boolean = false,
+    /** Los EVs que da un Pokémon (por su id) cuando en este juego no son los de su generación (Watchog en Blanco). */
+    val evFix: Map<Int, List<Int>> = emptyMap(),
 )
+
+/**
+ * Un sitio de un juego, o una parte de él ("Monte Corona · planta 2"), con
+ * cada forma de encontrar Pokémon (caminando, Surf, cañas...). [order] es el
+ * de la aventura (el mismo que la disponibilidad: desde cuándo se llega); 400
+ * o más, tras la historia.
+ */
+data class ZoneJson(
+    val name: String,
+    val part: String?,
+    val order: Int,
+    val methods: List<ZoneMethodJson>,
+    /** La Zona Safari (el Gran Pantano): no hay combates. */
+    val safari: Boolean = false,
+    val note: String? = null,
+) {
+    val title: String get() = if (part == null) name else "$name · $part"
+}
+
+/** Una forma de encontrarlos en un sitio ("walk", "surf"...), desde cuándo, y su tabla. */
+data class ZoneMethodJson(
+    val key: String,
+    val order: Int,
+    val rows: List<ZoneRowJson>,
+    /** Huecos que cambian cada día: uno de varios (el del Jardín Trofeo, los del Gran Pantano). */
+    val pools: List<ZonePoolJson> = emptyList(),
+)
+
+/** Un Pokémon de la tabla: su porcentaje y niveles cuando se cumple [cond]. */
+data class ZoneRowJson(val mon: Int, val pct: Int, val lo: Int, val hi: Int, val cond: ZoneCond)
+
+/** Un hueco del día: [pct] % que es uno de [alts] (cada uno con lo suyo: tras la Nacional...). */
+data class ZonePoolJson(val pct: Int, val lo: Int, val hi: Int, val cond: ZoneCond, val alts: List<Pair<Int, ZoneCond>>)
+
+/**
+ * Cuándo vale una fila: por tipo de condición, los valores que la cumplen
+ * (los del mismo tipo suman; los de tipos distintos, todos). Tipos: s
+ * estación (sp su au wi), t momento del día (mo da ni), n Pokédex Nacional
+ * (0 1), g juego de GBA en la ranura (- ru sa em fr lg), r Pokéradar (0 1),
+ * w aparición masiva (0 1), k el del día del Jardín Trofeo (0 1), h grupo
+ * del árbol de miel (a b c).
+ */
+data class ZoneCond(val by: Map<Char, Set<String>> = emptyMap()) {
+    val isAlways: Boolean get() = by.isEmpty()
+
+    fun matches(scenario: Map<Char, String>): Boolean = by.all { (type, values) -> scenario[type] in values }
+
+    companion object {
+        val ALWAYS = ZoneCond()
+
+        fun parse(text: String): ZoneCond {
+            if (text.isBlank()) return ALWAYS
+            val out = HashMap<Char, MutableSet<String>>()
+            for (token in text.trim().split(' ')) {
+                val type = token[0]
+                out.getOrPut(type) { HashSet() }.add(token.substring(2))
+            }
+            return ZoneCond(out)
+        }
+    }
+}
 
 /** Una MT/MO ([key] "MT26") o un tutor ([key] "tutor"): dónde y cuándo (fase y orden de la aventura). */
 data class MoveSourceJson(val key: String, val where: String, val phase: String, val order: Int?)
