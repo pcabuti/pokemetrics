@@ -825,7 +825,7 @@ private fun OthersCard(best: PlanOption?, others: List<PlanOption>) {
 /** Lo que te cuesta cada condición: el tiempo si no la pidieras (con la misma pareja). */
 @Composable
 private fun CostsCard(total: Double, plan: BreedPlan) {
-    Section("Lo que te cuesta cada cosa", subtitle = "El tiempo si no la pidieras; lo que más ahorra, primero") {
+    Section("Lo que te cuesta cada cosa", subtitle = "Cuánto alarga el plan cada cosa que pides; lo que más, primero") {
         val max = plan.costs.maxOfOrNull { (total - it.without).coerceAtLeast(0.0) }?.takeIf { it > 0 } ?: 1.0
         plan.costs.sortedByDescending { total - it.without }.forEach { c ->
             val save = (total - c.without).coerceAtLeast(0.0)
@@ -833,7 +833,7 @@ private fun CostsCard(total: Double, plan: BreedPlan) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(c.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (save < 60) "casi nada" else "−" + BreedPlanner.fmtSeconds(save),
+                        if (save < 60) "casi nada" else "+" + BreedPlanner.fmtSeconds(save),
                         style = MaterialTheme.typography.labelLarge.tabular(),
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1006,7 +1006,7 @@ internal fun AddMineDialog(
                     }
                 } else {
                     Text(
-                        "Si no, mándame capturas y te los calculo.",
+                        "Si no, el plan cuenta con que pueden ser cualquiera.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

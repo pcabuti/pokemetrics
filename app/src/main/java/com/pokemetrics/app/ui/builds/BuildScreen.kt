@@ -362,7 +362,7 @@ private fun BreedingCard(build: Build, mon: Mon, update: ((Build) -> Build) -> U
             Column(Modifier.weight(1f)) {
                 Text("Sus IV son los de verdad", style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "Los de Stats, comprobados (si no, el plan los da por al azar).",
+                    "Los de Stats, comprobados. Si no, el plan cuenta con que pueden ser cualquiera.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

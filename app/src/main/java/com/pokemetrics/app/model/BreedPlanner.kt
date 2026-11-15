@@ -62,6 +62,7 @@ object BreedPlanner {
     private const val SYNCHRONIZE = 28
     private const val CUTE_CHARM = 56
     private val HATCH_HELPERS = setOf(49, 40) // Cuerpo Llama, Escudo Magma
+    private const val HALF_STEPS = "Con él en el equipo, los huevos nacen en la mitad de pasos."
 
     private val STAT_NAMES = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
 
@@ -383,10 +384,10 @@ object BreedPlanner {
             )
         }
 
-        /** "Unos 6 combates y 1 captura (a la primera)." */
+        /** "Unos 6 combates y 1 captura (con una Ultra Ball)." */
         fun catchLine(c: Catch): String {
             val caps = about(c.catches, "captura", "capturas", true)
-            val balls = if (c.catches < 1.5) ballsText(c.balls) else ballsText(c.balls) + " cada una"
+            val balls = if (c.catches < 1.5) ballsText(c.balls) else ballsText(c.balls).removePrefix("con ") + " cada una"
             return "${about(c.encounters, "combate", "combates", false).cap()} y $caps ($balls)."
         }
 
@@ -673,9 +674,9 @@ object BreedPlanner {
         fun judgeNote() {
             if (statIdx.isEmpty()) return
             notes += if (isWhite) {
-                "Para los IV: tus capturas (te los calculo) o, tras los créditos, el Juez de la Estación Engranaje (Metro Batalla): dice el mejor stat y si es 31."
+                "Para saber los IV: se sacan de sus stats y su nivel o, tras los créditos, el Juez de la Estación Engranaje (Metro Batalla) dice cuál es el mejor stat y si es 31."
             } else {
-                "En Perla no hay juez de IV (llega en Platino): los IV, por tus capturas (te los calculo)."
+                "En Perla no hay juez de IV (llega en Platino): los IV se sacan de sus stats y su nivel."
             }
         }
 
@@ -790,7 +791,11 @@ object BreedPlanner {
                 val fbCatch = hatchCatch()
                 if (fbCatch != null) {
                     val withFb = option(first, solver(first.everstone, true), true, comboLabel(first), egg, fbCatch)
-                    if (withFb.seconds < out.first().seconds && withFb.now == out.first().now) out.add(0, withFb)
+                    if (withFb.seconds < out.first().seconds && withFb.now == out.first().now) {
+                        // Las demás, sin él: que se vea en qué se diferencian de la buena.
+                        for (i in out.indices) out[i] = out[i].copy(label = out[i].label + ", sin Cuerpo Llama")
+                        out.add(0, withFb)
+                    }
                 }
             }
             return out
@@ -805,7 +810,7 @@ object BreedPlanner {
                     "Atrapa ${c.mon.name}: ${pctText(chance * 100)} la llevan.",
                     "${c.where}.",
                     catchLine(c),
-                ) + if (isWhite) listOf("También: un hombre de negro en el Centro Pokémon de Ciudad Porcelana, si tienes Pokémon de 10 entrenadores distintos.") else listOf("También: el Subsuelo (excavando).") ,
+                ) + if (isWhite) listOf("También: un hombre de negro en el Centro Pokémon de Ciudad Porcelana, si tienes Pokémon de 10 entrenadores distintos (sin contarte a ti); y en las nubes de polvo.") else listOf("También: el Subsuelo (excavando).") ,
                 c.seconds,
                 mon = c.mon.id,
                 zone = c.view.index,
@@ -834,7 +839,7 @@ object BreedPlanner {
             if (fbCatch != null) {
                 steps += PlanStep(
                     StepKind.CATCH, "Atrapa un ${fbCatch.mon.name} con ${fbCatch.mon.abilities.first { it.id in HATCH_HELPERS }.name}",
-                    listOf("Con él en el equipo, los huevos nacen en la mitad de pasos.", "${fbCatch.where}.", catchLine(fbCatch)),
+                    listOf(HALF_STEPS, "${fbCatch.where}.", catchLine(fbCatch)),
                     fbCatch.seconds, mon = fbCatch.mon.id, zone = fbCatch.view.index,
                     access = if (fbCatch.now) null else Zones.accessLabel(fbCatch.view.order),
                 )
@@ -848,7 +853,11 @@ object BreedPlanner {
                 (if (c.f.needsCheck) t.checkSeconds else 0) + (if (c.m.needsCheck) t.checkSeconds else 0)
             val now = reachable(order)
             return PlanOption(
-                label = if (fbCatch != null) "$label, con Cuerpo Llama" else label,
+                label = when {
+                    fbCatch == null -> label
+                    label.endsWith(", con Piedra Eterna") -> "$label y Cuerpo Llama"
+                    else -> "$label, con Cuerpo Llama"
+                },
                 steps = steps,
                 seconds = total,
                 now = now,
@@ -915,13 +924,20 @@ object BreedPlanner {
             return (nf shl 1) or nm
         }
 
+        /** "de la madre", "del padre", "del Ditto". */
+        fun ofSlot(slot: Int, c: Combo): String {
+            val name = slotName(slot, c)
+            return if (name.startsWith("el ")) "del " + name.removePrefix("el ") else "de $name"
+        }
+
         fun slotName(slot: Int, c: Combo): String {
             val parent = if (slot == 0) c.f else c.m
             return when (parent.slot.kind) {
                 SlotKind.DITTO -> "el Ditto"
                 SlotKind.FEMALE -> "la madre"
                 SlotKind.MALE -> "el padre"
-                SlotKind.GENDERLESS -> "el ${parent.label}"
+                // "Un Bronzor" / "Tu Bronzor (Firme)" → "el Bronzor (Firme)".
+                SlotKind.GENDERLESS -> "el " + parent.label.substringAfter(' ')
             }
         }
 
@@ -970,7 +986,7 @@ object BreedPlanner {
                     }
                     val sets = minimal.sortedBy { Integer.bitCount(it) }.take(4).joinToString(", o ") { statsText(it, p) }
                     val more = if (minimal.size > 4) " (u otras)" else ""
-                    out += "$who$natText con $sets$more → en lugar de ${slotName(slot, c)}."
+                    out += "$who$natText con $sets$more → en lugar ${ofSlot(slot, c)}."
                 }
             }
             if (statIdx.isNotEmpty()) out += "Lo bueno: " + statIdx.joinToString(", ") { "${STAT_NAMES[it]} ${target.ivs[it].label}" } + "."
@@ -980,7 +996,8 @@ object BreedPlanner {
         fun statsText(mask: Int, p: IvProblem): String {
             if (mask == 0) return "lo que sea"
             val names = (0 until p.k).filter { (mask shr it) and 1 == 1 }.map { STAT_NAMES[p.stats[it]] }
-            return names.joinToString("+") + " buenos"
+            return if (names.size == 1) "${names[0]} bueno"
+            else names.dropLast(1).joinToString(", ") + " y " + names.last() + " buenos"
         }
 
         /** Atraparlo tal cual (sin criar): solo si no hacen falta movimientos huevo. */
@@ -1027,7 +1044,7 @@ object BreedPlanner {
             val c = bestCombo ?: return emptyList()
             val egg = eggMon ?: return emptyList()
             if (best.breed == null) return emptyList()
-            val fb = hatchHelper != null || best.label.endsWith("con Cuerpo Llama")
+            val fb = hatchHelper != null || best.steps.any { it.kind == StepKind.CATCH && it.lines.firstOrNull() == HALF_STEPS }
             val base = best.steps.filter { it.kind != StepKind.BREED }.sumOf { it.seconds }
             val out = ArrayList<CostLine>()
             fun with(problem: IvProblem): Double {
@@ -1068,7 +1085,7 @@ object BreedPlanner {
         else -> "1 de cada " + round(100 / p)
     }
 
-    fun ballsText(balls: Double): String = if (balls <= 1.05) "a la primera" else "unas ${String.format(java.util.Locale("es", "ES"), "%.1f", balls)} Ultra Balls"
+    fun ballsText(balls: Double): String = if (balls <= 1.05) "con una Ultra Ball" else "con unas ${String.format(java.util.Locale("es", "ES"), "%.1f", balls)} Ultra Balls"
 
     /** "1 captura", "unas 4 capturas", "unos 12 combates". */
     fun about(n: Double, one: String, many: String, fem: Boolean): String {

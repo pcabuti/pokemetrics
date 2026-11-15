@@ -917,8 +917,12 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.17.0** (`versionCode` 29; MENOR: el ayudante de cría). Su
-  petición (en castellano), ver "AYUDANTE DE CRÍA". Espera que la pruebe.
+- Versión **0.17.0** (`versionCode` 30; se publicó antes como 29 y se rehízo
+  tras mirar las capturas: "en lugar del padre", "At bueno", lo que cuesta
+  cada cosa en positivo, las otras formas "sin Cuerpo Llama", las capturas
+  "con una Ultra Ball", la app ya no dice que calcula IV; MENOR: el ayudante
+  de cría). Su petición (en castellano), ver "AYUDANTE DE CRÍA". Espera que la
+  pruebe.
 - Versión **0.16.5** (`versionCode` 28; ARREGLO). Su pregunta (en castellano):
   qué diferencia hay entre "Durante la aventura", "Tras la historia" y "En la
   Pokédex regional", y que quede claro en la app (ver "FASES Y POKÉDEX
