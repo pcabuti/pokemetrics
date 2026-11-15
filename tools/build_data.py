@@ -406,6 +406,11 @@ LOC = {
     'liberty-garden': ('Isla Libertad', 480, True),
 }
 SURF_ORDER = 240  # el Surf llega a la entrada del Monte Tuerca
+# Formas de un sitio a las que solo se llega con Surf (lugar, zona, forma).
+# Ruta 1: la hierba oscura está en la mitad oeste, a la que se va por el agua
+# (Bulbapedia: "When the player acquires Surf they may travel westwards...";
+# la Ruta 3 es "the first area where dark grass is accessible").
+SURF_ONLY = {('unova-route-1', '', 'dark-grass')}
 # Zonas concretas de un lugar que solo se abren tras la historia.
 AREA_POST = {
     ('relic-castle', 'c'), ('relic-castle', 'd'),     # el Castillo entero, tras la Liga
@@ -485,7 +490,7 @@ def encounter_records(version_id):
         if loc == 'dreamyard' and m == 'static':
             post = True  # el Musharna de los viernes, tras la historia
             note = 'Los viernes, tras la historia'
-        if m in ('surf', 'surf-spots') and order is not None:
+        if (m in ('surf', 'surf-spots') or (loc, aid, m) in SURF_ONLY) and order is not None:
             order = max(order, SURF_ORDER)
         if m == 'npc-trade':
             give = [c[len('trade-'):] for c in conds if c.startswith('trade-')]
@@ -2629,7 +2634,7 @@ def zones_of(version_id, game):
             if not pearl:
                 if (loc, aid) in AREA_POST and (loc != 'dreamyard' or m == 'dark-grass'):
                     mpost = True
-                if m in ('surf', 'surf-spots', 'super-rod', 'super-rod-spots'):
+                if m in ('surf', 'surf-spots', 'super-rod', 'super-rod-spots') or (loc, aid, m) in SURF_ONLY:
                     order = max(order, SURF_ORDER)
                 if m in ('super-rod', 'super-rod-spots'):
                     mpost = True

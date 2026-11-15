@@ -59,6 +59,17 @@ class ZonesTest {
     }
 
     @Test
+    fun route1DarkGrassNeedsSurf() {
+        // La hierba oscura de la Ruta 1 está en la mitad oeste, por el agua (Bulbapedia).
+        val v = whiteViews(ZoneQuery()).first { it.zone.title == "Ruta 1" && it.method == ZoneMethod.DARK_GRASS }
+        assertEquals(6, v.badges)
+        // Herdier (2 de Ataque), Watchog y Scraggy (1): un solo grupo, "100 % solo Ataque".
+        assertEquals(listOf(listOf(0, 1, 0, 0, 0, 0) to 100), v.evs.profiles())
+        // Scraggy, desde la Ruta 4 (3 medallas), no desde la Ruta 1.
+        assertEquals(3, Progress.badgesFor(white.named("Scraggy").availability!!))
+    }
+
+    @Test
     fun watchogGivesOneAttackInWhite() {
         assertEquals(listOf(0, 1, 0, 0, 0, 0), white.named("Watchog").evs)
         assertEquals(listOf(0, 2, 0, 0, 0, 0), TestDex.gen(5).named("Watchog").evs)   // Negro 2/Blanco 2

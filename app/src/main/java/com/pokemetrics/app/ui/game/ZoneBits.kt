@@ -62,6 +62,9 @@ internal fun evProfileColor(ev: List<Int>): Color {
 /** Un número con coma: 1,3. */
 internal fun decimal(x: Double): String = String.format(Locale("es", "ES"), "%.1f", x).removeSuffix(",0")
 
+/** "1 EV", "1,3 EVs", "2 EVs". */
+internal fun evsText(x: Double): String = decimal(x).let { if (it == "1") "1 EV" else "$it EVs" }
+
 /**
  * Lo que da de EVs una zona, como una barra partida: cada trozo, lo que da un
  * grupo de Pokémon (en el color de su stat; los de varios stats, en gris
@@ -186,7 +189,7 @@ internal fun ZoneCard(
                 Spacer(Modifier.height(5.dp))
                 if (wanted.isNotEmpty()) {
                     Text(
-                        "Lo que buscas: ${v.evs.useful(wanted)} % · ${decimal(v.evs.perBattle(wanted))} EVs por combate",
+                        "Lo que buscas: ${v.evs.useful(wanted)} % · ${evsText(v.evs.perBattle(wanted))} por combate",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,

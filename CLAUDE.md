@@ -523,7 +523,9 @@ banco de ideas.
   Zoroark, Keldeo, Meloetta, Genesect), Thundurus errante tras la 8.ª medalla.
   Reglas: sin Pokédex Nacional (tras la historia) no sale nada de fuera de
   Teselia; la Supercaña (única caña) es de después; el Surf llega en el Monte
-  Tuerca (orden 240); la hierba oscura del Solar de los Sueños y el fondo del
+  Tuerca (orden 240), y con él la hierba oscura de la Ruta 1 (la mitad oeste,
+  por el agua: `SURF_ONLY`; hasta la 0.16.0 contaba desde el principio y
+  Scraggy salía "sin medallas"); la hierba oscura del Solar de los Sueños y el fondo del
   Castillo Ancestral, después. Luego evolución (por intercambio → `trade`) y
   cría (bebés de incienso y los sin sexo, con Ditto → después).
   Contrastado con la lista de Thonky (Venomoth: Thonky se equivoca; está en la
@@ -790,7 +792,8 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.16.0** (`versionCode` 20; MENOR: la sección Partida con Mis
+- Versión **0.16.0** (`versionCode` 21; se publicó antes como 20 y se rehízo
+  tras mirar las capturas; MENOR: la sección Partida con Mis
   Pokémon y las zonas). Su lista (en castellano): la calculadora de IV no
   (prefiere mandarme capturas); "zona de Mis Pokémon y contador de EV" (ver
   "PARTIDA"); y lo grande, todas las apariciones de Blanco y Perla por sitio,
@@ -799,6 +802,10 @@ banco de ideas.
   contador con lo que suma cada uno; vitaminas, plumas y bayas; la estación
   de este mes por defecto; una fila por tabla distinta; EVs por combate;
   "Cuánto sale" en la ficha del Pokémon; Watchog en Blanco (1 de Ataque).
+  Arreglado al mirar las capturas: la hierba oscura de la Ruta 1 necesita
+  Surf (Scraggy pasa de 0 a 3 medallas); la mezcla de EVs junta 1 y 2 del
+  mismo stat ("100 % solo Ataque", no "61 % solo Ataque · 39 % solo
+  Ataque"); el nombre de la zona arriba y la parte debajo; "1 EV".
   Espera que la pruebe.
 - Versión **0.15.0** (`versionCode` 19; MENOR: cómo funciona cada
   habilidad). Pedida a media ronda de la 0.14.0, para justo después en otra

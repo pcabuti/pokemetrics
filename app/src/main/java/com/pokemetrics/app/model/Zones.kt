@@ -184,12 +184,15 @@ class ZoneEvs(private val entries: List<Pair<Int, List<Int>>>, val variable: Int
     fun bad(unwanted: Set<Int>): Int = entries.sumOf { (pct, ev) -> if (statsOf(ev).any { it in unwanted }) pct else 0 }
 
     /**
-     * La mezcla, para dibujarla: cada perfil de EVs ("2 de Ataque", "1 de
-     * Ataque y 1 de Velocidad") con su %, de más a menos.
+     * La mezcla, para dibujarla: qué stats da cada grupo (solo Ataque; Ataque y
+     * Velocidad), con su %, de más a menos. Lo que da 1 y lo que da 2 del mismo
+     * stat van juntos (cuánto, ya lo dice cada Pokémon): por eso cada perfil es
+     * 1 o 0 por stat.
      */
-    fun profiles(): List<Pair<List<Int>, Int>> = entries.groupBy({ it.second }, { it.first })
-        .map { (ev, pcts) -> ev to pcts.sum() }
-        .sortedWith(compareByDescending<Pair<List<Int>, Int>> { it.second })
+    fun profiles(): List<Pair<List<Int>, Int>> =
+        entries.groupBy({ (_, ev) -> ev.map { if (it > 0) 1 else 0 } }, { it.first })
+            .map { (stats, pcts) -> stats to pcts.sum() }
+            .sortedWith(compareByDescending<Pair<List<Int>, Int>> { it.second })
 
     companion object {
         fun of(t: ZoneTable, evsOf: (Int) -> List<Int>?): ZoneEvs {

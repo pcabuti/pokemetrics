@@ -124,18 +124,21 @@ fun ZoneScreen(
                 },
                 title = {
                     Column {
+                        // El sitio arriba y, debajo, la parte ("oeste (hacia Pueblo Caelestis)"):
+                        // juntos no caben en una línea.
                         Text(
-                            zone?.title ?: "Zona",
+                            zone?.name ?: "Zona",
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (d != null && zone != null) {
                             Text(
-                                "${ctx.label(d)} · ${Zones.accessLabel(zone.order).lowercase()}",
+                                listOf(zone.part ?: ctx.label(d), Zones.accessLabel(zone.order).lowercase()).joinToString(" · "),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
