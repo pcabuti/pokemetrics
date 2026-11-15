@@ -160,7 +160,9 @@ banco de ideas.
     sobra), el aviso al llegar (del último paso: `EvTraining.reached`), lo que
     falta y lo que sobra (con la baya que lo quita) y, en los botones de la
     zona, quién le va bien (borde de su color) y quién le sobra ("te pasas",
-    "no lo quieres", en rojo: `EvTraining.fit`). En la lista, las columnitas
+    "no lo quieres", en rojo: `EvTraining.fit`; de Claude, 0.16.3: los que le
+    van bien, primero, `fitRank`; y lo mismo en las vitaminas, plumas y bayas,
+    `itemFit`: una baya va bien si quita lo que sobra). En la lista, las columnitas
     hasta su objetivo y "faltan N". El formulario (`EvGoalForm`) va aparte
     del diálogo para verlo en las capturas.
     Reglas (`EvTraining`, Bulbapedia "Effort values"/"Vitamin"): Brazal Firme
@@ -372,7 +374,12 @@ banco de ideas.
   Menos daño" sobre la tabla (`RowOrder`, uno por modo; tipos: la tabla de
   primeras; combinaciones: menos daño, como antes), por lo que les quita el
   mejor ataque y, si empatan, por la suma de todos (`sortRows`); tocar
-  "Mejor" también lo cambia. ESTADÍSTICA (suyo, 0.16.2: "debajo de la
+  "Mejor" también lo cambia. TOCAR UNA FILA (suyo, 0.16.3: "si clico en la
+  zona del doble tipo, me lleve a la sección de Pokémon con el filtro de ese
+  doble tipo"): en Combinaciones, la lista con justo esos tipos (puro, si es
+  uno); en Tipos solos, de Claude, los que tienen ese tipo
+  (`AppNavHost.showTypes`: quita los demás filtros para que salgan todos, el
+  orden se queda; lo usa también "Ver en la lista" del modo defensa). ESTADÍSTICA (suyo, 0.16.2: "debajo de la
   tabla... la media, el total, la desviación, etc."): `model/BuildStats.kt`
   (`ColumnStats`, `BuildView.coverageStats`), en filas alineadas con las
   columnas de la tabla: media, total, mínimo, cuartiles, mediana, máximo,
@@ -823,6 +830,13 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.16.3** (`versionCode` 25; ARREGLO). Su petición (en
+  castellano): tocar una combinación de la cobertura del build lleva a la
+  lista con sus Pokémon (ver "BUILDS"). De Claude: en Tipos solos, a los que
+  tienen ese tipo; la lista sin los demás filtros (también desde Defensa); y
+  del banco, con objetivo de EVs, los botones de la zona ordenados (los que le
+  van bien, primero) y las vitaminas, plumas y bayas marcadas. Espera que la
+  pruebe.
 - Versión **0.16.2** (`versionCode` 24; se publicó antes como 23 y se rehízo
   tras mirar las capturas: los totales por Pokémon no cabían, ahora en miles;
   "<1 %" en la velocidad; ARREGLO). Su lista (en castellano):
@@ -1062,8 +1076,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   un mapa de cada región.
 - MIS POKÉMON, lo que falta: el Repartir Experiencia en el contador; sus IV
   (que me manda en capturas) guardados con fecha; el nivel que sube al
-  combatir; con objetivo, ordenar los botones de la zona (los que le van
-  bien, primero) y avisar también en las vitaminas.
+  combatir.
 
 ## Historial
 
@@ -1125,3 +1138,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.16.2 — la estadística de la cobertura del build (media, total, cuartiles,
   desviación, por fila o por Pokémon); ordenar sus filas por daño; la
   velocidad frente a los de aquí.
+- 0.16.3 — tocar una combinación de la cobertura del build abre la lista con
+  sus Pokémon; con objetivo de EVs, los que le van bien primero y las
+  vitaminas, plumas y bayas marcadas.

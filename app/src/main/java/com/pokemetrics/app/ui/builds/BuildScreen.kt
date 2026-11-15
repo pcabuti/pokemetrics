@@ -129,6 +129,8 @@ fun BuildScreen(
     onOpenMon: (Int) -> Unit,
     onOpenBuild: (Long) -> Unit,
     onPickZone: () -> Unit = {},
+    /** A la lista de Pokémon con esos tipos (exact: justo esos y ni uno más). */
+    onShowTypes: (keys: List<String>, exact: Boolean) -> Unit = { _, _ -> },
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val badges by vm.badges.collectAsStateWithLifecycle()
@@ -295,6 +297,7 @@ fun BuildScreen(
                     species = species,
                     scope = scope,
                     onScope = vm::setBuildScope,
+                    onShowTypes = onShowTypes,
                 )
             }
             item { WallsCard(view, d, species, onOpenMon) }
@@ -1008,6 +1011,7 @@ private fun CoverageCard(
     species: List<Mon>,
     scope: CoverageScope,
     onScope: (CoverageScope) -> Unit,
+    onShowTypes: (List<String>, Boolean) -> Unit,
 ) {
     val attacks = view.counting
     var all by rememberSaveable { mutableStateOf(false) }
@@ -1116,9 +1120,9 @@ private fun CoverageCard(
         if (scope == CoverageScope.TYPES) {
             val types = remember(view, order) { sortRows(view, dex, dex.typesIn(gen), order) { listOf(it) } }
             types.forEach { t ->
-                MatrixRow(view, dex, listOf(t), attacks, label = { DefenderLabel(listOf(t), null) })
+                MatrixRow(view, dex, listOf(t), attacks, label = { DefenderLabel(listOf(t), null) { onShowTypes(listOf(t.key), false) } })
             }
-            Note(orderNote(order, "En el orden de la tabla de tipos."))
+            Note(orderNote(order, "En el orden de la tabla de tipos.") + " Toca un tipo para ver en la lista los Pokémon que lo tienen.")
             CoverageStatsBlock(
                 view = view,
                 dex = dex,
@@ -1138,12 +1142,15 @@ private fun CoverageCard(
             }
             val shown = if (all) combos else combos.take(COMBOS_SHOWN)
             shown.forEach { (c, n, _) ->
-                MatrixRow(view, dex, c.types, attacks, label = { DefenderLabel(c.types, n) })
+                MatrixRow(view, dex, c.types, attacks, label = { DefenderLabel(c.types, n) { onShowTypes(c.types.map { it.key }, true) } })
             }
             if (combos.size > COMBOS_SHOWN) {
                 TitleAction(if (all) "Ver menos" else "Ver las ${combos.size}") { all = !all }
             }
-            Note("Las que tienen los Pokémon de aquí (con cuántos). " + orderNote(order, "Las que más Pokémon tienen, primero."))
+            Note(
+                "Las que tienen los Pokémon de aquí (con cuántos). " + orderNote(order, "Las que más Pokémon tienen, primero.") +
+                    " Toca una para ver en la lista los Pokémon que son justo así.",
+            )
             CoverageStatsBlock(
                 view = view,
                 dex = dex,
@@ -1453,8 +1460,16 @@ private fun orderNote(order: RowOrder, table: String): String = when (order) {
 }
 
 @Composable
-private fun DefenderLabel(types: List<PokeType>, count: Int?) {
-    Row(Modifier.width(DefenderWidth), verticalAlignment = Alignment.CenterVertically) {
+private fun DefenderLabel(types: List<PokeType>, count: Int?, onClick: () -> Unit) {
+    // Suyo (0.16.3): tocar la combinación lleva a la lista con sus Pokémon.
+    Row(
+        Modifier
+            .width(DefenderWidth)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         types.forEach { TypeIcon(it, 16.dp, Modifier.padding(end = 2.dp)) }
         Spacer(Modifier.width(2.dp))
         // Dos tipos: uno encima del otro (en una línea no caben).

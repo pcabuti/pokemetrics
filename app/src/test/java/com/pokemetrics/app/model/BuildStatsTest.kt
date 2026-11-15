@@ -66,6 +66,25 @@ class BuildStatsTest {
     }
 
     @Test
+    fun aCombinationInTheList() {
+        // Tocar "Bicho/Eléctrico" en la cobertura del build: en la lista, justo los de esos dos tipos
+        // (los mismos que cuenta la tabla), y "Bicho" solo, los de tipo Bicho puro.
+        val species = white.filter { !it.isForm }
+        val counts = TypeCombo.counts(species)
+        val bugElectric = TypeCombo.of(listOf(white.named("Joltik").types).flatten())
+        val exact = Query(types = Pick(bugElectric.types.map { it.key }.toSet()), typesAll = true, typeCount = 2)
+        val shown = white.filter { exact.matches(it) }
+        assertEquals(counts[bugElectric.key], shown.size)
+        assertTrue(shown.map { it.name }.containsAll(listOf("Joltik", "Galvantula")))
+        val bug = TypeCombo.of(listOf(dex.types.first { it.key == "bug" }))
+        val pure = Query(types = Pick(setOf("bug")), typesAll = true, typeCount = 1)
+        assertEquals(counts[bug.key], white.count { pure.matches(it) })
+        // Con un tipo solo (modo "Tipos solos"): todos los que lo tienen.
+        val any = Query(types = Pick(setOf("bug")), typesAll = true)
+        assertEquals(species.count { m -> m.types.any { it.key == "bug" } }, white.count { any.matches(it) })
+    }
+
+    @Test
     fun speedAgainstTheOthers() {
         val scraggy = white.named("Scraggy")
         val field = SpeedTiers.field(scraggy, white)

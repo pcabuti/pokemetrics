@@ -223,6 +223,22 @@ class ZonesTest {
         assertEquals(listOf(1), EvTraining.reached(near, listOf(0, 252, 0, 0, 0, 0), goal))
         assertTrue(EvTraining.reached(listOf(0, 252, 0, 0, 0, 0), listOf(0, 255, 0, 0, 0, 0), goal).isEmpty())
         assertTrue(EvTraining.done(goal, goal))
+        // Vitaminas y bayas con el objetivo: Más PS (le faltan PS), bien; Proteína, nada (ya tiene más de 100 de Ataque);
+        // Carburante (Velocidad, que no quiere), no; la baya de Velocidad le quita lo que sobra (bien); la de Ataque,
+        // lo que quiere (mal); la de Defensa, nada (está a 0).
+        val hpUp = EvTraining.item(evs, EvTraining.Kind.VITAMIN, 0, 5)
+        assertEquals(EvTraining.Fit.GOOD, EvTraining.itemFit(evs, hpUp, goal))
+        assertEquals(EvTraining.Fit.NOTHING, EvTraining.itemFit(evs, EvTraining.item(evs, EvTraining.Kind.VITAMIN, 1, 5), goal))
+        assertEquals(EvTraining.Fit.UNWANTED, EvTraining.itemFit(evs, EvTraining.item(evs, EvTraining.Kind.VITAMIN, 5, 5), goal))
+        assertEquals(EvTraining.Fit.GOOD, EvTraining.itemFit(evs, EvTraining.item(evs, EvTraining.Kind.BERRY, 5, 5), goal))
+        assertEquals(EvTraining.Fit.LOSES, EvTraining.itemFit(evs, EvTraining.item(evs, EvTraining.Kind.BERRY, 1, 5), goal))
+        assertEquals(EvTraining.Fit.NOTHING, EvTraining.itemFit(evs, EvTraining.item(evs, EvTraining.Kind.BERRY, 3, 5), goal))
+        assertNull(EvTraining.itemFit(evs, hpUp, null))
+        // Los botones: primero los que le van bien, al final los que no suman.
+        assertEquals(
+            listOf(EvTraining.Fit.GOOD, null, EvTraining.Fit.OVER, EvTraining.Fit.UNWANTED, EvTraining.Fit.NOTHING),
+            listOf(EvTraining.Fit.NOTHING, EvTraining.Fit.UNWANTED, null, EvTraining.Fit.GOOD, EvTraining.Fit.OVER).sortedBy(EvTraining::fitRank),
+        )
         // El build al que va: el de Scrafty sirve para un Scraggy (su familia); el de Garchomp, no; los tuyos, tampoco.
         val scraggy = Build(id = 1, mon = 559, mine = true)
         val scrafty = Build(id = 2, mon = 560, evs = goal)

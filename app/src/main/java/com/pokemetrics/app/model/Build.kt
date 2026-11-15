@@ -307,6 +307,9 @@ object EvTraining {
         UNWANTED,
         /** No suma nada (ya está todo al tope). */
         NOTHING,
+
+        /** Una baya que le quitaría EVs que quiere (no le sobran en ese stat). */
+        LOSES,
     }
 
     /** Cómo le va sumar [gain] a [evs] (con los topes) según [goal]. */
@@ -319,6 +322,28 @@ object EvTraining {
             up.any { evs[it] + real[it] > goal[it] } -> Fit.OVER
             else -> Fit.GOOD
         }
+    }
+
+    /**
+     * Cómo le va un objeto (vitamina, pluma o baya; [delta], de [item]): sin
+     * efecto, NOTHING; sin objetivo, null; una baya, GOOD si solo quita de lo que
+     * sobra y LOSES si quita de lo que quiere; lo demás, como un combate.
+     */
+    fun itemFit(evs: List<Int>, delta: List<Int>, goal: List<Int>?): Fit? {
+        if (delta.all { it == 0 }) return Fit.NOTHING
+        if (goal == null) return null
+        val down = delta.indices.filter { delta[it] < 0 }
+        if (down.isNotEmpty()) return if (down.all { evs[it] > goal[it] }) Fit.GOOD else Fit.LOSES
+        return fit(evs, delta, goal)
+    }
+
+    /** Para ordenar los botones: primero los que le van bien, al final los que no suman. */
+    fun fitRank(f: Fit?): Int = when (f) {
+        Fit.GOOD -> 0
+        null -> 1
+        Fit.OVER -> 2
+        Fit.LOSES, Fit.UNWANTED -> 3
+        Fit.NOTHING -> 4
     }
 
     /** Los stats que acaban de llegar a su objetivo al pasar de [before] a [after]. */

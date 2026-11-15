@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -196,7 +197,17 @@ internal fun EvTrainingCard(
                 scenarios.flatMap { sc -> ZoneTable.of(method, sc.toMap()).encounters.map { e -> e.mon } }.distinct()
             }
             val pctNow = current.encounters.associate { it.mon to it.pct }
-            val order = all.sortedByDescending { pctNow[it] ?: -1 }
+            // Con objetivo, los que le van bien primero y los que le sobran al final; dentro, los que más salen ahora.
+            val fits = all.associateWith { id ->
+                val foe = byId[id]
+                val gain = EvTraining.battle(foe?.evs ?: List(6) { 0 }, build.item, build.pokerus, gen)
+                when {
+                    goal != null -> EvTraining.fit(build.evs, gain, goal)
+                    EvTraining.capped(build.evs, gain).all { it <= 0 } -> EvTraining.Fit.NOTHING
+                    else -> null
+                }
+            }
+            val order = all.sortedWith(compareBy<Int> { EvTraining.fitRank(fits[it]) }.thenByDescending { pctNow[it] ?: -1 })
             Text(
                 if (isWhite) "Los % son de ${Season.ofMonth(now.monthValue).label.lowercase()}, la estación de ahora."
                 else "Los % son de ${DayTime.ofHour(now.hour).label.lowercase()}, la hora de ahora.",
@@ -208,12 +219,7 @@ internal fun EvTrainingCard(
                 order.forEach { id ->
                     val foe = byId[id] ?: return@forEach
                     val gain = EvTraining.battle(foe.evs ?: List(6) { 0 }, build.item, build.pokerus, gen)
-                    val fit = when {
-                        goal != null -> EvTraining.fit(build.evs, gain, goal)
-                        EvTraining.capped(build.evs, gain).all { it <= 0 } -> EvTraining.Fit.NOTHING
-                        else -> null
-                    }
-                    DefeatButton(foe, gen, pctNow[id], gain, fit) { onBattle(foe) }
+                    DefeatButton(foe, gen, pctNow[id], gain, fits[id]) { onBattle(foe) }
                 }
             }
         }
@@ -222,6 +228,13 @@ internal fun EvTrainingCard(
         MonSearch(mons, placeholder = "Nombre o número", max = 6) { m -> onBattle(m) }
 
         FieldLabel("Vitaminas, plumas y bayas")
+        if (goal != null) {
+            Text(
+                "Con su objetivo: resaltados, los que le van bien; en rojo, los que le sobran o le quitan lo que quiere.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         EvTraining.kindsIn(gen).forEach { kind ->
             Text(
                 "${kind.label}: ${EvTraining.itemRule(kind, gen)}",
@@ -231,7 +244,8 @@ internal fun EvTrainingCard(
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (0..5).forEach { s ->
-                    ItemButton(STAT_SHORT[s], s, Modifier.weight(1f)) { onItem(kind, s) }
+                    val fit = EvTraining.itemFit(build.evs, EvTraining.item(build.evs, kind, s, gen), goal)
+                    ItemButton(STAT_SHORT[s], s, fit, Modifier.weight(1f)) { onItem(kind, s) }
                 }
             }
         }
@@ -522,18 +536,31 @@ private fun DefeatButton(m: Mon, gen: Int, pct: Int?, gain: List<Int>, fit: EvTr
     }
 }
 
+/**
+ * Una vitamina, pluma o baya para un stat. Con objetivo: la que le va bien,
+ * resaltada; la que le sobra o le quita lo que quiere, en rojo; la que no
+ * haría nada, apagada.
+ */
 @Composable
-private fun ItemButton(label: String, stat: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun ItemButton(label: String, stat: Int, fit: EvTraining.Fit?, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
+    val bad = fit == EvTraining.Fit.OVER || fit == EvTraining.Fit.UNWANTED || fit == EvTraining.Fit.LOSES
+    val color = if (bad) MaterialTheme.colorScheme.error else evColor(stat)
     Box(
         modifier
             .height(34.dp)
+            .alpha(if (fit == EvTraining.Fit.NOTHING) 0.35f else 1f)
             .clip(shape)
-            .border(1.dp, evColor(stat).copy(alpha = 0.6f), shape)
+            .background(if (fit == EvTraining.Fit.GOOD) evColor(stat).copy(alpha = 0.18f) else Color.Transparent)
+            .border(
+                if (fit == EvTraining.Fit.GOOD) 2.dp else 1.dp,
+                if (fit == EvTraining.Fit.GOOD || bad) color else color.copy(alpha = 0.6f),
+                shape,
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = evColor(stat))
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
 

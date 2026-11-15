@@ -42,6 +42,7 @@ import com.pokemetrics.app.model.MonLearnWay
 import com.pokemetrics.app.model.MoveEffect
 import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.Pick
+import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.model.Bounds
 import com.pokemetrics.app.model.Build
 import com.pokemetrics.app.model.Nature
@@ -1047,6 +1048,15 @@ class CapturasTest {
         scrollToItem(BUILD_COVERAGE)
         compose.onNodeWithText("Por Pokémon").performClick()
         shot("141-build-estadistica-por-pokemon")
+    }
+
+    @Test
+    fun listaDeUnaCombinacion() {
+        // Lo que sale al tocar "Bicho/Eléctrico" en la cobertura del build (lo mismo que hace AppNavHost.showTypes).
+        val vm = vm()
+        vm.updateQuery { q -> Query(sort = q.sort, descending = q.descending, types = Pick(setOf("bug", "electric")), typesAll = true, typeCount = 2) }
+        screen { ListScreen(vm, {}, {}, {}) }
+        shot("143-lista-bicho-electrico")
     }
 
     @Test

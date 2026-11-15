@@ -65,6 +65,7 @@ import androidx.navigation.navArgument
 import com.pokemetrics.app.model.LearnerFilter
 import com.pokemetrics.app.model.Pick
 import com.pokemetrics.app.model.PokeType
+import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.ui.components.LocalTypeLink
 import com.pokemetrics.app.ui.types.TypeScreen
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
@@ -123,6 +124,24 @@ fun AppNavHost() {
     }
 
     fun toList() = toSection(Section.POKEMON)
+
+    /**
+     * La lista con los Pokémon que tienen esos tipos ([exact]: justo esos y ni uno
+     * más; si no, al menos esos). Los demás filtros se quitan para que salgan
+     * todos (el orden se queda).
+     */
+    fun showTypes(keys: List<String>, exact: Boolean) {
+        vm.updateQuery { q ->
+            Query(
+                sort = q.sort,
+                descending = q.descending,
+                types = Pick(keys.toSet()),
+                typesAll = true,
+                typeCount = if (exact) keys.size else null,
+            )
+        }
+        toList()
+    }
 
     Scaffold(
         // Los bordes del sistema los gestiona cada pantalla; aquí solo la barra de abajo.
@@ -210,13 +229,8 @@ fun AppNavHost() {
                 TypesScreen(
                     vm = vm,
                     onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
-                    onShowInList = { keys ->
-                        if (entry.isActive()) {
-                            // Justo esos tipos: todos los marcados y ni uno más.
-                            vm.updateQuery { it.copy(types = Pick(keys.toSet()), typesAll = true, typeCount = keys.size) }
-                            toList()
-                        }
-                    },
+                    // Justo esos tipos: todos los marcados y ni uno más.
+                    onShowInList = { keys -> if (entry.isActive()) showTypes(keys, exact = true) },
                 )
             }
             composable(Section.GAME.route) { entry ->
@@ -258,6 +272,7 @@ fun AppNavHost() {
                     onChangeMon = { if (entry.isActive()) nav.navigate("buildMon/$id") },
                     onOpenMon = { mon -> if (entry.isActive()) nav.navigate("detail/$mon") },
                     onPickZone = { if (entry.isActive()) nav.navigate("buildZone/$id") },
+                    onShowTypes = { keys, exact -> if (entry.isActive()) showTypes(keys, exact) },
                     // La copia (Duplicar) ocupa el sitio de la página: atrás, a la lista.
                     onOpenBuild = { copy ->
                         if (entry.isActive()) {
