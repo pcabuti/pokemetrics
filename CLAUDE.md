@@ -153,6 +153,16 @@ banco de ideas.
     entrena" (una zona: sus Pokémon salen como botones con "+2 At" ya con su
     objeto y el Pokérus y el % de ahora); otro Pokémon cualquiera; vitaminas,
     plumas (Gen 5) y bayas; Pokérus; deshacer lo último (`Build.evLog`).
+    EL OBJETIVO (de Claude, 0.16.1, del banco): `Build.evGoal`, los EVs a los
+    que va (a mano o copiados de un build suyo de la misma familia:
+    `EvTraining.goalSources`; un Scraggy va a un build de Scrafty). La raya de
+    cada stat pasa a ser la suya ("137/252", ✓ al llegar, en rojo lo que
+    sobra), el aviso al llegar (del último paso: `EvTraining.reached`), lo que
+    falta y lo que sobra (con la baya que lo quita) y, en los botones de la
+    zona, quién le va bien (borde de su color) y quién le sobra ("te pasas",
+    "no lo quieres", en rojo: `EvTraining.fit`). En la lista, las columnitas
+    hasta su objetivo y "faltan N". El formulario (`EvGoalForm`) va aparte
+    del diálogo para verlo en las capturas.
     Reglas (`EvTraining`, Bulbapedia "Effort values"/"Vitamin"): Brazal Firme
     ×2; objeto recio +4 a su stat (desde la Gen 4); el Pokérus dobla todo
     (también lo del objeto); 255 por stat y 510 en total, en el orden de los
@@ -354,7 +364,10 @@ banco de ideas.
   interruptor de Ataque/At. Esp., el lado fuerte también lo dice (×1).
   En la cobertura del build, la columna "Mejor" (suyo, 0.13.1: "el valor más
   alto que recibe de los ataques cada tipo"; tocarla ordena los tipos de lo
-  que peor llevas a lo que mejor).
+  que peor llevas a lo que mejor) y, en cada fila, el ataque que lo da,
+  recuadrado en el color de su eficacia (suyo, 0.16.1: "no solo poner el
+  mejor sino resaltar el que es"; si empatan, todos; si ninguno hace nada,
+  ninguno).
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
   Compose: lista (`list`), movimientos (`moves`), habilidades (`abilities`),
   tipos (`types`), builds (`builds`), filtros (`filters`), columnas
@@ -792,6 +805,11 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.16.1** (`versionCode` 22; ARREGLO). Su petición (en
+  castellano): en la cobertura del build, "no solo poner el mejor sino
+  resaltar el que es": el ataque que da lo de "Mejor", recuadrado en cada
+  fila. De Claude (del banco): el objetivo de EVs de los tuyos (ver
+  "PARTIDA"). Espera que la pruebe.
 - Versión **0.16.0** (`versionCode` 21; se publicó antes como 20 y se rehízo
   tras mirar las capturas; MENOR: la sección Partida con Mis
   Pokémon y las zonas). Su lista (en castellano): la calculadora de IV no
@@ -1016,9 +1034,10 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   masivas de Blanco con su %; cada árbol de miel; las casillas de Feebas;
   las zonas de Verde Hoja, Zafiro y SoulSilver cuando lleguen esos juegos;
   un mapa de cada región.
-- MIS POKÉMON, lo que falta: un objetivo de EVs (o el build al que va) con
-  aviso al llegar; el Repartir Experiencia en el contador; sus IV (que me
-  manda en capturas) guardados con fecha; el nivel que sube al combatir.
+- MIS POKÉMON, lo que falta: el Repartir Experiencia en el contador; sus IV
+  (que me manda en capturas) guardados con fecha; el nivel que sube al
+  combatir; con objetivo, ordenar los botones de la zona (los que le van
+  bien, primero) y avisar también en las vitaminas.
 
 ## Historial
 
@@ -1074,3 +1093,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.16.0 — la sección Partida: Mis Pokémon con su contador de EVs (y los
   builds); las zonas de Blanco y Perla (todo lo que sale en cada sitio, por
   estación u hora, desde cuándo se llega) y el buscador de zonas de entreno.
+- 0.16.1 — en la cobertura del build, el mejor ataque de cada fila,
+  recuadrado; el objetivo de EVs de los tuyos (aviso al llegar, quién le
+  sobra).

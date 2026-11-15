@@ -58,6 +58,8 @@ import com.pokemetrics.app.model.StatKey
 import com.pokemetrics.app.model.ZoneQuery
 import com.pokemetrics.app.model.ZoneRef
 import com.pokemetrics.app.ui.AppNavHost
+import com.pokemetrics.app.model.EvTraining
+import com.pokemetrics.app.ui.game.EvGoalForm
 import com.pokemetrics.app.ui.game.GameScreen
 import com.pokemetrics.app.ui.game.GameTab
 import com.pokemetrics.app.ui.game.ZoneFiltersScreen
@@ -1274,7 +1276,9 @@ class CapturasTest {
         val vm = vm()
         myScraggy(vm)
         val t = vm.newMine(602)
-        vm.updateBuild(t) { it.copy(level = 25, nature = Nature.RASH, evs = listOf(0, 0, 0, 64, 0, 0)) }
+        vm.updateBuild(t) {
+            it.copy(level = 25, nature = Nature.RASH, evs = listOf(0, 0, 0, 64, 0, 0), evGoal = listOf(4, 0, 0, 252, 0, 252))
+        }
         build(vm, 560, listOf("high-jump-kick", "crunch", "drain-punch", "bulk-up"), "leftovers", "Autoestima") {
             it.copy(nature = Nature.ADAMANT, evs = listOf(252, 252, 0, 0, 4, 0))
         }
@@ -1353,6 +1357,40 @@ class CapturasTest {
         waitRoutes(vm, 559)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("136-mio-contador-evs")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildMioConObjetivo() {
+        val vm = vm()
+        val id = myScraggy(vm)
+        // A 5 de su objetivo de Ataque: el Sandile de ahora lo deja justo (y ya todos le sobran).
+        vm.updateBuild(id) { it.copy(evs = listOf(8, 247, 0, 0, 0, 20), evLog = emptyList()) }
+        vm.setEvGoal(id, listOf(252, 252, 4, 0, 0, 0))
+        vm.trainBattle(id, vm.mons.value.first { it.name == "Sandile" })
+        waitRoutes(vm, 559)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("138-mio-objetivo-evs")
+    }
+
+    @Test
+    fun objetivoDeEvs() {
+        val vm = vm()
+        val id = myScraggy(vm)
+        build(vm, 560, listOf("high-jump-kick", "crunch", "drain-punch", "bulk-up"), "leftovers", "Autoestima") {
+            it.copy(nature = Nature.ADAMANT, evs = listOf(252, 252, 4, 0, 0, 0))
+        }
+        val me = vm.builds.value.first { it.id == id }
+        val sources = EvTraining.goalSources(me, vm.builds.value, vm.mons.value)
+        check(sources.isNotEmpty()) { "El build de Scrafty tendría que servir de objetivo" }
+        screen {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.padding(24.dp)) {
+                    EvGoalForm(listOf(252, 252, 4, 0, 0, 0), {}, sources) { o -> vm.mons.value.first { it.id == o.mon }.displayName }
+                }
+            }
+        }
+        shot("139-objetivo-de-evs")
     }
 
     @Test

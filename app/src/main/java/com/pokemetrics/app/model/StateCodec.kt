@@ -370,6 +370,7 @@ object StateCodec {
                 put("pokerus", b.pokerus)
                 put("trainZone", b.trainZone)
                 put("evLog", JsonArray(b.evLog.map { st -> buildJsonObject { put("d", ints(st.delta)); put("l", st.label) } }))
+                b.evGoal?.let { put("evGoal", ints(it)) }
             }
         },
     ).toString()
@@ -404,6 +405,7 @@ object StateCodec {
                     val dl = x.list("d").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.takeIf { it.size == 6 }
                     dl?.let { EvStep(it, x.string("l") ?: "") }
                 }.takeLast(EvTraining.LOG_SIZE),
+                evGoal = o.list("evGoal").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.takeIf(EvTraining::goalValid),
             )
         }.distinctBy { it.id }
     }

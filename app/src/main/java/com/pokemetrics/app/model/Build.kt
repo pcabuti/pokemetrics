@@ -88,6 +88,8 @@ data class Build(
     val trainZone: String? = null,
     /** Lo último que se le ha sumado o quitado, para deshacerlo (lo más nuevo, al final). */
     val evLog: List<EvStep> = emptyList(),
+    /** Los EVs a los que va (0.16.1; null: sin objetivo): avisa al llegar y si uno se pasa. */
+    val evGoal: List<Int>? = null,
 ) {
     val evTotal: Int get() = evs.sum()
 
@@ -280,4 +282,68 @@ object EvTraining {
     }
 
     const val LOG_SIZE = 40
+
+    // ---- El objetivo (0.16.1): los EVs a los que va uno de los tuyos.
+
+    /** Un objetivo que se puede tener: cada stat de 0 a 255, 510 como mucho en total, y algo puesto. */
+    fun goalValid(goal: List<Int>): Boolean =
+        goal.size == 6 && goal.all { it in 0..Build.MAX_EV } && goal.sum() in 1..Build.MAX_EV_TOTAL
+
+    /** Lo que le falta a cada stat para su objetivo. */
+    fun missing(evs: List<Int>, goal: List<Int>): List<Int> = evs.indices.map { maxOf(0, goal[it] - evs[it]) }
+
+    /** Lo que le sobra a cada stat sobre su objetivo (en uno que no quieres, todo). */
+    fun extra(evs: List<Int>, goal: List<Int>): List<Int> = evs.indices.map { maxOf(0, evs[it] - goal[it]) }
+
+    fun done(evs: List<Int>, goal: List<Int>): Boolean = evs == goal
+
+    /** Si un combate (o un objeto) le va bien según el objetivo. */
+    enum class Fit {
+        /** Todo lo que suma va a stats que lo quieren, sin pasarse. */
+        GOOD,
+        /** Suma a uno que ya está o se pasa de su objetivo. */
+        OVER,
+        /** Suma a un stat que no quieres (objetivo 0). */
+        UNWANTED,
+        /** No suma nada (ya está todo al tope). */
+        NOTHING,
+    }
+
+    /** Cómo le va sumar [gain] a [evs] (con los topes) según [goal]. */
+    fun fit(evs: List<Int>, gain: List<Int>, goal: List<Int>): Fit {
+        val real = capped(evs, gain)
+        val up = real.indices.filter { real[it] > 0 }
+        return when {
+            up.isEmpty() -> Fit.NOTHING
+            up.any { goal[it] == 0 } -> Fit.UNWANTED
+            up.any { evs[it] + real[it] > goal[it] } -> Fit.OVER
+            else -> Fit.GOOD
+        }
+    }
+
+    /** Los stats que acaban de llegar a su objetivo al pasar de [before] a [after]. */
+    fun reached(before: List<Int>, after: List<Int>, goal: List<Int>): List<Int> =
+        goal.indices.filter { goal[it] > 0 && before[it] < goal[it] && after[it] >= goal[it] }
+
+    /**
+     * Los builds que pueden ser su objetivo ("el build al que va"): los que no
+     * son tuyos, de su familia (un Scraggy va a un build de Scrafty) y con EVs
+     * puestos; los de la misma especie, primero.
+     */
+    fun goalSources(b: Build, builds: List<Build>, mons: List<Mon>): List<Build> {
+        val byId = mons.associateBy { it.id }
+        val byNumber = mons.filter { !it.isForm }.associateBy { it.number }
+        fun root(m: Mon): Int {
+            var n = m.number
+            var guard = 0
+            while (guard++ < 5) n = byNumber[n]?.pre ?: break
+            return n
+        }
+        val me = byId[b.mon] ?: return emptyList()
+        val family = root(me)
+        return builds
+            .filter { o -> !o.mine && o.id != b.id && o.evTotal > 0 && o.evTotal <= Build.MAX_EV_TOTAL }
+            .filter { o -> byId[o.mon]?.let(::root) == family }
+            .sortedBy { o -> if (byId[o.mon]?.number == me.number) 0 else 1 }
+    }
 }

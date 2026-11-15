@@ -67,6 +67,7 @@ import com.pokemetrics.app.model.BuildCalc
 import com.pokemetrics.app.model.BuildView
 import com.pokemetrics.app.model.CoverageScope
 import com.pokemetrics.app.model.Dex
+import com.pokemetrics.app.model.EvTraining
 import com.pokemetrics.app.model.Hit
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.MonRoute
@@ -261,6 +262,8 @@ fun BuildScreen(
                         onUndo = { vm.undoEvs(id) },
                         onPokerus = { on -> update { it.copy(pokerus = on) } },
                         onPickZone = onPickZone,
+                        goalSources = remember(build, builds, mons) { EvTraining.goalSources(build, builds, mons) },
+                        onGoal = { goal -> vm.setEvGoal(id, goal) },
                     )
                 }
             }
@@ -1000,7 +1003,7 @@ private fun CoverageCard(
     val attacks = view.counting
     var all by rememberSaveable { mutableStateOf(false) }
     var byBest by rememberSaveable { mutableStateOf(false) }
-    Section("Cobertura", subtitle = "Lo que le quita cada ataque a cada uno (la mejor, en negrita)") {
+    Section("Cobertura", subtitle = "Lo que le quita cada ataque a cada uno; el que más, recuadrado") {
         Spacer(Modifier.height(8.dp))
         Segmented(
             CoverageScope.entries.map { it to it.label },
@@ -1166,21 +1169,41 @@ private fun MatrixRow(
     // La mejor: la que más quita; si ninguna tiene potencia, la de más eficacia.
     val best = cells.filter { it.third != null }.maxWithOrNull(compareBy<Triple<BuildAttack, Int, Double?>>({ it.third }, { it.second }))
         ?: cells.maxByOrNull { it.second }
+    // Suyo (0.16.1): "no solo poner el mejor sino resaltar el que es". Recuadrado,
+    // en el color de lo que le hace; si dos quitan lo mismo, los dos. Si ninguno
+    // le hace nada, ninguno.
+    fun isBest(c: Triple<BuildAttack, Int, Double?>): Boolean =
+        best != null && best.second > 0 && (best.third ?: 1.0) > 0.0 &&
+            c.second == best.second && c.third == best.third
     Row(Modifier.padding(vertical = if (defender.size > 1) 2.dp else 1.dp), verticalAlignment = Alignment.CenterVertically) {
         label()
         cells.forEach { cell ->
             val (_, e, p) = cell
             val hit = Hit.of(e)
+            val top = isBest(cell)
+            val shape = RoundedCornerShape(5.dp)
             Box(
                 Modifier
                     .weight(1f)
                     .padding(horizontal = 1.dp)
                     .height(26.dp)
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(shape)
                     .background(
-                        when (hit) {
-                            Hit.NEUTRAL -> Color.Transparent
+                        when {
+                            top -> hitColor(hit).copy(alpha = if (hit == Hit.NEUTRAL) 0.12f else 0.28f)
+                            hit == Hit.NEUTRAL -> Color.Transparent
                             else -> hitColor(hit).copy(alpha = 0.16f)
+                        },
+                    )
+                    .then(
+                        if (top) {
+                            Modifier.border(
+                                2.dp,
+                                if (hit == Hit.NEUTRAL) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f) else hitColor(hit),
+                                shape,
+                            )
+                        } else {
+                            Modifier
                         },
                     )
                     .padding(horizontal = 6.dp),
@@ -1189,7 +1212,7 @@ private fun MatrixRow(
                 Text(
                     cellText(cell.first, e, p),
                     style = MaterialTheme.typography.bodySmall.tabular(),
-                    fontWeight = if (cell === best) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (top) FontWeight.Bold else FontWeight.Normal,
                     color = when (hit) {
                         Hit.NEUTRAL -> MaterialTheme.colorScheme.onSurface
                         else -> hitColor(hit)

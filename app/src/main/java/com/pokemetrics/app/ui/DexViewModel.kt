@@ -550,6 +550,9 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTrainZone(id: Long, zone: ZoneRef?) = updateBuild(id) { it.copy(trainZone = zone?.encode()) }
 
+    /** Los EVs a los que va (null: sin objetivo). */
+    fun setEvGoal(id: Long, goal: List<Int>?) = updateBuild(id) { it.copy(evGoal = goal?.takeIf(EvTraining::goalValid)) }
+
     // ---- Zonas (0.16.0): lo que sale en cada sitio y el buscador de zonas de entreno
 
     /** La parte de la sección Partida que se ve (Mis Pokémon o Zonas): se guarda. */

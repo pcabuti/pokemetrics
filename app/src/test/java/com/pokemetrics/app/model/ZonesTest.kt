@@ -203,6 +203,39 @@ class ZonesTest {
     }
 
     @Test
+    fun evGoal() {
+        // Su Scrafty: 252 PS y 252 Ataque (y 4 de Defensa).
+        val goal = listOf(252, 252, 4, 0, 0, 0)
+        assertTrue(EvTraining.goalValid(goal))
+        assertFalse(EvTraining.goalValid(listOf(255, 255, 4, 0, 0, 0)))   // 514: más de 510
+        assertFalse(EvTraining.goalValid(List(6) { 0 }))                    // nada puesto
+        val evs = listOf(8, 137, 0, 0, 0, 20)
+        assertEquals(listOf(244, 115, 4, 0, 0, 0), EvTraining.missing(evs, goal))
+        assertEquals(listOf(0, 0, 0, 0, 0, 20), EvTraining.extra(evs, goal))   // la Velocidad no la quiere
+        // Sandile con Brazal Recio (+5 At): bien; Purrloin (Velocidad): no lo quiere.
+        assertEquals(EvTraining.Fit.GOOD, EvTraining.fit(evs, listOf(0, 5, 0, 0, 0, 0), goal))
+        assertEquals(EvTraining.Fit.UNWANTED, EvTraining.fit(evs, listOf(0, 4, 0, 0, 0, 1), goal))
+        // A 250 de Ataque, +5 se pasa; a 252, ya está (se pasa también); a 255, ya no suma.
+        val near = listOf(0, 250, 0, 0, 0, 0)
+        assertEquals(EvTraining.Fit.OVER, EvTraining.fit(near, listOf(0, 5, 0, 0, 0, 0), goal))
+        assertEquals(EvTraining.Fit.GOOD, EvTraining.fit(near, listOf(0, 2, 0, 0, 0, 0), goal))
+        assertEquals(EvTraining.Fit.NOTHING, EvTraining.fit(listOf(0, 255, 0, 0, 0, 0), listOf(0, 5, 0, 0, 0, 0), goal))
+        assertEquals(listOf(1), EvTraining.reached(near, listOf(0, 252, 0, 0, 0, 0), goal))
+        assertTrue(EvTraining.reached(listOf(0, 252, 0, 0, 0, 0), listOf(0, 255, 0, 0, 0, 0), goal).isEmpty())
+        assertTrue(EvTraining.done(goal, goal))
+        // El build al que va: el de Scrafty sirve para un Scraggy (su familia); el de Garchomp, no; los tuyos, tampoco.
+        val scraggy = Build(id = 1, mon = 559, mine = true)
+        val scrafty = Build(id = 2, mon = 560, evs = goal)
+        val garchomp = Build(id = 3, mon = 445, evs = listOf(0, 252, 0, 0, 4, 252))
+        val other = Build(id = 4, mon = 560, mine = true, evs = goal)
+        assertEquals(listOf(scrafty), EvTraining.goalSources(scraggy, listOf(scraggy, scrafty, garchomp, other), white))
+        // Se guarda; uno que no vale se lee sin objetivo.
+        val b = scraggy.copy(evGoal = goal)
+        assertEquals(listOf(b), StateCodec.decodeBuilds(StateCodec.encodeBuilds(listOf(b))))
+        assertNull(StateCodec.decodeBuilds("""[{"id":3,"mon":25,"evGoal":[255,255,255,0,0,0]}]""").single().evGoal)
+    }
+
+    @Test
     fun savedAndRestored() {
         val q = ZoneQuery(
             text = "ruta", methods = Pick(setOf(ZoneMethod.WALK), setOf(ZoneMethod.SURF)), season = null, time = "ni",

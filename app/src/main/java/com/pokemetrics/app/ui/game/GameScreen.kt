@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.model.Build
 import com.pokemetrics.app.model.DayTime
 import com.pokemetrics.app.model.Dex
+import com.pokemetrics.app.model.EvTraining
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Progress
@@ -500,11 +501,19 @@ private fun MineCard(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            EvColumns(b.evs, Modifier.padding(end = 8.dp))
+            EvColumns(b.evs, Modifier.padding(end = 8.dp), b.evGoal)
             Spacer(Modifier.height(6.dp))
+            val goal = b.evGoal
             Text(
                 listOfNotNull(
                     "${b.evTotal} de ${Build.MAX_EV_TOTAL} EVs",
+                    goal?.let {
+                        when {
+                            EvTraining.done(b.evs, it) -> "objetivo cumplido"
+                            EvTraining.extra(b.evs, it).any { x -> x > 0 } -> "le sobran EVs"
+                            else -> "faltan ${EvTraining.missing(b.evs, it).sum()}"
+                        }
+                    },
                     ZoneRef.decode(b.trainZone)?.let { "entrena en ${it.title}" },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
@@ -514,11 +523,18 @@ private fun MineCard(
     }
 }
 
-/** Los seis EVs en columnitas: el stat, una barra hasta 252 (en su color) y el número. */
+/**
+ * Los seis EVs en columnitas: el stat, una barra hasta 252 (en su color) y el
+ * número. Con objetivo, la barra llega hasta el suyo (✓ al llegar; en rojo, lo
+ * que sobra).
+ */
 @Composable
-internal fun EvColumns(evs: List<Int>, modifier: Modifier = Modifier) {
+internal fun EvColumns(evs: List<Int>, modifier: Modifier = Modifier, goal: List<Int>? = null) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         evs.forEachIndexed { i, v ->
+            val g = goal?.get(i)
+            val full = if (g != null && g > 0) g else Build.USEFUL_EV
+            val over = g != null && v > g
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(STAT_SHORT[i], style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(2.dp))
@@ -531,17 +547,23 @@ internal fun EvColumns(evs: List<Int>, modifier: Modifier = Modifier) {
                 ) {
                     Box(
                         Modifier
-                            .fillMaxWidth((v / Build.USEFUL_EV.toFloat()).coerceIn(0f, 1f))
+                            .fillMaxWidth((v / full.toFloat()).coerceIn(0f, 1f))
                             .height(5.dp)
-                            .background(evColor(i)),
+                            .background(if (over) MaterialTheme.colorScheme.error else evColor(i)),
                     )
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    v.toString(),
+                    if (g != null && g > 0 && v == g) "$v ✓" else v.toString(),
                     style = MaterialTheme.typography.labelMedium.tabular(),
                     fontWeight = if (v > 0) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (v > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when {
+                        over -> MaterialTheme.colorScheme.error
+                        g != null && g > 0 && v == g -> evColor(i)
+                        v > 0 -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
                 )
             }
         }
