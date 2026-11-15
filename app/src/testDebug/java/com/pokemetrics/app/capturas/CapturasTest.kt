@@ -49,6 +49,7 @@ import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.model.Bounds
 import com.pokemetrics.app.model.Build
 import com.pokemetrics.app.model.Nature
+import com.pokemetrics.app.model.IvRange
 import com.pokemetrics.app.model.FixedDamage
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Hit
@@ -66,6 +67,7 @@ import com.pokemetrics.app.model.ZoneRef
 import com.pokemetrics.app.ui.AppNavHost
 import com.pokemetrics.app.model.EvTraining
 import com.pokemetrics.app.ui.game.EvGoalForm
+import com.pokemetrics.app.ui.game.PlanScreen
 import com.pokemetrics.app.ui.game.GameScreen
 import com.pokemetrics.app.ui.game.GameTab
 import com.pokemetrics.app.ui.game.ZoneFiltersScreen
@@ -1476,6 +1478,93 @@ class CapturasTest {
         waitRoutes(vm, 559)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("136-mio-contador-evs")
+    }
+
+    // ---- El ayudante de cría (0.17.0)
+
+    /** Su plan: un Scraggy Firme con PS y Ataque 31 y Velocidad de 25 para arriba (y, si acaso, Puño Drenaje). */
+    private fun scraggyPlan(vm: DexViewModel, drainPunch: Boolean = false): Long {
+        val id = vm.newPlan(559)
+        val drain = vm.dex.value!!.moves.first { it.k == "drain-punch" }.id
+        vm.updatePlan(id) {
+            it.copy(
+                natures = setOf(Nature.ADAMANT),
+                ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                    l[0] = IvRange.PERFECT
+                    l[1] = IvRange.PERFECT
+                    l[5] = IvRange(25, 31)
+                },
+                moves = if (drainPunch) listOf(drain) else emptyList(),
+            )
+        }
+        return id
+    }
+
+    /** Espera a que el plan esté calculado (en segundo plano). */
+    private fun waitPlan(vm: DexViewModel, id: Long) {
+        val end = System.currentTimeMillis() + 180_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (vm.planResult.value?.first == id && !vm.planBusy.value) break
+            Thread.sleep(50)
+        }
+        repeat(5) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(50)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun planScraggy() {
+        val vm = vm()
+        waitRoutes(vm, 559)
+        val id = scraggyPlan(vm)
+        screen { PlanScreen(vm, id, {}, {}, {}) }
+        waitPlan(vm, id)
+        shot("148-plan-scraggy")
+        scrollToItem(5)
+        shot("149-plan-scraggy-abajo")
+    }
+
+    @Test
+    @Config(qualifiers = TALL, fontScale = 1.3f)
+    fun planConTusPadres() {
+        val vm = vm()
+        waitRoutes(vm, 559)
+        val drain = vm.dex.value!!.moves.first { it.k == "drain-punch" }.id
+        // Una Scraggy Firme y un Mienfoo que ya sabe Puño Drenaje, con sus IV; y la Piedra Eterna.
+        vm.addMine(559, 'F', Nature.ADAMANT, null, listOf(31, 20, 5, 5, 5, 28), emptyList(), false)
+        vm.addMine(619, 'M', Nature.HARDY, null, listOf(3, 31, 5, 5, 5, 10), listOf(drain), false)
+        vm.toggleBreedItem("white", "everstone")
+        val id = scraggyPlan(vm, drainPunch = true)
+        screen { PlanScreen(vm, id, {}, {}, {}) }
+        waitPlan(vm, id)
+        scrollToItem(2)
+        shot("150-plan-con-tus-padres")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun partidaCriar() {
+        val vm = vm()
+        scraggyPlan(vm, drainPunch = true)
+        val r = vm.newPlan(579)
+        vm.updatePlan(r) { it.copy(natures = setOf(Nature.QUIET), ivs = List(5) { IvRange.PERFECT } + IvRange.ZERO) }
+        vm.setGameTab(GameTab.PLANS)
+        screen { GameScreen(vm, {}, {}, {}) }
+        shot("151-partida-criar")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildMioParaCriar() {
+        val vm = vm()
+        val id = myScraggy(vm)
+        vm.updateBuild(id) { it.copy(gender = 'F', ivsKnown = true, ivs = listOf(31, 31, 12, 4, 20, 27)) }
+        waitRoutes(vm, 559)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("152-mio-para-criar")
     }
 
     @Test

@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -371,6 +372,9 @@ object StateCodec {
                 put("trainZone", b.trainZone)
                 put("evLog", JsonArray(b.evLog.map { st -> buildJsonObject { put("d", ints(st.delta)); put("l", st.label) } }))
                 b.evGoal?.let { put("evGoal", ints(it)) }
+                b.gender?.let { put("gender", it.toString()) }
+                if (b.ivsKnown) put("ivsKnown", true)
+                if (b.otherOt) put("otherOt", true)
             }
         },
     ).toString()
@@ -406,8 +410,90 @@ object StateCodec {
                     dl?.let { EvStep(it, x.string("l") ?: "") }
                 }.takeLast(EvTraining.LOG_SIZE),
                 evGoal = o.list("evGoal").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.takeIf(EvTraining::goalValid),
+                gender = o.string("gender")?.firstOrNull()?.takeIf { it == 'M' || it == 'F' },
+                ivsKnown = o.bool("ivsKnown") ?: false,
+                otherOt = o.bool("otherOt") ?: false,
             )
         }.distinctBy { it.id }
+    }
+
+    // ---- El ayudante de cría (0.17.0)
+
+    fun encodePlans(list: List<BreedPlanSpec>): String = JsonArray(
+        list.map { p ->
+            val t = p.target
+            buildJsonObject {
+                put("id", p.id)
+                put("mon", t.mon)
+                t.gender?.let { put("gender", it.toString()) }
+                put("natures", strings(t.natures.map { it.key }))
+                t.ability?.let { put("ability", it) }
+                put("ivMin", ints(t.ivs.map { it.min }))
+                put("ivMax", ints(t.ivs.map { it.max }))
+                put("moves", ints(t.moves))
+            }
+        },
+    ).toString()
+
+    fun decodePlans(text: String?): List<BreedPlanSpec> {
+        val arr = text?.let { runCatching { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() } ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o.prim("id")?.longOrNull ?: return@mapNotNull null
+            val mon = o.int("mon") ?: return@mapNotNull null
+            val mins = o.list("ivMin").mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+            val maxs = o.list("ivMax").mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+            val ivs = if (mins.size == 6 && maxs.size == 6) List(6) { IvRange(mins[it].coerceIn(0, 31), maxs[it].coerceIn(0, 31)) }
+            else List(6) { IvRange.ANY }
+            BreedPlanSpec(
+                id,
+                BreedTarget(
+                    mon = mon,
+                    gender = o.string("gender")?.firstOrNull()?.takeIf { it == 'M' || it == 'F' },
+                    natures = o.stringSet("natures").mapNotNull { Nature.of(it) }.toSet(),
+                    ability = o.int("ability"),
+                    ivs = ivs,
+                    moves = o.list("moves").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.distinct().take(4),
+                ),
+            )
+        }.distinctBy { it.id }
+    }
+
+    /** Los objetos para criar, por juego. */
+    fun encodeBreedItems(m: Map<String, Set<String>>): String =
+        buildJsonObject { for ((k, v) in m) put(k, strings(v.sorted())) }.toString()
+
+    fun decodeBreedItems(text: String?): Map<String, Set<String>> {
+        val o = text?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return emptyMap()
+        return o.keys.associateWith { k -> o.stringSet(k).filter { it == BreedItems.EVERSTONE || it in BreedItems.POWER }.toSet() }
+            .filterValues { it.isNotEmpty() }
+    }
+
+    fun encodeBreedTimes(t: BreedTimes): String = buildJsonObject {
+        put("bike", t.bikeStepsPerSecond)
+        put("encounter", t.encounterSeconds)
+        put("catch", t.catchSeconds)
+        put("ball", t.ballSeconds)
+        put("egg", t.eggSeconds)
+        put("check", t.checkSeconds)
+        put("swap", t.swapSeconds)
+        put("level", t.levelSeconds)
+    }.toString()
+
+    fun decodeBreedTimes(text: String?): BreedTimes {
+        val o = text?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return BreedTimes.DEFAULT
+        val d = BreedTimes.DEFAULT
+        fun sec(key: String, def: Int) = o.int(key)?.takeIf { it in 0..3600 } ?: def
+        return BreedTimes(
+            bikeStepsPerSecond = o.prim("bike")?.doubleOrNull?.takeIf { it in 1.0..60.0 } ?: d.bikeStepsPerSecond,
+            encounterSeconds = sec("encounter", d.encounterSeconds),
+            catchSeconds = sec("catch", d.catchSeconds),
+            ballSeconds = sec("ball", d.ballSeconds),
+            eggSeconds = sec("egg", d.eggSeconds),
+            checkSeconds = sec("check", d.checkSeconds),
+            swapSeconds = sec("swap", d.swapSeconds),
+            levelSeconds = sec("level", d.levelSeconds),
+        )
     }
 
     private fun JsonObjectBuilder.pickStrings(key: String, p: Pick<String>) {

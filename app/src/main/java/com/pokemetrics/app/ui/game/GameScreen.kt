@@ -100,6 +100,7 @@ import java.time.LocalDate
 /** Las dos partes de la sección Partida. */
 enum class GameTab(val label: String) {
     MINE("Mis Pokémon"),
+    PLANS("Criar"),
     ZONES("Zonas"),
 }
 
@@ -114,6 +115,7 @@ fun GameScreen(
     onOpenBuild: (Long) -> Unit,
     onOpenZone: (Int) -> Unit,
     onZoneFilters: () -> Unit,
+    onOpenPlan: (Long) -> Unit = {},
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
@@ -196,6 +198,7 @@ fun GameScreen(
             }
             when (tab) {
                 GameTab.MINE -> MineList(vm, d, ctx, mons, byId, snackbar, onOpenBuild)
+                GameTab.PLANS -> PlansList(vm, d, ctx, mons, byId, snackbar, onOpenPlan)
                 GameTab.ZONES -> if (z == null) {
                     NoGame(ctx) { game -> vm.setContext(ctx.copy(game = game)) }
                 } else {
@@ -339,6 +342,105 @@ private fun NoGame(ctx: GameContext, onPick: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { onPick(GameContext.WHITE) }) { Text("Pokémon Blanco") }
             OutlinedButton(onClick = { onPick(GameContext.PEARL) }) { Text("Pokémon Perla") }
+        }
+    }
+}
+
+// ---- Criar: los planes de cría (0.17.0)
+
+/**
+ * Los planes: uno por Pokémon exacto que quieres. Arriba, para empezar uno
+ * nuevo (o desde un build, con ⋮ en su página); cada plan, con lo que pide.
+ */
+@Composable
+private fun PlansList(
+    vm: DexViewModel,
+    d: Dex,
+    ctx: GameContext,
+    mons: List<Mon>,
+    byId: Map<Int, Mon>,
+    snackbar: SnackbarHostState,
+    onOpen: (Long) -> Unit,
+) {
+    val plans by vm.plans.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "nuevo") {
+            Section(
+                "Planes de cría",
+                subtitle = "Dime el Pokémon exacto que quieres (IV, naturaleza, habilidad, movimientos) y te doy la forma más rápida de conseguirlo, paso a paso",
+            ) {
+                planGameNote(ctx, d)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(6.dp))
+                }
+                Spacer(Modifier.height(4.dp))
+                MonSearch(mons, placeholder = "Nuevo plan: nombre o número") { m -> onOpen(vm.newPlan(m.id)) }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "También desde un build: en su página, ⋮ → Plan para conseguirlo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (plans.isEmpty()) {
+            item(key = "sin-planes") { Hint("Aún no tienes ninguno.") }
+        }
+        items(plans, key = { it.id }) { p ->
+            val mon = byId[p.target.mon]
+            var menu by remember { mutableStateOf(false) }
+            Surface(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onOpen(p.id) },
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PokeImage(Sprites.icon(p.target.mon, mon?.gen ?: 5), Modifier.size(44.dp).alpha(if (mon == null) 0.4f else 1f))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            mon?.displayName ?: d.byId[p.target.mon]?.n ?: "?",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            planSummary(p.target, d),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Más") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text("Borrar") }, onClick = {
+                                menu = false
+                                vm.deletePlan(p.id)?.let { gone ->
+                                    scope.launch {
+                                        snackbar.currentSnackbarData?.dismiss()
+                                        val r = snackbar.showSnackbar(
+                                            "Plan de ${mon?.name ?: "?"} borrado",
+                                            actionLabel = "Deshacer",
+                                            withDismissAction = true,
+                                        )
+                                        if (r == SnackbarResult.ActionPerformed) vm.restorePlan(gone.first, gone.second)
+                                    }
+                                }
+                            })
+                        }
+                    }
+                }
+            }
         }
     }
 }

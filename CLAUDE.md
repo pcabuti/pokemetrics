@@ -74,6 +74,40 @@ banco de ideas.
   casilla pone esos dos filtros, `toggleCell`) y cuándo acaba la historia
   (`GameJson.story`). En la ficha, a los de fuera de después: "no es de la
   Pokédex de Teselia...".
+- AYUDANTE DE CRÍA (suyo, 0.17.0: "Un ayudante de construcción de Pokémon.
+  Yo le paso exactamente el Pokémon que quiero, sus IV, si me conformo con
+  algún valor o no... habilidades, naturalezas y movimientos. Y el juego tiene
+  que ser capaz de calcular la vía más rápida posible para conseguirlo,
+  teniendo en cuenta TODOS los factores... probabilidades de cada paso...
+  tiempos de acciones... el orden... Pokémon intermedios... algún objeto o
+  Pokémon de apoyo acorta tiempos. Además, debo poder decirle mis avances...
+  Cúrratelo"): Partida → "Criar" (`GameTab.PLANS`), planes guardados
+  (`BreedPlanSpec`, `StateCodec.encodePlans`) y su página (`plan/{id}`,
+  `ui/game/PlanScreen.kt`). Lo que quieres (`BreedTarget`): Pokémon, sexo,
+  naturalezas que valen (varias), habilidad, IV por stat como rango (`IvRange`:
+  —, 31, ≥30, ≥25, ≥20, 0) y movimientos. Lo que tienes: medallas, objetos
+  (Piedra Eterna y recios, por juego: `breedItems`) y Tus Pokémon (con sexo,
+  "IV de verdad" y "de otro entrenador": campos nuevos de `Build`, tarjeta
+  "Para criar" en su página). El plan (`model/BreedPlanner.kt`): pasos en
+  orden con su tiempo esperado y probabilidades (dónde atrapar cada padre, con
+  qué % y cuántos combates y bolas; Piedra Eterna de Roggenrola; Cuerpo Llama
+  si compensa; el padre de los movimientos huevo y lo que tarda en
+  aprenderlos), la cría de IVs RESUELTA (ver abajo) con qué crías quedarse y
+  dónde poner la piedra y el recio, después (evolucionar, enseñar), otras
+  formas, "lo que te cuesta cada cosa" y las suposiciones de tiempo
+  (`BreedTimes`, editables). Avances: "Ya lo tengo" en cada paso apunta lo
+  conseguido en Tus Pokémon y el plan se rehace; si ya tienes uno que cumple,
+  "¡Ya lo tienes!". De Claude: atraparlo tal cual como otra forma; "Para
+  criar"; Gran Encanto/Sincronía delante; esperar a más medallas solo si
+  ahorra más de la mitad; "Plan para conseguirlo" desde un build.
+  LA CRÍA DE IVs (`model/IvBreeder.kt`): proceso de decisión de Markov
+  resuelto exacto: estado = qué stats valen en cada padre (bits) + naturaleza
+  buena de cada uno (con piedra) + si cada padre ya es una cría (capas: la
+  probabilidad de huevo cambia); v = c + Σ w·min(v, b) por estado, de mejor a
+  peor (Gauss-Seidel), y simulación de la política para la mitad y los 9 de
+  cada 10. Comprobado a mano (un stat, la piedra) y contra la simulación
+  (`IvBreederTest`). Conclusión que importa: en Blanco, 6×31 es imposible
+  en la práctica (con padres perfectos, 1 de 32 768 huevos).
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de la lista se esconde al
   bajar; la barra rápida de la derecha (sale al desplazarse) lleva a
   cualquier punto, con una bombolla de lo que se ordena; en la ficha se pasa
@@ -745,6 +779,19 @@ banco de ideas.
   Nacional (WikiDex, Bulbapedia). Perla, al ser Campeón; la Nacional, con los
   150 primeros de Sinnoh vistos (Manaphy no cuenta), del Profesor Oak en el
   laboratorio de Serbal, Pueblo Arena (Bulbapedia, WikiDex).
+- **Reglas de la cría y la captura** (0.17.0, `model/BreedRules.kt`): IV
+  heredados según PokéFinder (EggGenerator5/4: en Blanco 3 stats DISTINTOS,
+  cada uno de un padre al azar; con recio, ese + 2; en DPPt el fallo de
+  Smogon: 1.ª de 6, 2.ª sin PS, 3.ª sin PS ni Df, repetibles); Perla sin
+  recios (desde HG/SS, Bulbapedia); Piedra Eterna 50 % (Perla: madre o Ditto;
+  Blanco: cualquiera; Bulbapedia "Everstone", que da también Roggenrola y
+  Boldore 50 %, Graveler 5 %; Perla, Geodude/Graveler 5 %); huevos cada 256
+  pasos al 70/50/20 %; ciclos de 255 (Gen 4, uno de más) o 257 pasos (Gen 5),
+  Cuerpo Llama la mitad (Bulbapedia "Egg cycle"); umbrales de sexo del PID;
+  captura de The Cave of Dragonflies (Gen III/IV y Gen V, sin críticas);
+  Sincronía 50 %, Gran Encanto 2/3; el Juez de IV en Blanco tras los créditos
+  (Estación Engranaje), en Perla no hay. Bici: 8 pasos/s supuestos (medido
+  por jugadores de 8 a 16-18).
 - **Perla** (0.14.0): `availability()` es la misma función para los dos
   juegos (registros, generación, Pokédex regional, iniciales, fósiles, fase
   del incienso). Encuentros de PokeAPI (versión 13; Diamante, 12, para lo que
@@ -854,6 +901,13 @@ banco de ideas.
   `ZoneMethod`, `Season`, `DayTime`, `GbaGame`, `ZoneScenario`, `ZoneTable`,
   `ZoneEvs`, `ZoneView`, `Zones`, `ZoneQuery`, `ZoneFilterGroup`. En
   `model/Build.kt`, además, `EvStep`, `ZoneRef` y `EvTraining`.
+- Cría (0.17.0): `model/BreedRules.kt` (reglas por juego), `model/IvBreeder.kt`
+  (`IvProblem`, `IvSolver`: la cría de IVs y su simulación), `model/BreedPlan.kt`
+  (`BreedTarget`, `IvRange`, `BreedTimes`, `OwnedMon`, `BreedItems`, `PlanStep`,
+  `PlanOption`, `BreedPlan`) y `model/BreedPlanner.kt` (`PlanInput`,
+  `BreedPlanner.plan`); en el ViewModel, `plans`, `breedItems`, `breedTimes`,
+  `planResult` (el plan abierto, en segundo plano) y `addMine`.
+  `ui/game/PlanScreen.kt` (la página y `AddMineDialog`).
 - `ui/builds/`: `BuildsScreen` (solo `BuildCard`), `BuildScreen` (la página: tabla de
   ataques, stats, `NatureGrid`, velocidad, cobertura con su estadística, "Le paran"), `BuildPickers`
   (elegir movimiento, objeto y Pokémon), `BuildBits` (`MonSearch`,
@@ -863,6 +917,8 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.17.0** (`versionCode` 29; MENOR: el ayudante de cría). Su
+  petición (en castellano), ver "AYUDANTE DE CRÍA". Espera que la pruebe.
 - Versión **0.16.5** (`versionCode` 28; ARREGLO). Su pregunta (en castellano):
   qué diferencia hay entre "Durante la aventura", "Tras la historia" y "En la
   Pokédex regional", y que quede claro en la app (ver "FASES Y POKÉDEX
@@ -1060,6 +1116,17 @@ banco de ideas.
 
 Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 
+- CRÍA, lo que falta (de la 0.17.0): varios movimientos huevo de padres
+  distintos (cadenas combinadas; ahora: un padre que los sepa todos, o uno
+  con una cadena de una cría); Poder Oculto de un tipo como objetivo (sus IV
+  pares/impares); variocolor (Masuda); ganar los PB de los objetos recios
+  (tiempo en el Metro Batalla); la habilidad oculta de una hembra del Dream
+  World; Ojo Compuesto para la Piedra Eterna; legendarios y estáticos
+  (reiniciar); la tasa de encuentros de cada zona (ahora, un tiempo por
+  combate); rangos de IV a mano (ahora, —/31/≥30/≥25/≥20/0); Nidoran y
+  Volbeat (la cría sale de dos especies); bebés con incienso; Tus Pokémon por
+  juego (ahora cuentan todos en el juego del contexto).
+
 - BUILDS, lo que falta: el daño de verdad contra un Pokémon concreto (sus
   stats, su habilidad, % de PS que quita, golpes para debilitarlo); el clima
   (sol, lluvia, arena, granizo: Fuego/Agua ×1,5, Meteorobola, Rayo Solar);
@@ -1193,3 +1260,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.16.5 — los filtros de fase y de Pokédex regional explicados (la tabla
   "Cuándo y de dónde", cuándo acaba la historia); el buscador se limpia al
   tocarlo.
+- 0.17.0 — el ayudante de cría (Partida → Criar): lo que quieres y lo que
+  tienes, y el plan más rápido paso a paso (capturas, Piedra Eterna, Cuerpo
+  Llama, padre de los movimientos huevo, la cría de IVs resuelta con qué crías
+  quedarse), con lo que cuesta cada condición.

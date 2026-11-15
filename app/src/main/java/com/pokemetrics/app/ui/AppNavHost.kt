@@ -74,6 +74,7 @@ import com.pokemetrics.app.ui.builds.BuildMonScreen
 import com.pokemetrics.app.ui.builds.BuildMoveScreen
 import com.pokemetrics.app.ui.builds.BuildScreen
 import com.pokemetrics.app.ui.game.GameScreen
+import com.pokemetrics.app.ui.game.PlanScreen
 import com.pokemetrics.app.ui.game.ZoneFiltersScreen
 import com.pokemetrics.app.ui.game.ZonePickerScreen
 import com.pokemetrics.app.ui.game.ZoneScreen
@@ -239,6 +240,16 @@ fun AppNavHost() {
                     onOpenBuild = { id -> if (entry.isActive()) nav.navigate("build/$id") },
                     onOpenZone = { i -> if (entry.isActive()) nav.navigate("zone/$i") },
                     onZoneFilters = { if (entry.isActive()) nav.navigate("zoneFilters") },
+                    onOpenPlan = { id -> if (entry.isActive()) nav.navigate("plan/$id") },
+                )
+            }
+            composable("plan/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                PlanScreen(
+                    vm = vm,
+                    id = entry.arguments?.getLong("id") ?: 0L,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onOpenZone = { i -> if (entry.isActive()) nav.navigate("zone/$i") },
+                    onOpenMon = { mon -> if (entry.isActive()) nav.navigate("detail/$mon") },
                 )
             }
             composable("zone/{index}", arguments = listOf(navArgument("index") { type = NavType.IntType })) { entry ->
@@ -273,6 +284,7 @@ fun AppNavHost() {
                     onOpenMon = { mon -> if (entry.isActive()) nav.navigate("detail/$mon") },
                     onPickZone = { if (entry.isActive()) nav.navigate("buildZone/$id") },
                     onShowTypes = { keys, exact -> if (entry.isActive()) showTypes(keys, exact) },
+                    onOpenPlan = { plan -> if (entry.isActive()) nav.navigate("plan/$plan") },
                     // La copia (Duplicar) ocupa el sitio de la página: atrás, a la lista.
                     onOpenBuild = { copy ->
                         if (entry.isActive()) {

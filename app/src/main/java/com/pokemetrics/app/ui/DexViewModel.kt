@@ -16,6 +16,15 @@ import com.pokemetrics.app.model.AbilityIndex
 import com.pokemetrics.app.model.AbilityInfo
 import com.pokemetrics.app.model.AbilityQuery
 import com.pokemetrics.app.model.Build
+import com.pokemetrics.app.model.BreedPlan
+import com.pokemetrics.app.model.BreedPlanSpec
+import com.pokemetrics.app.model.BreedPlanner
+import com.pokemetrics.app.model.BreedTarget
+import com.pokemetrics.app.model.BreedTimes
+import com.pokemetrics.app.model.IvRange
+import com.pokemetrics.app.model.Nature
+import com.pokemetrics.app.model.OwnedMon
+import com.pokemetrics.app.model.PlanInput
 import com.pokemetrics.app.model.EvTraining
 import com.pokemetrics.app.model.ZoneRef
 import com.pokemetrics.app.model.ZoneState
@@ -50,6 +59,8 @@ import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.StateCodec
 import com.pokemetrics.app.model.TypedAttack
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -611,6 +622,206 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // ---- El ayudante de cría (0.17.0): planes para conseguir un Pokémon exacto
+
+    /** Los planes guardados, el último creado primero. */
+    private val _plans = MutableStateFlow(StateCodec.decodePlans(prefs.getString(KEY_PLANS, null)))
+    val plans: StateFlow<List<BreedPlanSpec>> = _plans.asStateFlow()
+
+    private fun savePlans(list: List<BreedPlanSpec>) {
+        _plans.value = list
+        prefs.edit().putString(KEY_PLANS, StateCodec.encodePlans(list)).apply()
+    }
+
+    private fun freshPlanId(): Long {
+        var id = System.currentTimeMillis()
+        while (_plans.value.any { it.id == id }) id++
+        return id
+    }
+
+    /** Un plan nuevo para este Pokémon (sin condiciones aún); su id. */
+    fun newPlan(mon: Int): Long {
+        val id = freshPlanId()
+        savePlans(listOf(BreedPlanSpec(id, BreedTarget(mon))) + _plans.value)
+        return id
+    }
+
+    /**
+     * Un plan para conseguir lo de un build: su Pokémon, naturaleza, habilidad,
+     * movimientos y sus IV (31 o 0, justos; los demás, "de ahí para arriba").
+     */
+    fun newPlanFromBuild(buildId: Long): Long? {
+        val b = _builds.value.firstOrNull { it.id == buildId } ?: return null
+        val ivs = b.ivs.map { iv ->
+            when (iv) {
+                Build.MAX_IV -> IvRange.PERFECT
+                0 -> IvRange.ZERO
+                else -> IvRange(iv, Build.MAX_IV)
+            }
+        }
+        val id = freshPlanId()
+        val target = BreedTarget(
+            mon = b.mon,
+            natures = setOfNotNull(b.nature),
+            ability = b.ability,
+            ivs = ivs,
+            moves = b.moves.filterNotNull().distinct(),
+        )
+        savePlans(listOf(BreedPlanSpec(id, target)) + _plans.value)
+        return id
+    }
+
+    fun updatePlan(id: Long, change: (BreedTarget) -> BreedTarget) {
+        savePlans(_plans.value.map { if (it.id == id) it.copy(target = change(it.target)) else it })
+    }
+
+    fun deletePlan(id: Long): Pair<BreedPlanSpec, Int>? {
+        val list = _plans.value
+        val i = list.indexOfFirst { it.id == id }
+        if (i < 0) return null
+        savePlans(list.filterIndexed { j, _ -> j != i })
+        return list[i] to i
+    }
+
+    fun restorePlan(p: BreedPlanSpec, index: Int) {
+        if (_plans.value.any { it.id == p.id }) return
+        savePlans(_plans.value.toMutableList().also { it.add(index.coerceIn(0, it.size), p) })
+    }
+
+    /** Los objetos para criar que tienes, por juego (la Piedra Eterna, los recios). */
+    private val _breedItems = MutableStateFlow(StateCodec.decodeBreedItems(prefs.getString(KEY_BREED_ITEMS, null)))
+    val breedItems: StateFlow<Map<String, Set<String>>> = _breedItems.asStateFlow()
+
+    fun toggleBreedItem(game: String, key: String) {
+        val cur = _breedItems.value[game].orEmpty()
+        val next = if (key in cur) cur - key else cur + key
+        val m = if (next.isEmpty()) _breedItems.value - game else _breedItems.value + (game to next)
+        _breedItems.value = m
+        prefs.edit().putString(KEY_BREED_ITEMS, StateCodec.encodeBreedItems(m)).apply()
+    }
+
+    /** Lo que tardas en cada cosa (las suposiciones del plan). */
+    private val _breedTimes = MutableStateFlow(StateCodec.decodeBreedTimes(prefs.getString(KEY_BREED_TIMES, null)))
+    val breedTimes: StateFlow<BreedTimes> = _breedTimes.asStateFlow()
+
+    fun setBreedTimes(t: BreedTimes) {
+        _breedTimes.value = t
+        prefs.edit().putString(KEY_BREED_TIMES, StateCodec.encodeBreedTimes(t)).apply()
+    }
+
+    /**
+     * Uno tuyo conseguido siguiendo el plan ("Ya lo tengo"): a Tus Pokémon con
+     * lo que se sabe de él; el plan lo cuenta al momento. Su id.
+     */
+    fun addMine(mon: Int, gender: Char?, nature: Nature?, ability: Int?, ivs: List<Int>?, moves: List<Int>, otherOt: Boolean): Long {
+        val id = freshBuildId()
+        val b = Build(
+            id = id,
+            mon = mon,
+            mine = true,
+            level = 5,
+            gender = gender,
+            nature = nature,
+            ability = ability,
+            ivs = ivs?.takeIf { it.size == 6 } ?: Build(id = id, mon = mon).ivs,
+            ivsKnown = ivs != null,
+            moves = moves.take(4) + List(4 - moves.take(4).size) { null },
+            otherOt = otherOt,
+        )
+        saveBuilds(listOf(b) + _builds.value)
+        return id
+    }
+
+    /** El plan que se mira (el de su página). */
+    private val _openPlan = MutableStateFlow<Long?>(null)
+
+    fun openPlan(id: Long?) {
+        _openPlan.value = id
+    }
+
+    private val _planBusy = MutableStateFlow(false)
+
+    /** Se está calculando el plan (tras un cambio). */
+    val planBusy: StateFlow<Boolean> = _planBusy.asStateFlow()
+
+    private class PlanArgs(
+        val dex: Dex,
+        val ctx: GameContext,
+        val mons: List<Mon>,
+        val ls: Learnsets?,
+        val gm: GameMoves?,
+        val builds: List<Build>,
+        val spec: BreedPlanSpec?,
+        val items: Map<String, Set<String>>,
+        val badges: Map<String, Int>,
+        val times: BreedTimes,
+    )
+
+    /** El plan abierto, calculado (con su id); se recalcula al cambiar algo (lo que quieres, lo que tienes...). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val planResult: StateFlow<Pair<Long, BreedPlan>?> = combine(
+        combine(_dex.filterNotNull(), _context, mons) { d, c, ms -> Triple(d, c, ms) },
+        combine(_learnsets, gameMoves, _builds) { ls, g, b -> Triple(ls, g, b) },
+        combine(_plans, _openPlan) { ps, id -> id?.let { i -> ps.firstOrNull { it.id == i } } },
+        combine(_breedItems, _badges, _breedTimes) { it, b, t -> Triple(it, b, t) },
+    ) { a, b, spec, c -> PlanArgs(a.first, a.second, a.third, b.first, b.second, b.third, spec, c.first, c.second, c.third) }
+        .mapLatest { args ->
+            val spec = args.spec ?: return@mapLatest null
+            _planBusy.value = true
+            try {
+                spec.id to computePlan(args, spec)
+            } finally {
+                _planBusy.value = false
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private fun computePlan(a: PlanArgs, spec: BreedPlanSpec): BreedPlan {
+        val gameKey = a.ctx.game
+        val game = gameKey?.let { a.dex.games[it] }
+        if (gameKey == null || game == null || a.mons.isEmpty()) {
+            return BreedPlan(spec.target, null, emptyList(), emptyList(), emptyList(),
+                listOf("El plan es de un juego: elige Pokémon Blanco o Pokémon Perla arriba."), emptyList())
+        }
+        val byId = a.mons.associateBy { it.id }
+        val owned = a.builds.filter { it.mine }.mapNotNull { b ->
+            val m = byId[b.mon] ?: return@mapNotNull null
+            OwnedMon(
+                buildId = b.id,
+                mon = m,
+                label = b.nick ?: m.name,
+                gender = b.gender ?: when (m.genderRate) {
+                    -1 -> 'N'
+                    0 -> 'M'
+                    8 -> 'F'
+                    else -> null
+                },
+                nature = b.nature,
+                ability = b.ability ?: m.abilities.firstOrNull()?.id,
+                ivs = if (b.ivsKnown) b.ivs else null,
+                moves = b.moves.filterNotNull().toSet(),
+                otherOt = b.otherOt,
+            )
+        }
+        return BreedPlanner.plan(
+            PlanInput(
+                dex = a.dex,
+                gameKey = gameKey,
+                game = game,
+                mons = a.mons,
+                learnsets = a.ls,
+                gameMoves = a.gm,
+                target = spec.target,
+                owned = owned,
+                items = a.items[gameKey].orEmpty(),
+                badges = a.badges[gameKey],
+                times = a.times,
+                month = java.time.LocalDate.now().monthValue,
+            ),
+        )
+    }
+
     /** Contar el Ataque y el Ataque Especial en la potencia final (se guarda). */
     private val _buildStatFactor = MutableStateFlow(prefs.getBoolean(KEY_BUILD_STAT_FACTOR, false))
     val buildStatFactor: StateFlow<Boolean> = _buildStatFactor.asStateFlow()
@@ -753,6 +964,9 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_BADGES = "badges"
         const val KEY_ZONE_QUERY = "zoneQuery"
         const val KEY_GAME_TAB = "gameTab"
+        const val KEY_PLANS = "plans"
+        const val KEY_BREED_ITEMS = "breedItems"
+        const val KEY_BREED_TIMES = "breedTimes"
         const val KEY_BUILD_STAT_FACTOR = "buildStatFactor"
         const val KEY_BUILD_SCOPE = "buildScope"
     }

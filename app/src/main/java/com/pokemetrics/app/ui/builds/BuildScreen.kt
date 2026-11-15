@@ -131,6 +131,8 @@ fun BuildScreen(
     onPickZone: () -> Unit = {},
     /** A la lista de Pokémon con esos tipos (exact: justo esos y ni uno más). */
     onShowTypes: (keys: List<String>, exact: Boolean) -> Unit = { _, _ -> },
+    /** Al plan de cría recién hecho para conseguirlo. */
+    onOpenPlan: (Long) -> Unit = {},
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val badges by vm.badges.collectAsStateWithLifecycle()
@@ -184,6 +186,10 @@ fun BuildScreen(
                                 DropdownMenuItem(text = { Text("Duplicar") }, onClick = {
                                     menu = false
                                     vm.duplicateBuild(id)?.let(onOpenBuild)
+                                })
+                                DropdownMenuItem(text = { Text("Plan para conseguirlo") }, onClick = {
+                                    menu = false
+                                    vm.newPlanFromBuild(id)?.let(onOpenPlan)
                                 })
                                 DropdownMenuItem(
                                     text = { Text(if (build.mine) "Pasar a builds" else "Es mío: llevar sus EVs") },
@@ -259,6 +265,9 @@ fun BuildScreen(
                 )
             }
             if (build.mine && view.gen >= 3) {
+                item { BreedingCard(build, mon, update) }
+            }
+            if (build.mine && view.gen >= 3) {
                 item {
                     EvTrainingCard(
                         build = build,
@@ -319,6 +328,58 @@ fun BuildScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } },
         )
+    }
+}
+
+// ---- Para criar (0.17.0): lo que el plan de cría necesita saber de uno tuyo
+
+/**
+ * De uno tuyo, para los planes de cría: su sexo, si sus IV (los de Stats) son
+ * los de verdad y si es de otro entrenador. Su naturaleza, habilidad y
+ * movimientos, los de arriba y abajo.
+ */
+@Composable
+private fun BreedingCard(build: Build, mon: Mon, update: ((Build) -> Build) -> Unit) {
+    Section("Para criar", subtitle = "Lo que usan los planes de cría (en Partida → Criar)") {
+        if (mon.genderRate in 1..7) {
+            FieldLabel("Sexo")
+            Segmented(
+                listOf<Pair<Char?, String>>(null to "Sin decir", 'M' to "Macho", 'F' to "Hembra"),
+                build.gender,
+                Modifier.fillMaxWidth(),
+            ) { g -> update { it.copy(gender = g) } }
+        } else {
+            Text(
+                when (mon.genderRate) {
+                    -1 -> "Sin sexo."
+                    0 -> "Siempre macho."
+                    else -> "Siempre hembra."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Sus IV son los de verdad", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Los de Stats, comprobados (si no, el plan los da por al azar).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = build.ivsKnown, onCheckedChange = { on -> update { it.copy(ivsKnown = on) } })
+        }
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("De otro entrenador", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "De un intercambio o traído de otro juego: con él salen más huevos.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = build.otherOt, onCheckedChange = { on -> update { it.copy(otherOt = on) } })
+        }
     }
 }
 
@@ -927,7 +988,11 @@ private fun NatureDialog(current: Nature?, onPick: (Nature?) -> Unit, onDismiss:
  * las neutras.
  */
 @Composable
-internal fun NatureGrid(current: Nature?, onPick: (Nature) -> Unit) {
+internal fun NatureGrid(current: Nature?, onPick: (Nature) -> Unit) = NatureGrid({ it == current }, onPick)
+
+/** La rejilla de naturalezas con varias marcadas (las que te valen, en un plan de cría). */
+@Composable
+internal fun NatureGrid(isOn: (Nature) -> Boolean, onPick: (Nature) -> Unit, note: Boolean = true) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -959,7 +1024,7 @@ internal fun NatureGrid(current: Nature?, onPick: (Nature) -> Unit) {
                     textAlign = TextAlign.Center,
                 )
                 row.forEach { n ->
-                    val on = n == current
+                    val on = isOn(n)
                     Box(
                         Modifier
                             .weight(1f)
@@ -993,12 +1058,14 @@ internal fun NatureGrid(current: Nature?, onPick: (Nature) -> Unit) {
                 }
             }
         }
-        Text(
-            "Filas: el stat que sube un 10 %; columnas: el que baja. En la diagonal, las neutras.",
-            Modifier.padding(top = 8.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (note) {
+            Text(
+                "Filas: el stat que sube un 10 %; columnas: el que baja. En la diagonal, las neutras.",
+                Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

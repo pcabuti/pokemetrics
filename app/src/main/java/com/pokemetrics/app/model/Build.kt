@@ -90,6 +90,12 @@ data class Build(
     val evLog: List<EvStep> = emptyList(),
     /** Los EVs a los que va (0.16.1; null: sin objetivo): avisa al llegar y si uno se pasa. */
     val evGoal: List<Int>? = null,
+    /** Su sexo, de los tuyos (0.17.0, para criar): 'M', 'F' o null (sin decir). */
+    val gender: Char? = null,
+    /** Sus IV son los de verdad (comprobados), no los de un build (0.17.0). */
+    val ivsKnown: Boolean = false,
+    /** De otro entrenador (otro ID): con él salen más huevos (0.17.0). */
+    val otherOt: Boolean = false,
 ) {
     val evTotal: Int get() = evs.sum()
 

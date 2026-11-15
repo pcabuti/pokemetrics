@@ -1,0 +1,1062 @@
+package com.pokemetrics.app.ui.game
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pokemetrics.app.model.BreedItems
+import com.pokemetrics.app.model.BreedPlan
+import com.pokemetrics.app.model.BreedPlanner
+import com.pokemetrics.app.model.BreedRules
+import com.pokemetrics.app.model.BreedTarget
+import com.pokemetrics.app.model.BreedTimes
+import com.pokemetrics.app.model.Dex
+import com.pokemetrics.app.model.GameContext
+import com.pokemetrics.app.model.IvRange
+import com.pokemetrics.app.model.Mon
+import com.pokemetrics.app.model.MonLearnWay
+import com.pokemetrics.app.model.MonRoute
+import com.pokemetrics.app.model.Nature
+import com.pokemetrics.app.model.PlanOption
+import com.pokemetrics.app.model.PlanStep
+import com.pokemetrics.app.model.Progress
+import com.pokemetrics.app.model.Sprites
+import com.pokemetrics.app.model.StepKind
+import com.pokemetrics.app.model.TextSearch
+import com.pokemetrics.app.ui.DexViewModel
+import com.pokemetrics.app.ui.builds.MonSearch
+import com.pokemetrics.app.ui.builds.NatureGrid
+import com.pokemetrics.app.ui.builds.NumberField
+import com.pokemetrics.app.ui.components.FieldLabel
+import com.pokemetrics.app.ui.components.MedalTrack
+import com.pokemetrics.app.ui.components.Pill
+import com.pokemetrics.app.ui.components.PokeImage
+import com.pokemetrics.app.ui.components.Section
+import com.pokemetrics.app.ui.components.TitleAction
+import com.pokemetrics.app.ui.components.Segmented
+import com.pokemetrics.app.ui.theme.tabular
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val STATS = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
+
+/** Lo que se ofrece en cada stat: da igual, 31, de 30, 25 o 20 para arriba, y 0 (Espacio Raro). */
+private val IV_PRESETS = listOf(
+    IvRange.ANY to "—",
+    IvRange.PERFECT to "31",
+    IvRange(30, 31) to "≥30",
+    IvRange(25, 31) to "≥25",
+    IvRange(20, 31) to "≥20",
+    IvRange.ZERO to "0",
+)
+
+/**
+ * La página de un plan de cría (0.17.0): lo que quieres (Pokémon, sexo,
+ * naturalezas que te valen, habilidad, IV con lo que te conformas y
+ * movimientos), lo que tienes (medallas, objetos, tus Pokémon) y el plan: el
+ * tiempo esperado, los pasos en orden con su probabilidad y su tiempo, qué
+ * crías quedarse, las otras formas, lo que te cuesta cada condición y lo que
+ * se supone que tardas en cada cosa. Cada paso se marca hecho apuntando lo
+ * conseguido en Tus Pokémon: el plan se rehace con ello.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PlanScreen(
+    vm: DexViewModel,
+    id: Long,
+    onBack: () -> Unit,
+    onOpenZone: (Int) -> Unit,
+    onOpenMon: (Int) -> Unit,
+) {
+    val dex by vm.dex.collectAsStateWithLifecycle()
+    val ctx by vm.context.collectAsStateWithLifecycle()
+    val mons by vm.mons.collectAsStateWithLifecycle()
+    val plans by vm.plans.collectAsStateWithLifecycle()
+    val result by vm.planResult.collectAsStateWithLifecycle()
+    val busy by vm.planBusy.collectAsStateWithLifecycle()
+    val items by vm.breedItems.collectAsStateWithLifecycle()
+    val badges by vm.badges.collectAsStateWithLifecycle()
+    val times by vm.breedTimes.collectAsStateWithLifecycle()
+    val learnerRoutes by vm.learnerRoutes.collectAsStateWithLifecycle()
+    var menu by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf<AddPrefill?>(null) }
+
+    DisposableEffect(id) {
+        vm.openPlan(id)
+        onDispose { vm.openPlan(null) }
+    }
+    val spec = plans.firstOrNull { it.id == id }
+    val d = dex
+    val byId = remember(mons) { mons.associateBy { it.id } }
+    val target = spec?.target
+    val mon = target?.let { byId[it.mon] }
+    val plan = result?.takeIf { it.first == id }?.second
+    val game = ctx.game
+    val update: ((BreedTarget) -> BreedTarget) -> Unit = { change -> vm.updatePlan(id, change) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás") }
+                },
+                title = {
+                    Column {
+                        Text(
+                            mon?.displayName ?: "Plan",
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (d != null) {
+                            Text(
+                                "Plan de cría · ${ctx.label(d)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Más") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text("Borrar el plan") }, onClick = {
+                                menu = false
+                                vm.deletePlan(id)
+                                onBack()
+                            })
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (d == null || mons.isEmpty() || spec == null || target == null) {
+            Box(
+                Modifier
+                    .padding(padding)
+                    .fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (spec == null && d != null) Text("Este plan ya no existe.") else CircularProgressIndicator()
+            }
+            return@Scaffold
+        }
+        // Lo que puede tener el Pokémon (para elegir movimientos): se calcula aparte.
+        val routes by produceState<Map<Int, List<MonRoute>>?>(null, mon?.id, learnerRoutes) {
+            val r = learnerRoutes
+            val m = mon
+            value = if (r == null || m == null) null else withContext(Dispatchers.Default) { r(m.id) }
+        }
+        val gen = mon?.gen ?: 5
+        LazyColumn(
+            Modifier
+                .padding(padding)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "quieres") {
+                TargetCard(target, mon, mons, d, routes, gen, update)
+            }
+            item(key = "tienes") {
+                HaveCard(
+                    game = game,
+                    gameName = ctx.label(d),
+                    items = game?.let { items[it] }.orEmpty(),
+                    badges = game?.let { badges[it] },
+                    gen = gen,
+                    onBadges = { step -> game?.let { vm.setBadges(it, step) } },
+                    onItem = { key -> game?.let { vm.toggleBreedItem(it, key) } },
+                    onAdd = { adding = AddPrefill(null, null, emptyList()) },
+                )
+            }
+            item(key = "plan") { PlanHeader(plan, busy) }
+            val best = plan?.best
+            if (best != null) {
+                itemsIndexed(best.steps, key = { i, s -> "paso$i-${s.title}" }) { i, s ->
+                    StepCard(
+                        n = i + 1,
+                        step = s,
+                        option = best,
+                        onZone = s.zone?.let { z -> { onOpenZone(z) } },
+                        onMon = s.mon?.let { m -> { onOpenMon(m) } },
+                        onDone = doneAction(s, target, mon, plan) { prefill -> adding = prefill }
+                            ?: if (s.kind == StepKind.ITEM && game != null) ({ vm.toggleBreedItem(game, BreedItems.EVERSTONE) }) else null,
+                        doneLabel = when (s.kind) {
+                            StepKind.ITEM -> "Ya la tengo"
+                            StepKind.BREED -> "Apuntar una cría buena"
+                            else -> "Ya lo tengo"
+                        },
+                    )
+                }
+            }
+            if (plan != null && plan.later.isNotEmpty()) {
+                item(key = "despues") { LaterCard(plan.later, (best?.steps?.size ?: 0) + 1) }
+            }
+            if (plan != null && plan.others.isNotEmpty()) {
+                item(key = "otras") { OthersCard(best, plan.others) }
+            }
+            if (plan != null && plan.costs.isNotEmpty() && best != null) {
+                item(key = "cuesta") { CostsCard(best.seconds, plan) }
+            }
+            if (plan != null && plan.notes.isNotEmpty()) {
+                item(key = "notas") { NotesCard(plan.notes) }
+            }
+            item(key = "tardas") { TimesCard(times, vm::setBreedTimes) }
+            item(key = "como") { HowCard(gen) }
+        }
+    }
+
+    adding?.let { pre ->
+        AddMineDialog(
+            prefill = pre,
+            mons = mons,
+            gen = mon?.gen ?: 5,
+            onDismiss = { adding = null },
+            onSave = { m, g, n, ivs, moves, other ->
+                vm.addMine(m, g, n, null, ivs, moves, other)
+                adding = null
+            },
+        )
+    }
+}
+
+/** Lo que se rellena de primeras al apuntar algo conseguido. */
+internal data class AddPrefill(val mon: Int?, val gender: Char?, val moves: List<Int>)
+
+/** "Ya lo tengo" de un paso: apuntar en Tus Pokémon lo atrapado o la cría (con lo que se sabe de primeras). */
+private fun doneAction(s: PlanStep, target: BreedTarget, mon: Mon?, plan: BreedPlan?, open: (AddPrefill) -> Unit): (() -> Unit)? {
+    val gender = when {
+        "♀" in s.title -> 'F'
+        "♂" in s.title -> 'M'
+        else -> null
+    }
+    return when (s.kind) {
+        StepKind.CATCH, StepKind.FATHER -> ({
+            // El padre de los movimientos huevo, con ellos ya sabidos.
+            val moves = if (s.kind == StepKind.FATHER) plan?.eggMoves.orEmpty() else emptyList()
+            open(AddPrefill(s.mon, gender, moves))
+        })
+        StepKind.BREED -> ({ open(AddPrefill(s.mon ?: mon?.id, null, emptyList())) })
+        else -> null
+    }
+}
+
+// ---- Lo que quieres
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TargetCard(
+    target: BreedTarget,
+    mon: Mon?,
+    mons: List<Mon>,
+    dex: Dex,
+    routes: Map<Int, List<MonRoute>>?,
+    gen: Int,
+    update: ((BreedTarget) -> BreedTarget) -> Unit,
+) {
+    var changing by rememberSaveable { mutableStateOf(false) }
+    var pickingMoves by remember { mutableStateOf(false) }
+    Section("Lo que quieres", subtitle = "El Pokémon exacto: lo que no te importa, déjalo en «da igual»") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PokeImage(Sprites.icon(target.mon, mon?.gen ?: 5), Modifier.size(44.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                mon?.displayName ?: dex.byId[target.mon]?.n ?: "?",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            TextButton(onClick = { changing = !changing }) { Text(if (changing) "Cancelar" else "Cambiar") }
+        }
+        if (changing) {
+            MonSearch(mons, placeholder = "Otro Pokémon: nombre o número") { m ->
+                update { it.copy(mon = m.id, ability = null, moves = emptyList()) }
+                changing = false
+            }
+        }
+        if (mon == null) {
+            Text("No está en este juego.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            return@Section
+        }
+
+        // Sexo.
+        val sexes = buildList<Pair<Char?, String>> {
+            add(null to "Da igual")
+            if (mon.genderRate in 0..7) add('M' to "Macho")
+            if (mon.genderRate in 1..8) add('F' to "Hembra")
+        }
+        if (sexes.size > 1) {
+            FieldLabel("Sexo")
+            Segmented(sexes, target.gender, Modifier.fillMaxWidth()) { g -> update { it.copy(gender = g) } }
+        }
+
+        // Naturaleza.
+        FieldLabel(
+            "Naturaleza",
+            hint = if (target.natures.isEmpty()) "Cualquiera. Toca las que te valen (varias, si te conformas con otras)."
+            else "Te valen: " + target.natures.sortedBy { it.ordinal }.joinToString(", ") { it.label } + ".",
+        )
+        NatureGrid({ it in target.natures }, { n ->
+            update { t -> t.copy(natures = if (n in t.natures) t.natures - n else t.natures + n) }
+        }, note = false)
+        if (target.natures.isNotEmpty()) {
+            TextButton(onClick = { update { it.copy(natures = emptySet()) } }) { Text("Cualquier naturaleza") }
+        }
+
+        // Habilidad.
+        val abilities = mon.abilities.distinctBy { it.id }
+        if (abilities.size > 1 || abilities.any { it.hidden }) {
+            FieldLabel("Habilidad")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pill("Da igual", target.ability == null) { update { it.copy(ability = null) } }
+                abilities.forEach { a ->
+                    Pill(a.name + if (a.hidden) " (oculta)" else "", target.ability == a.id) {
+                        update { it.copy(ability = if (it.ability == a.id) null else a.id) }
+                    }
+                }
+            }
+        }
+
+        // IV.
+        FieldLabel("IV", hint = "Con lo que te conformas en cada stat. Cada cosa que pides multiplica el tiempo: abajo ves cuánto.")
+        target.ivs.forEachIndexed { s, r ->
+            IvRow(STATS[s], r) { nr -> update { t -> t.copy(ivs = t.ivs.toMutableList().also { it[s] = nr }) } }
+        }
+
+        // Movimientos.
+        FieldLabel(
+            "Movimientos",
+            hint = "Los que vienen en el huevo deciden el padre; los demás se los enseñas después.",
+        )
+        target.moves.forEach { mv ->
+            val r = routes?.get(mv)?.firstOrNull { it.inGame }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(dex.moveName(mv), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    r?.let { routeShort(it) } ?: if (routes == null) "…" else "no en este juego",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (r?.way == MonLearnWay.EGG) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (r?.way == MonLearnWay.EGG) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                IconButton(onClick = { update { it.copy(moves = it.moves - mv) } }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Quitar ${dex.moveName(mv)}")
+                }
+            }
+        }
+        if (target.moves.size < 4) {
+            OutlinedButton(onClick = { pickingMoves = true }, enabled = routes != null) { Text("Añadir un movimiento") }
+        }
+    }
+    if (pickingMoves && routes != null) {
+        MovePickDialog(routes, dex, target.moves, onDismiss = { pickingMoves = false }) { mv ->
+            update { it.copy(moves = (it.moves + mv).distinct().take(4)) }
+            pickingMoves = false
+        }
+    }
+}
+
+private fun routeShort(r: MonRoute): String = when (r.way) {
+    MonLearnWay.EGG -> "Huevo" + (r.father?.let { " (♂ ${it.name})" } ?: "")
+    MonLearnWay.LEVEL -> r.level?.let { "Nv. $it" } ?: "Forma"
+    MonLearnWay.MACHINE -> r.machine ?: "MT/MO"
+    MonLearnWay.TUTOR -> "Tutor"
+    MonLearnWay.PREVO -> "Preev." + (r.via?.let { " ${it.name}" } ?: "")
+}
+
+/** Un stat: da igual, 31, ≥30, ≥25, ≥20 o 0 (y, si viene de un build, el suyo). */
+@Composable
+private fun IvRow(label: String, current: IvRange, onPick: (IvRange) -> Unit) {
+    val options = IV_PRESETS.toMutableList()
+    if (options.none { it.first == current }) options.add(current to current.label.replace(" ", ""))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            Modifier.width(40.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        options.forEach { (r, text) ->
+            val on = r == current
+            Box(
+                Modifier
+                    .weight(1f)
+                    .padding(2.dp)
+                    .heightIn(min = 34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        when {
+                            on -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                    )
+                    .clickable { onPick(r) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+/** Elegir un movimiento de los que puede tener (con cómo lo tiene en el juego). */
+@Composable
+private fun MovePickDialog(
+    routes: Map<Int, List<MonRoute>>,
+    dex: Dex,
+    chosen: List<Int>,
+    onDismiss: () -> Unit,
+    onPick: (Int) -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    val all = remember(routes) {
+        routes.mapNotNull { (mv, l) -> l.firstOrNull { it.inGame }?.let { mv to it } }
+            .sortedBy { dex.moveName(it.first) }
+    }
+    val needle = TextSearch.normalize(text)
+    val shown = all.filter { (mv, _) -> mv !in chosen && (needle.isBlank() || needle in TextSearch.normalize(dex.moveName(mv))) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Añadir un movimiento") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Nombre") },
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(shown, key = { it.first }) { (mv, r) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onPick(mv) }
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(dex.moveName(mv), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                routeShort(r),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (r.way == MonLearnWay.EGG) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+    )
+}
+
+// ---- Lo que tienes
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HaveCard(
+    game: String?,
+    gameName: String,
+    items: Set<String>,
+    badges: Int?,
+    gen: Int,
+    onBadges: (Int?) -> Unit,
+    onItem: (String) -> Unit,
+    onAdd: () -> Unit,
+) {
+    Section("Lo que tienes", subtitle = "Lo cuenta todo: tus medallas, tus objetos y Tus Pokémon (con su sexo, naturaleza e IV)") {
+        if (game == null) {
+            Text("Elige un juego arriba (Blanco o Perla).", style = MaterialTheme.typography.bodyMedium)
+            return@Section
+        }
+        FieldLabel("Tus medallas en $gameName")
+        MedalTrack(badges, Progress.FINISHED, onSelect = onBadges)
+        Text(
+            when (badges) {
+                null -> "Sin decir: cuenta con todo, también lo de después de la historia."
+                Progress.FINISHED -> "Historia acabada."
+                else -> "${Progress.label(badges)}: lo que aún no alcanzas sale marcado."
+            },
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FieldLabel(
+            "Objetos",
+            hint = if (BreedRules.of(gen).powerItems) "Los recios pasan su IV a la cría (16 PB cada uno en el Metro Batalla)."
+            else "En Perla los objetos recios no pasan IV (eso llega en HeartGold/SoulSilver).",
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill(BreedItems.name(BreedItems.EVERSTONE), BreedItems.EVERSTONE in items) { onItem(BreedItems.EVERSTONE) }
+            if (BreedRules.of(gen).powerItems) {
+                BreedItems.POWER.forEachIndexed { s, key ->
+                    Pill("${BreedItems.name(key)} (${STATS[s]})", key in items) { onItem(key) }
+                }
+            }
+        }
+        FieldLabel("Tus Pokémon")
+        Text(
+            "Los de Tus Pokémon (en Partida) cuentan solos: los que pueden ser padres, un Ditto, uno con Cuerpo Llama, Sincronía o Gran Encanto para ir delante.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(onClick = onAdd) { Text("Apuntar uno que tengo") }
+    }
+}
+
+// ---- El plan
+
+@Composable
+private fun PlanHeader(plan: BreedPlan?, busy: Boolean) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(Modifier.padding(16.dp).animateContentSize()) {
+            Text("El plan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            if (busy) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            when {
+                plan == null -> Text(
+                    "Calculando la forma más rápida…",
+                    Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                plan.problems.isNotEmpty() && plan.best == null -> plan.problems.forEach {
+                    Text(it, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+                else -> {
+                    val best = plan.best ?: return@Column
+                    if (best.seconds <= 0.0) {
+                        Text(
+                            "¡Ya lo tienes!",
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        return@Column
+                    }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            "≈ " + BreedPlanner.fmtSeconds(best.seconds),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "de media",
+                            Modifier.padding(bottom = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    best.breed?.let { b ->
+                        val extra = best.seconds - (best.steps.firstOrNull { it.kind == StepKind.BREED }?.seconds ?: 0.0)
+                        val p50 = b.p50Seconds?.let { it + extra }
+                        val p90 = b.p90Seconds?.let { it + extra }
+                        if (p50 != null && p90 != null) {
+                            Text(
+                                "La mitad de las veces, en menos de ${BreedPlanner.fmtSeconds(p50)}; 9 de cada 10, en menos de ${BreedPlanner.fmtSeconds(p90)}.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        Text(
+                            "Unos ${BreedPlanner.round(b.eggs)} huevos.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    if (!best.now) {
+                        Text(
+                            "Aún no: ${best.access?.lowercase() ?: "más adelante"} (lo que hace falta sale marcado).",
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    plan.problems.forEach {
+                        Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Text(
+                        "Paso a paso, en orden:",
+                        Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Un paso: su número, su Pokémon, qué hacer, cuánto se tarda (de media) y "Ya lo tengo". */
+@Composable
+private fun StepCard(
+    n: Int,
+    step: PlanStep,
+    option: PlanOption,
+    onZone: (() -> Unit)?,
+    onMon: (() -> Unit)?,
+    onDone: (() -> Unit)?,
+    doneLabel: String,
+) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (step.kind == StepKind.HAVE) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (step.kind == StepKind.HAVE) "✓" else n.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (step.kind == StepKind.HAVE) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                step.mon?.let { m ->
+                    PokeImage(
+                        Sprites.icon(m, 5),
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = onMon != null) { onMon?.invoke() },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    step.title,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (step.seconds > 0) {
+                    Text(
+                        "≈ " + BreedPlanner.fmtSeconds(step.seconds),
+                        style = MaterialTheme.typography.labelLarge.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            step.access?.let {
+                Text(
+                    "Aún no: $it",
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            step.lines.filter { it.isNotBlank() }.forEach { line ->
+                Text(line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (step.kind == StepKind.BREED) {
+                option.breed?.let { b ->
+                    if (b.rules.isNotEmpty()) {
+                        Text(
+                            "Qué crías quedarte",
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        b.rules.forEach { r ->
+                            Text("• $r", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+            if (onZone != null || onDone != null) {
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (onZone != null) TextButton(onClick = onZone) { Text("Ver la zona") }
+                    if (onDone != null) TextButton(onClick = onDone) { Text(doneLabel) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LaterCard(steps: List<PlanStep>, start: Int) {
+    Section("Después", subtitle = "Lo que no viene en el huevo") {
+        steps.forEachIndexed { i, s ->
+            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                Text(
+                    "${start + i}.",
+                    Modifier.width(28.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(s.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    (listOfNotNull(s.access?.let { "Aún no: $it" }) + s.lines).forEach {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OthersCard(best: PlanOption?, others: List<PlanOption>) {
+    Section("Otras formas", subtitle = "De la más rápida a la más lenta; lo que aún no puedes, al final") {
+        others.forEach { o ->
+            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(o.label.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium)
+                    if (!o.now) {
+                        Text("Aún no: ${o.access ?: "más adelante"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("≈ " + BreedPlanner.fmtSeconds(o.seconds), style = MaterialTheme.typography.labelLarge.tabular(), fontWeight = FontWeight.SemiBold)
+                    if (best != null && best.seconds > 0) {
+                        val more = o.seconds - best.seconds
+                        Text(
+                            if (more >= 0) "+" + BreedPlanner.fmtSeconds(more) else "−" + BreedPlanner.fmtSeconds(-more),
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Lo que te cuesta cada condición: el tiempo si no la pidieras (con la misma pareja). */
+@Composable
+private fun CostsCard(total: Double, plan: BreedPlan) {
+    Section("Lo que te cuesta cada cosa", subtitle = "El tiempo si no la pidieras; lo que más ahorra, primero") {
+        val max = plan.costs.maxOfOrNull { (total - it.without).coerceAtLeast(0.0) }?.takeIf { it > 0 } ?: 1.0
+        plan.costs.sortedByDescending { total - it.without }.forEach { c ->
+            val save = (total - c.without).coerceAtLeast(0.0)
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (save < 60) "casi nada" else "−" + BreedPlanner.fmtSeconds(save),
+                        style = MaterialTheme.typography.labelLarge.tabular(),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Box(
+                    Modifier
+                        .padding(top = 3.dp)
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth((save / max).toFloat().coerceIn(0f, 1f))
+                            .height(6.dp)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+                Text(
+                    "Sin eso: ≈ " + BreedPlanner.fmtSeconds(c.without),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotesCard(notes: List<String>) {
+    Section("A tener en cuenta") {
+        notes.forEach { Text("• $it", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodyMedium) }
+    }
+}
+
+/** Lo que tardas en cada cosa (las suposiciones): se cambian y el plan se rehace. */
+@Composable
+private fun TimesCard(times: BreedTimes, onChange: (BreedTimes) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Section(
+        "Lo que tardas",
+        subtitle = "Lo que se supone; cámbialo si tú vas más rápido o más lento",
+        action = { TitleAction(if (open) "Plegar" else "Cambiar") { open = !open } },
+    ) {
+        if (!open) {
+            Text(
+                "Bici a ${times.bikeStepsPerSecond.toInt()} pasos/s · ${times.encounterSeconds} s por salvaje · ${times.checkSeconds} s por mirar unos IV…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Section
+        }
+        TimeRow("Pasos por segundo en bici", "Contando giros y paradas (en línea recta van más).", times.bikeStepsPerSecond.toInt(), 1..30) {
+            onChange(times.copy(bikeStepsPerSecond = it.toDouble()))
+        }
+        TimeRow("Buscar un salvaje y huir (s)", null, times.encounterSeconds, 1..600) { onChange(times.copy(encounterSeconds = it)) }
+        TimeRow("Dejarlo a punto para atraparlo (s)", "Bajarle los PS, sin contar las bolas.", times.catchSeconds, 0..600) { onChange(times.copy(catchSeconds = it)) }
+        TimeRow("Cada bola (s)", null, times.ballSeconds, 1..120) { onChange(times.copy(ballSeconds = it)) }
+        TimeRow("Cada huevo (s)", "Recogerlo, verlo nacer y soltar la cría que no sirve.", times.eggSeconds, 0..600) { onChange(times.copy(eggSeconds = it)) }
+        TimeRow("Saber los IV de uno (s)", "Una cría o un salvaje que puede servir.", times.checkSeconds, 0..1800) { onChange(times.copy(checkSeconds = it)) }
+        TimeRow("Cambiar un padre (s)", null, times.swapSeconds, 0..600) { onChange(times.copy(swapSeconds = it)) }
+        TimeRow("Subir un nivel (s)", "A un padre que tiene que aprender un movimiento.", times.levelSeconds, 0..1800) { onChange(times.copy(levelSeconds = it)) }
+        TextButton(onClick = { onChange(BreedTimes.DEFAULT) }) { Text("Volver a lo de antes") }
+    }
+}
+
+@Composable
+private fun TimeRow(label: String, hint: String?, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Spacer(Modifier.width(8.dp))
+        NumberField(value, range, Modifier.width(72.dp), onChange)
+    }
+}
+
+/** Cómo se calcula: las reglas de la cría del juego, en corto. */
+@Composable
+private fun HowCard(gen: Int) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Section(
+        "Cómo lo calculo",
+        action = { TitleAction(if (open) "Plegar" else "Ver todo") { open = !open } },
+    ) {
+        val white = gen >= 5
+        val lines = buildList {
+            add(
+                if (white) "IV: cada cría hereda 3 stats distintos, cada uno de un padre al azar; los otros 3, al azar (1 de 32 cada valor). Con un objeto recio, ese stat viene de quien lo lleva y luego 2 más."
+                else "IV: en Perla se tiran 3 stats (el 2.º nunca los PS, el 3.º ni PS ni Defensa) y se pueden repetir: los PS y la Defensa se heredan menos. Los objetos recios no cuentan.",
+            )
+            add(
+                if (white) "Naturaleza: con la Piedra Eterna, la del que la lleva la mitad de las veces (cualquiera de los dos)."
+                else "Naturaleza: con la Piedra Eterna en la madre o en el Ditto, la suya la mitad de las veces.",
+            )
+            add("Habilidad: de las dos normales, mitad y mitad.")
+            add("Huevos: cada 256 pasos, un 50 % (misma especie), 70 % (y de otro entrenador) o 20 % (otra especie o Ditto, del mismo entrenador).")
+            add(
+                "Nacer: ciclos de ${BreedRules.of(gen).stepsPerCycle} pasos" + (if (!white) " (y uno de más)" else "") +
+                    "; con Cuerpo Llama o Escudo Magma en el equipo, la mitad. Van 5 huevos a la vez.",
+            )
+            add("Capturas: la fórmula del juego con Ultra Ball a 1 PS; las zonas, con lo que sale en cada una (la estación de este mes en Blanco, la hora que quieras en Perla).")
+            add("La cría se resuelve entera: desde cada pareja de padres posible, cuánto falta de media si siempre haces lo mejor con cada cría (quedártela en lugar de la madre o del padre, o soltarla) y dónde poner la piedra y el recio. Luego, miles de partidas simuladas para la mitad y los 9 de cada 10.")
+            add("Fuentes: PokéFinder (el generador del juego), Bulbapedia, Smogon, The Cave of Dragonflies, Serebii y WikiDex.")
+        }
+        if (!open) {
+            Text(lines.first(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            return@Section
+        }
+        lines.forEach { Text(it, Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodyMedium) }
+    }
+}
+
+// ---- Apuntar lo conseguido
+
+/**
+ * Apuntar un Pokémon tuyo (lo atrapado o una cría): Pokémon, sexo,
+ * naturaleza, sus IV si los sabes y si es de otro entrenador. Va a Tus Pokémon.
+ */
+@Composable
+internal fun AddMineDialog(
+    prefill: AddPrefill,
+    mons: List<Mon>,
+    gen: Int,
+    onDismiss: () -> Unit,
+    onSave: (mon: Int, gender: Char?, nature: Nature?, ivs: List<Int>?, moves: List<Int>, otherOt: Boolean) -> Unit,
+) {
+    var monId by remember { mutableStateOf(prefill.mon) }
+    var gender by remember { mutableStateOf(prefill.gender) }
+    var nature by remember { mutableStateOf<Nature?>(null) }
+    var knowIvs by remember { mutableStateOf(false) }
+    var ivs by remember { mutableStateOf(List(6) { 31 }) }
+    var other by remember { mutableStateOf(false) }
+    val mon = monId?.let { id -> mons.firstOrNull { it.id == id } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Apuntar uno tuyo") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (mon == null) {
+                    MonSearch(mons, placeholder = "Qué Pokémon: nombre o número", max = 5) { m -> monId = m.id }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PokeImage(Sprites.icon(mon.id, mon.gen), Modifier.size(40.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(mon.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        TextButton(onClick = { monId = null }) { Text("Otro") }
+                    }
+                    if (mon.genderRate in 1..7) {
+                        FieldLabel("Sexo")
+                        Segmented(listOf<Pair<Char?, String>>(null to "No sé", 'M' to "Macho", 'F' to "Hembra"), gender, Modifier.fillMaxWidth()) { gender = it }
+                    }
+                }
+                FieldLabel("Naturaleza", hint = nature?.label ?: "Toca la suya.")
+                NatureGrid(nature) { n -> nature = if (nature == n) null else n }
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sé sus IV", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(checked = knowIvs, onCheckedChange = { knowIvs = it })
+                }
+                if (knowIvs) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        STATS.forEachIndexed { s, name ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                NumberField(ivs[s], 0..31, Modifier.fillMaxWidth()) { v -> ivs = ivs.toMutableList().also { it[s] = v } }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        "Si no, mándame capturas y te los calculo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("De otro entrenador", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "De un intercambio o traído de otro juego: con él salen más huevos.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = other, onCheckedChange = { other = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = mon != null,
+                onClick = {
+                    if (mon != null) {
+                        val g = when (mon.genderRate) {
+                            0 -> 'M'
+                            8 -> 'F'
+                            -1 -> null
+                            else -> gender
+                        }
+                        onSave(mon.id, g, nature, if (knowIvs) ivs else null, prefill.moves, other)
+                    }
+                },
+            ) { Text("Apuntar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/** El resumen de un plan en la lista: naturaleza, IV que pide y movimientos. */
+internal fun planSummary(t: BreedTarget, dex: Dex): String = buildList {
+    when (t.gender) {
+        'M' -> add("macho")
+        'F' -> add("hembra")
+    }
+    if (t.natures.isNotEmpty()) add(t.natures.sortedBy { it.ordinal }.joinToString("/") { it.label })
+    t.ability?.let { add(dex.abilityName(it)) }
+    val ivs = t.ivs.mapIndexedNotNull { i, r -> if (r.any) null else "${STATS[i]} ${r.label}" }
+    if (ivs.isNotEmpty()) add(ivs.joinToString(" "))
+    if (t.moves.isNotEmpty()) add(t.moves.joinToString(", ") { dex.moveName(it) })
+}.joinToString(" · ").ifEmpty { "Sin condiciones aún" }
+
+/** Que los juegos sin plan lo digan (con juego del contexto). */
+internal fun planGameNote(ctx: GameContext, dex: Dex): String? =
+    if (ctx.game == null) "Los planes son de un juego: elige Pokémon Blanco o Pokémon Perla arriba (ahora miras ${ctx.label(dex)})." else null
