@@ -41,6 +41,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pokemetrics.app.model.Build
@@ -230,7 +231,7 @@ internal fun EvTrainingCard(
         FieldLabel("Vitaminas, plumas y bayas")
         if (goal != null) {
             Text(
-                "Con su objetivo: resaltados, los que le van bien; en rojo, los que le sobran o le quitan lo que quiere.",
+                "Con su objetivo: resaltados, los que le van bien; tachados, los que le sobran o le quitan lo que quiere.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -538,14 +539,14 @@ private fun DefeatButton(m: Mon, gen: Int, pct: Int?, gain: List<Int>, fit: EvTr
 
 /**
  * Una vitamina, pluma o baya para un stat. Con objetivo: la que le va bien,
- * resaltada; la que le sobra o le quita lo que quiere, en rojo; la que no
- * haría nada, apagada.
+ * resaltada; la que le sobra o le quita lo que quiere, tachada en gris (en rojo
+ * se confundiría con los PS, que son rojos); la que no haría nada, apagada.
  */
 @Composable
 private fun ItemButton(label: String, stat: Int, fit: EvTraining.Fit?, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     val bad = fit == EvTraining.Fit.OVER || fit == EvTraining.Fit.UNWANTED || fit == EvTraining.Fit.LOSES
-    val color = if (bad) MaterialTheme.colorScheme.error else evColor(stat)
+    val color = if (bad) MaterialTheme.colorScheme.onSurfaceVariant else evColor(stat)
     Box(
         modifier
             .height(34.dp)
@@ -554,13 +555,23 @@ private fun ItemButton(label: String, stat: Int, fit: EvTraining.Fit?, modifier:
             .background(if (fit == EvTraining.Fit.GOOD) evColor(stat).copy(alpha = 0.18f) else Color.Transparent)
             .border(
                 if (fit == EvTraining.Fit.GOOD) 2.dp else 1.dp,
-                if (fit == EvTraining.Fit.GOOD || bad) color else color.copy(alpha = 0.6f),
+                when {
+                    fit == EvTraining.Fit.GOOD -> color
+                    bad -> MaterialTheme.colorScheme.outlineVariant
+                    else -> color.copy(alpha = 0.6f)
+                },
                 shape,
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = color)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            textDecoration = if (bad) TextDecoration.LineThrough else null,
+        )
     }
 }
 

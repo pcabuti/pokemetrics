@@ -162,7 +162,7 @@ banco de ideas.
     zona, quién le va bien (borde de su color) y quién le sobra ("te pasas",
     "no lo quieres", en rojo: `EvTraining.fit`; de Claude, 0.16.3: los que le
     van bien, primero, `fitRank`; y lo mismo en las vitaminas, plumas y bayas,
-    `itemFit`: una baya va bien si quita lo que sobra). En la lista, las columnitas
+    `itemFit`: una baya va bien si quita lo que sobra; las malas, tachadas). En la lista, las columnitas
     hasta su objetivo y "faltan N". El formulario (`EvGoalForm`) va aparte
     del diálogo para verlo en las capturas.
     Reglas (`EvTraining`, Bulbapedia "Effort values"/"Vitamin"): Brazal Firme
@@ -830,7 +830,9 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.16.3** (`versionCode` 25; ARREGLO). Su petición (en
+- Versión **0.16.3** (`versionCode` 26; se publicó antes como 25 y se rehízo
+  tras mirar las capturas: las vitaminas que le sobran, tachadas en gris, no
+  en rojo, que se confundía con los PS; ARREGLO). Su petición (en
   castellano): tocar una combinación de la cobertura del build lleva a la
   lista con sus Pokémon (ver "BUILDS"). De Claude: en Tipos solos, a los que
   tienen ese tipo; la lista sin los demás filtros (también desde Defensa); y
