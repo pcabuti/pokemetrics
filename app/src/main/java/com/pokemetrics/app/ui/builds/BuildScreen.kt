@@ -99,9 +99,9 @@ import com.pokemetrics.app.ui.components.hitLabel
 import com.pokemetrics.app.ui.components.statShortNames
 import com.pokemetrics.app.ui.theme.tabular
 import com.pokemetrics.app.ui.types.ShareBar
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToLong
 import kotlin.math.roundToInt
 
 /** El ancho de cada columna de números de la tabla de ataques (×4 … ×¼). */
@@ -1165,6 +1165,8 @@ private class StatLine(
     val value: (ColumnStats) -> Double?,
     val format: (Double) -> String,
     val better: Int,
+    /** Puede pasar de 10.000 (el total por Pokémon): entonces la fila va en miles, para que quepa. */
+    val big: Boolean = false,
 )
 
 private class StatGroup(val title: String, val lines: List<StatLine>)
@@ -1174,7 +1176,7 @@ private val STAT_GROUPS = listOf(
         "Cuánto quita",
         listOf(
             StatLine("Media", { it.mean }, ::roundText, 1),
-            StatLine("Total", { it.total }, ::totalText, 1),
+            StatLine("Total", { it.total }, ::roundText, 1, big = true),
         ),
     ),
     StatGroup(
@@ -1207,15 +1209,8 @@ private val STAT_GROUPS = listOf(
 
 private fun roundText(x: Double): String = x.roundToInt().toString()
 
-/** Un total: con punto de miles desde 10.000 y, desde 100.000, en miles ("162 mil"), para que quepa. */
-private fun totalText(x: Double): String {
-    val n = x.roundToLong()
-    return when {
-        n >= 100_000 -> "${(n + 500) / 1000} mil"
-        n >= 10_000 -> "${n / 1000}.${(n % 1000).toString().padStart(3, '0')}"
-        else -> n.toString()
-    }
-}
+/** En miles, con un decimal: 80.966 → "81,0". */
+private fun thousandsText(x: Double): String = String.format(Locale("es", "ES"), "%.1f", x / 1000)
 
 /**
  * Debajo de la tabla, su estadística: por columna (cada ataque y el mejor),
@@ -1265,6 +1260,9 @@ private fun CoverageStatsBlock(
 @Composable
 private fun StatRow(line: StatLine, stats: List<ColumnStats>) {
     val values = stats.map(line.value)
+    // Los totales grandes (por Pokémon, de cinco o seis cifras) no caben: la fila entera, en miles.
+    val thousands = line.big && values.any { (it ?: 0.0) >= 10_000.0 }
+    val format: (Double) -> String = if (thousands) ::thousandsText else line.format
     // El mejor ataque (no cuenta la columna del mejor): si hay al menos dos y no son todos iguales.
     val attacks = values.dropLast(1).filterNotNull()
     val top = when {
@@ -1274,7 +1272,7 @@ private fun StatRow(line: StatLine, stats: List<ColumnStats>) {
     }
     Row(Modifier.padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            line.label,
+            if (thousands) "${line.label} (miles)" else line.label,
             Modifier.width(DefenderWidth),
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
@@ -1300,7 +1298,7 @@ private fun StatRow(line: StatLine, stats: List<ColumnStats>) {
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Text(
-                    v?.let(line.format) ?: "—",
+                    v?.let(format) ?: "—",
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     fontWeight = if (last || (top != null && v == top)) FontWeight.Bold else FontWeight.Normal,
                     color = if (v == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
@@ -1350,7 +1348,15 @@ private fun SpeedCard(view: BuildView, mons: List<Mon>, onOpenMon: (Int) -> Unit
                         )
                     }
             }
-            fun pct(n: Int) = "${(n * 100.0 / t.total).roundToInt()} %"
+            // Sin redondear a 0 % o a 100 % lo que no lo es (5 de 648: "1 %"; 2 de 648: "<1 %").
+            fun pct(n: Int): String {
+                val p = n * 100.0 / t.total
+                return when {
+                    n > 0 && p < 0.5 -> "<1 %"
+                    n < t.total && p > 99.5 -> ">99 %"
+                    else -> "${p.roundToInt()} %"
+                }
+            }
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = slower, fontWeight = FontWeight.SemiBold)) { append("Adelanta a ${t.slower} (${pct(t.slower)})") }

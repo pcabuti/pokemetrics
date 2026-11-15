@@ -823,7 +823,9 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.16.2** (`versionCode` 23; ARREGLO). Su lista (en castellano):
+- Versión **0.16.2** (`versionCode` 24; se publicó antes como 23 y se rehízo
+  tras mirar las capturas: los totales por Pokémon no cabían, ahora en miles;
+  "<1 %" en la velocidad; ARREGLO). Su lista (en castellano):
   la estadística debajo de la cobertura del build (media, total,
   desviación...) y, a media ronda, ordenar las filas de más a menos daño
   (ver "BUILDS"). De Claude: "Por Pokémon" en la estadística, cuartiles y
