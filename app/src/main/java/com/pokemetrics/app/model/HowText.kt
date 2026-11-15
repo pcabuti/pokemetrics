@@ -366,9 +366,15 @@ class HowText(private val dex: Dex, private val gen: Int) {
 
     // ---- Listas de nombres
 
-    /** Una lista de 5 o más movimientos seguidos ("que no sea Contraataque, Mismo Destino... ni Ladrón"). */
-    private fun namesList(s: String, self: Int?): HowBlock.Names? {
-        val found = nameRegex.findAll(s).filter { names[it.value] is HowLink.MoveRef }.toList()
+    /**
+     * Una lista de 5 o más movimientos seguidos ("que no sea Contraataque, Mismo Destino... ni Ladrón")
+     * o de 5 o más habilidades (las que no cuentan para Rompemoldes, 0.15.0).
+     */
+    private fun namesList(s: String, self: Int?): HowBlock.Names? =
+        namesList(s, self) { it is HowLink.MoveRef } ?: namesList(s, self) { it is HowLink.AbilityRef }
+
+    private fun namesList(s: String, self: Int?, kind: (HowLink?) -> Boolean): HowBlock.Names? {
+        val found = nameRegex.findAll(s).filter { kind(names[it.value]) }.toList()
         if (found.size < 5) return null
         // La racha más larga de nombres separados solo por ", ", " y ", " o " o " ni ".
         var best: List<MatchResult> = emptyList()

@@ -49,6 +49,22 @@ class AbilityHowTest {
     }
 
     @Test
+    fun longListsOfAbilitiesAsChips() {
+        // Rompemoldes: las habilidades que no cuentan, en fichas que se tocan (no un párrafo de 50 nombres).
+        val blocks = HowText.of(dex, 5).parse(ability("mold-breaker").howIn(5)!!)
+        val names = blocks.filterIsInstance<HowBlock.Names>().single()
+        assertTrue(names.items.size > 40 && names.items.all { it.target is HowLink.AbilityRef })
+        // Se cuentan en la prueba de que nada se pierde; aquí, que lista y frase siguen juntas.
+        assertTrue(blocks.size > 1)
+        // Y en todas: listas de movimientos o de habilidades, nunca mezcladas.
+        for (a in dex.json.abilities.values) for (n in a.how) {
+            HowText.of(dex, n.to).parse(n.text).filterIsInstance<HowBlock.Names>().forEach { b ->
+                assertTrue(a.n, b.items.map { it.target::class }.distinct().size == 1)
+            }
+        }
+    }
+
+    @Test
     fun concepts() {
         assertEquals(setOf("par"), ability("static").mechanics.keys)
         assertEquals(5, ability("stench").mechanics["flinch"]) // hace retroceder desde la 5

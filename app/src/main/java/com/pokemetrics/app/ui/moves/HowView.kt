@@ -186,7 +186,7 @@ private fun PointsBlock(b: HowBlock.Points, onLink: (HowLink) -> Unit) {
     }
 }
 
-/** Una lista larga de movimientos: lo que la presenta, las fichas (se tocan) y lo que sigue. */
+/** Una lista larga de movimientos o habilidades: lo que la presenta, las fichas (se tocan) y lo que sigue. */
 @Composable
 private fun NamesBlock(b: HowBlock.Names, onLink: (HowLink) -> Unit) {
     Column {
