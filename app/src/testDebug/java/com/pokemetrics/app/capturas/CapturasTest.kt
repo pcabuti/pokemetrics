@@ -1281,12 +1281,47 @@ class CapturasTest {
         waitRoutes(vm, 497)
         // Hierba Lazo contra uno de 200 kg o más, Vendetta atacando segundo, Meteorobola con sol y Azote sin elegir.
         val id = build(vm, 497, listOf("grass-knot", "payback", "weather-ball", "flail")) {
-            it.copy(cases = listOf("120", "x2", "fire", null))
+            it.copy(cases = listOf("120", "x2", null, null), weather = "sun")
         }
         vm.setBuildStatFactor(false)
         vm.setBuildScope(CoverageScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("154-build-casos-elegidos")
+    }
+
+    // ---- En combate (0.18.3): el clima, Gravedad, las pantallas y las subidas
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildLluvia() {
+        val vm = vm()
+        waitRoutes(vm, 537)
+        // Su Seismitoad: Mansa, Nado Rápido, especial; con lluvia, Agua ×1,5 y el doble de Velocidad.
+        val id = build(vm, 537, listOf("surf", "mud-bomb", "sludge-wave", "hyper-voice"), "mystic-water", "Nado Rápido") {
+            it.copy(nature = Nature.QUIET, evs = listOf(252, 0, 4, 252, 0, 0), weather = "rain")
+        }
+        vm.setBuildStatFactor(false)
+        vm.setBuildScope(CoverageScope.TYPES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("165-build-lluvia-ataques")
+        scrollToItem(BUILD_COVERAGE)
+        shot("166-build-lluvia-cobertura")
+        scrollToItem(BUILD_COVERAGE - 1)
+        shot("168-build-lluvia-velocidad")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun buildGravedadYSubidas() {
+        val vm = vm()
+        waitRoutes(vm, 445)
+        val id = build(vm, 445, listOf("earthquake", "brick-break", "draco-meteor", "fly"), "life-orb") {
+            it.copy(nature = Nature.NAIVE, atkStage = 2, battle = setOf("gravity", "reflect"))
+        }
+        vm.setBuildStatFactor(false)
+        vm.setBuildScope(CoverageScope.TYPES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("167-build-gravedad-subidas")
     }
 
     @Test

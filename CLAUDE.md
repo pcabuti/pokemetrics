@@ -590,6 +590,37 @@ banco de ideas.
   barra de a cuántos adelanta / empata / le adelantan, la escalera de al lado
   (3 por encima, los que empatan y 3 por debajo; tocar abre su ficha), de
   cuánto a cuánto puede ir la suya y, desde la Gen 4, Espacio Raro.
+  EN COMBATE (suyo, 0.18.3: "En la build, para ver las coberturas, debo
+  poder settear cosas que cambien algo de los ataques que tengo, por ejemplo
+  si algún ataque es de tipo agua, tiene que haber el switch de lloviendo o
+  no"): `BattleBar` (`ui/builds/BattleBar.kt`) arriba de Ataques Y arriba de
+  Cobertura (lo mismo en los dos: se cambia donde se mira). Solo sale lo que
+  cambia algo de ESE build (`BuildView.setup`, `BattleSetup`, de
+  `BuildCalc.setupOf`), y debajo, lo que hace lo puesto ("Lluvia: Surf ×1,5 ·
+  Lanzallamas ×½ · Nado Rápido: Velocidad ×2"); "Quitar". Se guarda en el
+  build (`Build.weather`, `battle`, `atkStage`, `spaStage`). Todo comprobado
+  con el código de Showdown por generación (`model/Battle.kt`): el clima
+  (`Weather`, Gen 2+, granizo 3+): lluvia Agua ×1,5 y Fuego ×½, sol al revés;
+  Meteorobola, su tipo y 100 (sus fichas SON el clima: elegir una lo pone en
+  todo el build, `BuildAttack.weatherCases`); Rayo Solar a la mitad con
+  lluvia (Gen 2) o lluvia, arena o granizo (3+), con sol sin cargar; Trueno y
+  Vendaval con lluvia no fallan, con sol 50 %; Ventisca con granizo (4+); con
+  arena (4+) los Roca reciben los especiales ×⅔ en la cobertura (Def. Esp.
+  ×1,5; Psicocarga y compañía no, van contra la Defensa:
+  `BuildAttack.defenderFactor`, `against(times, defender)`); el de su
+  habilidad de primeras (Llovizna, Sequía, Chorro Arena, Nevada; "none" lo
+  quita) y Aclimatación/Bucle Aire lo anulan; Poder Solar, Poder Arena y Don
+  Floral (Cherrim) van con el clima (ya no son "Contar…"); Predicción cambia
+  el tipo de Castform (su STAB). Lo demás (`BattleCond`): Gravedad (4+: Tierra
+  da a los Volador; Vuelo, Bote, Patada Salto... fallan; precisión ×5/3),
+  "Tras Profecía/Rastreo" (Normal y Lucha a los Fantasma) y "Tras Gran Ojo"
+  (Psíquico a los Siniestro), "Tras Carga" (eléctrico ×2): estos tres solo
+  con el movimiento en el build; Reflejo y Pantalla de Luz del rival (×½; en
+  dobles ×⅔; Demolición los rompe, Allanamiento los salta). De Claude: sus
+  subidas de Ataque y At. Esp. de −6 a +6 (Intimidación, Danza Espada...;
+  Gen 1-2, las bajadas en %; Juego Sucio no); la Velocidad en combate
+  (`BuildView.speed`): Nado Rápido, Clorofila e Ímpetu Arena ×2 con su clima,
+  Pañuelo Elección ×1,5, Bola Férrea, Brazal Firme y los recios ×½.
 - Kotlin + Jetpack Compose (Material 3), una sola actividad con Navigation
   Compose: lista (`list`), movimientos (`moves`), habilidades (`abilities`),
   tipos (`types`), builds (`builds`), filtros (`filters`), columnas
@@ -1045,6 +1076,8 @@ banco de ideas.
   `ui/game/PlanScreen.kt` (la página y `AddMineDialog`).
 - `ui/settings/SettingsScreen.kt`: Ajustes (`ContextPicker`: juego o
   generación, inicial y fósil).
+- `model/Battle.kt` (0.18.3): `Weather`, `BattleCond`, `Stages`, `BattleSetup`.
+  `ui/builds/BattleBar.kt`: "En combate".
 - `ui/builds/`: `BuildsScreen` (solo `BuildCard`), `BuildScreen` (la página: tabla de
   ataques, stats, `NatureGrid`, velocidad, cobertura con su estadística, "Le paran"), `BuildPickers`
   (elegir movimiento, objeto y Pokémon), `BuildBits` (`MonSearch`,
@@ -1054,6 +1087,13 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.18.3** (`versionCode` 42; ARREGLO). Su petición (en
+  castellano): en el build, poner lo del combate que cambie sus ataques, como
+  la lluvia con un ataque de Agua, para ver la cobertura (ver "EN COMBATE").
+  De Claude: solo lo que cambia algo de ese build; en Ataques y en Cobertura;
+  Gravedad, Profecía, Gran Ojo, Carga, las pantallas del rival; sus subidas;
+  la Velocidad con Nado Rápido (su Seismitoad) y el Pañuelo; el clima de su
+  habilidad de primeras; Meteorobola elige el clima. Espera que la pruebe.
 - Versión **0.18.2** (`versionCode` 41; se publicó antes como 39 y 40 y se
   rehízo tras mirar las capturas: en las filas, uno tuyo sin habilidad dicha
   no enseña la primera; "Descártala" dice si el padre al que sustituiría es
@@ -1317,13 +1357,23 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   Volbeat (la cría sale de dos especies); bebés con incienso; Tus Pokémon por
   juego (ahora cuentan todos en el juego del contexto).
 
+- METRO BATALLA (de Claude, propuesto en la 0.18.2, él aún no ha elegido):
+  los rivales de verdad. Cada entrenador saca 3 (individuales) de una lista
+  fija de su clase, con objeto, ataques, naturaleza y EVs (Bulbapedia "List
+  of Battle Subway Trainers"); los Jefes (Fero), siempre el mismo equipo.
+  Elegir al que te sale y ver sus posibles con el daño en los dos sentidos
+  contra tus builds (% de PS, golpes); y qué sets de todo el metro le ponen
+  en apuros a tu equipo. También propuestos: equipos de 3 (debilidades y
+  cobertura juntas), copia de seguridad, los combates de la historia
+  (líderes, Alto Mando, N y Ghechis) contra tu equipo.
 - BUILDS, lo que falta: el daño de verdad contra un Pokémon concreto (sus
-  stats, su habilidad, % de PS que quita, golpes para debilitarlo); el clima
-  (sol, lluvia, arena, granizo: Fuego/Agua ×1,5, Meteorobola, Rayo Solar);
+  stats, su habilidad, % de PS que quita, golpes para debilitarlo);
   equipos de builds (3 o 6, para la Metro Batalla) con sus debilidades y su
   cobertura juntas; DV y experiencia de stats en la Gen 1-2; comparar dos
-  builds; en la velocidad, Viento Afín, Impulso, Nado Rápido/Clorofila y el
-  Pañuelo Elección.
+  builds; en la velocidad, Viento Afín, Impulso y sus subidas de Velocidad.
+  En combate, lo que no está: Chapoteo Lodo e Hidrochorro, Ayuda (dobles), la
+  quemadura, Fijar Blanco/Foco Energía, el clima que pone el rival en la
+  Velocidad de él.
 - Las descripciones de los objetos (en castellano solo desde X/Y: habría que
   contrastarlas como las de los movimientos).
 
@@ -1473,3 +1523,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   quedártela (en lugar de quién), si es la buena o qué mirar; los objetos de
   la cría repartidos de verdad (el recio en quien aporta el IV, la piedra en
   el otro); Mis Pokémon en filas compactas.
+- 0.18.3 — en el build, "En combate": el clima (y lo que hace a cada ataque),
+  Gravedad, Profecía, Carga, las pantallas del rival y sus subidas, solo lo
+  que cambia algo; la tabla, la cobertura y la velocidad lo cuentan.

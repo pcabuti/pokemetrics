@@ -1,6 +1,7 @@
 package com.pokemetrics.app.model
 
 import com.pokemetrics.app.data.ItemJson
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Un multiplicador de la potencia de un ataque, y de dónde sale ("STAB", "Cinta Elección"...). */
@@ -88,8 +89,14 @@ class BuildAttack(
     val resistedFactor: Factor?,
     /** Lo que hay que saber: golpes, de qué depende, cuándo cambia. */
     val notes: List<String>,
-    /** Intrépido: sus ataques Normal y Lucha dan a los Fantasma. */
-    private val hitsGhosts: Boolean,
+    /**
+     * Los tipos a los que da aunque sean inmunes: los Fantasma con Intrépido o
+     * tras Profecía (Normal y Lucha), los Volador con Gravedad (Tierra), los
+     * Siniestro tras Gran Ojo (Psíquico).
+     */
+    private val pierces: Set<String> = emptySet(),
+    /** Con tormenta de arena (Gen 4+), los de tipo Roca lo reciben ×⅔ (Def. Esp. ×1,5): un especial. */
+    val sandRock: Boolean = false,
     /** La línea que cuenta (la cobertura, la potencia final); null si no hay una. */
     val main: PowerLine? = null,
     /** Otras líneas de cifras (con la condición, a tope...). */
@@ -101,6 +108,8 @@ class BuildAttack(
     val options: List<PowerOption> = emptyList(),
     /** La clave del caso que cuenta (null: ninguno, como Azote hasta que se dice con cuántos PS). */
     val chosen: String? = null,
+    /** Sus casos son el clima (Meteorobola): elegir uno cambia el clima de todo el build. */
+    val weatherCases: Boolean = false,
 ) {
     /** Cuenta para la cobertura: hace daño y su tipo cambia el daño. */
     val counts: Boolean
@@ -115,15 +124,19 @@ class BuildAttack(
     /** La potencia final contra un ×1 (null si no tiene). */
     val power: Double? = main?.let { it.power * it.times }
 
-    /** Lo que le hace a un Pokémon de estos tipos (×100): Intrépido y lo que no mira las inmunidades, incluidos. */
+    /** Lo que le hace a un Pokémon de estos tipos (×100): Intrépido, Gravedad y lo que no mira las inmunidades, incluidos. */
     fun effectiveness(dex: Dex, gen: Int, defender: List<PokeType>): Int {
         if (move.typeless) return 100
         return defender.fold(100) { acc, d ->
             var e = dex.effectiveness(gen, type, d)
-            if (e == 0 && (move.ignoresImmunity || (hitsGhosts && d.key == "ghost"))) e = 100
+            if (e == 0 && (move.ignoresImmunity || d.key in pierces)) e = 100
             acc * e / 100
         }
     }
+
+    /** Lo que le baja la arena a un especial contra uno de tipo Roca (×⅔), o 1. */
+    fun defenderFactor(defender: List<PokeType>): Double =
+        if (sandRock && defender.any { it.key == "rock" }) 2.0 / 3.0 else 1.0
 
     /** El multiplicador total contra quien recibe [times] (×100): STAB, objeto, habilidad y eficacia. */
     fun timesAgainst(times: Int): Double = lineFactor(this.times, times)
@@ -141,6 +154,9 @@ class BuildAttack(
 
     /** La potencia final (la de la línea principal) contra quien recibe [times] (×100). */
     fun against(times: Int): Double? = main?.let { against(it, times) }
+
+    /** La potencia final contra un Pokémon de estos tipos que recibe [times] (con la arena, los Roca la reducen). */
+    fun against(times: Int, defender: List<PokeType>): Double? = against(times)?.let { it * defenderFactor(defender) }
 }
 
 /** Lo que su habilidad hace solo a veces: el usuario dice si contarlo. */
@@ -170,6 +186,14 @@ class BuildView(
     /** Por hueco: el movimiento elegido no existe en esta generación. */
     val missingMoves: List<Boolean>,
     val situational: Situational?,
+    /** Lo del combate que se puede poner (0.18.3): clima, Gravedad, pantallas, subidas... */
+    val setup: BattleSetup? = null,
+    /** El clima que cuenta (null: ninguno). */
+    val weather: Weather? = null,
+    /** Su Velocidad en combate: con su objeto (Pañuelo Elección...) y su habilidad con el clima (Nado Rápido...). */
+    val speed: Int = stats.getOrElse(5) { 0 },
+    /** De dónde sale, si no es la de sus stats: "×1,5 Pañuelo Elección", "×2 Nado Rápido (lluvia)". */
+    val speedNotes: List<String> = emptyList(),
 ) {
     /** Los que cuentan para la cobertura. */
     val counting: List<BuildAttack> get() = attacks.filterNotNull().filter { it.counts }
@@ -180,7 +204,7 @@ class BuildView(
 
     /** El ataque que más le quita (por potencia final) y cuánto; si ninguno tiene potencia, el de más eficacia. */
     fun best(dex: Dex, defender: List<PokeType>): Pair<BuildAttack, Double?>? {
-        val withPower = counting.mapNotNull { a -> a.against(a.effectiveness(dex, gen, defender))?.let { a to it } }
+        val withPower = counting.mapNotNull { a -> a.against(a.effectiveness(dex, gen, defender), defender)?.let { a to it } }
         withPower.maxByOrNull { it.second }?.let { return it.first to it.second }
         return counting.maxByOrNull { it.effectiveness(dex, gen, defender) }?.let { it to null }
     }
@@ -223,7 +247,20 @@ object BuildCalc {
         "blaze" to 3, "overgrow" to 3, "torrent" to 3, "swarm" to 3, "guts" to 3, "flash-fire" to 3,
         "toxic-boost" to 5, "flare-boost" to 5, "solar-power" to 4, "sand-force" to 5, "analytic" to 5,
         "rivalry" to 4, "defeatist" to 5, "slow-start" to 4, "plus" to 3, "minus" to 3,
+        // Con el clima y lo del combate (0.18.3).
+        "flower-gift" to 4, "forecast" to 3, "infiltrator" to 5, "swift-swim" to 3, "chlorophyll" to 3,
+        "sand-rush" to 5, "cloud-nine" to 3, "air-lock" to 3, "drizzle" to 3, "drought" to 3, "sand-stream" to 3,
+        "snow-warning" to 4,
     )
+
+    /** Cherrim: Don Floral le sube el Ataque con sol. */
+    private const val CHERRIM = 421
+
+    /** Los especiales que van contra la Defensa (la arena no les cambia nada). */
+    private val VS_DEFENSE = setOf("psyshock", "psystrike", "secret-sword")
+
+    /** Su habilidad le dobla la Velocidad con este clima (Gen 3+; Ímpetu Arena, Gen 5). */
+    private val SPEED_WEATHER = mapOf("swift-swim" to Weather.RAIN, "chlorophyll" to Weather.SUN, "sand-rush" to Weather.SAND)
 
     private fun active(key: String?, gen: Int): String? = key?.takeIf { gen >= (SINCE[it] ?: 99) }
 
@@ -236,8 +273,7 @@ object BuildCalc {
             "toxic-boost" -> "Envenenado: ×1,5 a los físicos"
             "flare-boost" -> "Quemado: ×1,5 a los especiales"
             "flash-fire" -> "Tras recibir un ataque de fuego: ×1,5 a los de fuego"
-            "solar-power" -> "Con sol intenso: ×1,5 a los especiales (y pierde PS cada turno)"
-            "sand-force" -> "Con tormenta de arena: ×1,3 a los de tipo Roca, Tierra y Acero"
+            // Poder Solar y Poder Arena van con el clima (0.18.3: "En combate", en Ataques).
             "analytic" -> "Si ataca el último en el turno: ×1,3"
             "rivalry" -> "Contra uno de su mismo sexo: ×1,25 (contra uno del otro, ×0,75)"
             "defeatist" -> "Con la mitad de sus PS o menos: sus ataques, a la mitad"
@@ -261,9 +297,8 @@ object BuildCalc {
     private fun situationalFactor(key: String, type: PokeType, cat: MoveCategory): Double? = when (key) {
         in PINCH -> if (type.key == PINCH[key]) 1.5 else null
         "guts", "toxic-boost" -> if (cat == MoveCategory.PHYSICAL) 1.5 else null
-        "flare-boost", "solar-power", "plus", "minus" -> if (cat == MoveCategory.SPECIAL) 1.5 else null
+        "flare-boost", "plus", "minus" -> if (cat == MoveCategory.SPECIAL) 1.5 else null
         "flash-fire" -> if (type.key == "fire") 1.5 else null
-        "sand-force" -> if (type.key in setOf("rock", "ground", "steel")) 1.3 else null
         "analytic" -> 1.3
         "rivalry" -> 1.25
         "defeatist" -> 0.5
@@ -271,8 +306,13 @@ object BuildCalc {
         else -> null
     }
 
-    /** El build en la generación del Pokémon [mon] (ya resuelto en el contexto). */
-    fun of(b: Build, mon: Mon, dex: Dex, statFactor: Boolean, field: List<Mon> = emptyList()): BuildView {
+    /**
+     * El build en la generación del Pokémon [mon] (ya resuelto en el contexto).
+     * [enablers]: los movimientos que valen para lo que pide uno suyo (Carga,
+     * Profecía...); de primeras, los del build (al elegir un movimiento se
+     * calcula solo ese, con los del build de verdad).
+     */
+    fun of(b: Build, mon: Mon, dex: Dex, statFactor: Boolean, field: List<Mon> = emptyList(), enablers: List<Int?> = b.moves): BuildView {
         val gen = mon.gen
         val chosen = mon.abilities.firstOrNull { it.id == b.ability }
         val ability = chosen ?: mon.abilities.firstOrNull { !it.hidden } ?: mon.abilities.firstOrNull()
@@ -283,12 +323,26 @@ object BuildCalc {
             ?.mapNotNull { n -> dex.species[n]?.n }.orEmpty()
         val stats = StatCalc.all(mon, b)
         val situational = ability?.let { situational(abilityKey, it.name, gen) }
+        val activeAbility = active(abilityKey, gen)
+        // El clima: el elegido o el que trae su habilidad; con Aclimatación o Bucle Aire, ninguno.
+        val blocked = activeAbility in Weather.BLOCKERS
+        val abilityWeather = Weather.ofAbility(activeAbility, gen)
+        val weather = when {
+            gen < 2 || blocked -> null
+            b.weather == Weather.NONE -> null
+            else -> (Weather.of(b.weather) ?: abilityWeather)?.takeIf { gen >= it.since }
+        }
+        // Lo demás: lo que existe en esta generación y, si lo pide, con su movimiento en el build.
+        val enablerKeys = enablers.mapNotNull { id -> id?.let { dex.move(it, gen)?.key } }.toSet()
+        val conds = b.battle.mapNotNull(BattleCond::of)
+            .filter { gen >= it.since && BattleCond.NEEDS_MOVE[it]?.let { need -> need.any { k -> k in enablerKeys } } != false }
+            .toSet()
         val ctx = Ctx(
             dex = dex,
             gen = gen,
             mon = mon,
             build = b,
-            ability = active(abilityKey, gen),
+            ability = activeAbility,
             abilityName = ability?.name.orEmpty(),
             item = item?.takeIf { onlyFor.isEmpty() },
             heldItem = item,
@@ -296,9 +350,13 @@ object BuildCalc {
             statFactor = statFactor,
             situational = b.situational && situational != null,
             field = field,
+            weather = weather,
+            conds = conds,
         )
         val missing = b.moves.map { id -> id != null && dex.move(id, gen) == null }
         val attacks = b.moves.mapIndexed { slot, id -> id?.let { dex.move(it, gen) }?.let { attack(it, ctx, b.cases.getOrNull(slot)) } }
+        val (speed, speedNotes) = speedOf(ctx, item)
+        val setup = setupOf(ctx, attacks, abilityWeather.takeIf { b.weather == null && weather != null && weather == abilityWeather }, blocked)
         return BuildView(
             build = b,
             mon = mon,
@@ -312,7 +370,181 @@ object BuildCalc {
             attacks = attacks,
             missingMoves = missing,
             situational = situational,
+            setup = setup,
+            weather = weather,
+            speed = speed,
+            speedNotes = speedNotes,
         )
+    }
+
+    /**
+     * Lo que se puede poner del combate (0.18.3): de cada clima y de cada
+     * cosa, lo que les hace a sus ataques; solo sale lo que cambia algo (el
+     * clima de ahora, siempre).
+     */
+    private fun setupOf(
+        c: Ctx,
+        attacks: List<BuildAttack?>,
+        fromAbility: Weather?,
+        blocked: Boolean,
+    ): BattleSetup {
+        val gen = c.gen
+        val all = attacks.filterNotNull()
+        val hurting = all.filter { it.counts }
+        fun names(list: List<BuildAttack>): String {
+            val n = list.map { it.move.name }.distinct()
+            return if (n.size == 1) n[0] else n.dropLast(1).joinToString(", ") + " y " + n.last()
+        }
+        fun verb(list: List<BuildAttack>, one: String, many: String) = if (list.map { it.move.id }.distinct().size == 1) one else many
+        val physical = hurting.filter { it.category == MoveCategory.PHYSICAL && it.move.key != "foul-play" }
+        val special = hurting.filter { it.category == MoveCategory.SPECIAL }
+
+        fun weatherEffects(w: Weather): List<String> {
+            val out = ArrayList<String>()
+            for (a in all) {
+                val m = a.move
+                when (m.key) {
+                    "weather-ball" -> if (gen >= 3) out += "${m.name}: ${c.dex.type(w.ballType).name}, 100"
+                    "solar-beam" -> when {
+                        w == Weather.SUN -> out += "${m.name} sin cargar"
+                        w == Weather.RAIN || gen >= 3 && (w == Weather.SAND || w == Weather.HAIL) -> out += "${m.name} ×½"
+                    }
+                    "thunder", "hurricane" -> when (w) {
+                        Weather.RAIN -> out += "${m.name} no falla"
+                        Weather.SUN -> out += "${m.name}, precisión 50 %"
+                        else -> {}
+                    }
+                    "blizzard" -> if (gen >= 4 && w == Weather.HAIL) out += "${m.name} no falla"
+                }
+                if (a.counts && m.key != "weather-ball") {
+                    val t = a.type.key
+                    if (w == Weather.RAIN && t == "water" || w == Weather.SUN && t == "fire") out += "${m.name} ×1,5"
+                    if (w == Weather.RAIN && t == "fire" || w == Weather.SUN && t == "water") out += "${m.name} ×½"
+                }
+            }
+            if (w == Weather.SAND && gen >= 4 && special.any { it.move.key !in VS_DEFENSE }) {
+                out += "los especiales, ×⅔ contra los de tipo Roca"
+            }
+            when {
+                c.ability == "solar-power" && w == Weather.SUN && special.isNotEmpty() -> out += "${c.abilityName}: los especiales ×1,5 (pierde PS)"
+                c.ability == "flower-gift" && w == Weather.SUN && c.mon.number == CHERRIM && physical.isNotEmpty() ->
+                    out += "${c.abilityName}: los físicos ×1,5"
+                c.ability == "sand-force" && w == Weather.SAND && hurting.any { it.type.key in setOf("rock", "ground", "steel") } ->
+                    out += "${c.abilityName}: Roca, Tierra y Acero ×1,3"
+                c.ability == "forecast" && w != Weather.SAND -> out += "${c.abilityName}: pasa a tipo ${c.dex.type(w.ballType).name} (su STAB)"
+                SPEED_WEATHER[c.ability] == w -> out += "${c.abilityName}: Velocidad ×2"
+            }
+            return out
+        }
+
+        val current = c.weather
+        val weathers = if (gen < 2 || blocked) emptyList() else Weather.entries.filter { gen >= it.since }
+            .map { it to weatherEffects(it) }
+            .filter { (w, e) -> e.isNotEmpty() || w == current }
+            .map { (w, e) -> w to e.joinToString(" · ") }
+
+        val conds = ArrayList<CondOption>()
+        fun add(cond: BattleCond, label: String, effect: String) {
+            if (gen >= cond.since) conds += CondOption(cond, label, effect, cond in c.conds)
+        }
+        // Gravedad: Tierra da a los Volador; lo que se eleva falla; todos aciertan más.
+        run {
+            val ground = hurting.filter { it.type.key == "ground" }
+            val banned = all.filter { it.move.key in BattleCond.GRAVITY_BANNED }
+            val parts = listOfNotNull(
+                ground.takeIf { it.isNotEmpty() }?.let { "${names(it)} ${verb(it, "da", "dan")} a los de tipo Volador" },
+                banned.takeIf { it.isNotEmpty() }?.let { "${names(it)} no se ${verb(it, "puede", "pueden")} usar" },
+            )
+            if (parts.isNotEmpty()) add(BattleCond.GRAVITY, "Gravedad", (parts + "todo acierta más (×5/3)").joinToString(" · "))
+        }
+        // Profecía o Rastreo (suyo): Normal y Lucha dan a los Fantasma.
+        all.firstOrNull { it.move.key in BattleCond.NEEDS_MOVE.getValue(BattleCond.FORESIGHT) }?.let { f ->
+            val hit = hurting.filter { it.type.key == "normal" || it.type.key == "fighting" }
+            if (hit.isNotEmpty() && c.ability != SCRAPPY) {
+                add(BattleCond.FORESIGHT, "Tras ${f.move.name}", "${names(hit)} ${verb(hit, "da", "dan")} a los de tipo Fantasma")
+            }
+        }
+        // Gran Ojo (suyo): Psíquico da a los Siniestro.
+        all.firstOrNull { it.move.key == "miracle-eye" }?.let { f ->
+            val hit = hurting.filter { it.type.key == "psychic" }
+            if (hit.isNotEmpty()) add(BattleCond.MIRACLE_EYE, "Tras ${f.move.name}", "${names(hit)} ${verb(hit, "da", "dan")} a los de tipo Siniestro")
+        }
+        // Carga (suya): el siguiente eléctrico, el doble.
+        all.firstOrNull { it.move.key == "charge" }?.let { f ->
+            val hit = hurting.filter { it.type.key == "electric" }
+            if (hit.isNotEmpty()) add(BattleCond.CHARGE, "Tras ${f.move.name}", "${names(hit)} ×2 (el siguiente)")
+        }
+        // Las pantallas del rival.
+        if (c.ability != "infiltrator") {
+            val doubles = if (gen >= 3) " (en dobles, ×⅔)" else ""
+            val phys = physical.filter { it.move.key != "brick-break" }
+            if (phys.isNotEmpty()) {
+                val bb = all.firstOrNull { it.move.key == "brick-break" }?.let { "; ${it.move.name} lo rompe antes" } ?: ""
+                add(BattleCond.REFLECT, "Reflejo del rival", "los físicos ×½$doubles$bb")
+            }
+            if (special.isNotEmpty()) add(BattleCond.LIGHT_SCREEN, "Pantalla de Luz del rival", "los especiales ×½$doubles")
+        }
+
+        val atk = c.atkStage.takeIf { physical.isNotEmpty() }
+        val spa = c.spaStage.takeIf { special.isNotEmpty() }
+        val active = buildList {
+            if (current != null) {
+                val e = weathers.firstOrNull { it.first == current }?.second.orEmpty()
+                val from = fromAbility?.let { " (${c.abilityName})" } ?: ""
+                add("${current.label}$from: " + e.ifEmpty { "no cambia nada de sus ataques" })
+            }
+            conds.filter { it.on }.forEach { add("${it.label}: ${it.effect}") }
+            if (atk != null && atk != 0) add("Ataque ${Stages.label(atk)}: los físicos ${timesShort(Stages.times(atk, gen))}")
+            if (spa != null && spa != 0) add("At. Esp. ${Stages.label(spa)}: los especiales ${timesShort(Stages.times(spa, gen))}")
+        }
+        return BattleSetup(
+            weathers = weathers.map { (w, e) -> w to e },
+            weather = current,
+            weatherFrom = fromAbility?.let { c.abilityName },
+            weatherBlocked = if (blocked && gen >= 2) c.abilityName else null,
+            conds = conds,
+            atkStage = atk,
+            spaStage = spa,
+            active = active,
+        )
+    }
+
+    /**
+     * Su Velocidad en combate (Showdown): Pañuelo Elección ×1,5 (Gen 4+); Bola
+     * Férrea y los objetos recios ×0,5 (Gen 4+); Brazal Firme ×0,5 (Gen 3+);
+     * Nado Rápido con lluvia, Clorofila con sol, Ímpetu Arena con arena ×2.
+     */
+    private fun speedOf(c: Ctx, item: ItemJson?): Pair<Int, List<String>> {
+        var x = c.stats.getOrElse(5) { 0 }.toDouble()
+        val notes = ArrayList<String>()
+        val k = item?.k
+        val itemTimes = when {
+            k == "choice-scarf" && c.gen >= 4 -> 1.5
+            k == "iron-ball" && c.gen >= 4 -> 0.5
+            k == "macho-brace" && c.gen >= 3 -> 0.5
+            k != null && k in POWER_ITEMS && c.gen >= 4 -> 0.5
+            else -> null
+        }
+        if (itemTimes != null) {
+            x *= itemTimes
+            notes += "${timesShort(itemTimes)} ${item!!.n}"
+        }
+        val w = SPEED_WEATHER[c.ability]
+        if (w != null && w == c.weather) {
+            x *= 2
+            notes += "×2 ${c.abilityName} (${w.label.lowercase()})"
+        }
+        return x.toInt() to notes
+    }
+
+    private val POWER_ITEMS = setOf("power-weight", "power-bracer", "power-belt", "power-lens", "power-band", "power-anklet")
+
+    private fun timesShort(x: Double): String = when {
+        abs(x - 0.5) < 1e-9 -> "×½"
+        abs(x - 2.0 / 3) < 1e-9 -> "×⅔"
+        abs(x - 1.0 / 3) < 1e-9 -> "×⅓"
+        abs(x - 0.25) < 1e-9 -> "×¼"
+        else -> "×${decimal(x)}"
     }
 
     private class Ctx(
@@ -332,11 +564,18 @@ object BuildCalc {
         val situational: Boolean,
         /** Los Pokémon de aquí (para las medias: peso, velocidad). */
         val field: List<Mon>,
-    )
+        /** El clima que cuenta (null: ninguno). */
+        val weather: Weather? = null,
+        /** Lo demás del combate que cuenta. */
+        val conds: Set<BattleCond> = emptySet(),
+    ) {
+        val atkStage: Int get() = build.atkStage.coerceIn(-Stages.MAX, Stages.MAX)
+        val spaStage: Int get() = build.spaStage.coerceIn(-Stages.MAX, Stages.MAX)
+    }
 
     /** Un ataque del build: tipo, categoría, potencia y lo que la multiplica. */
     fun attack(move: Move, b: Build, mon: Mon, dex: Dex, statFactor: Boolean = false, field: List<Mon> = emptyList()): BuildAttack =
-        of(b.copy(moves = listOf(move.id, null, null, null), cases = List(4) { null }), mon, dex, statFactor, field).attacks[0]!!
+        of(b.copy(moves = listOf(move.id, null, null, null), cases = List(4) { null }), mon, dex, statFactor, field, enablers = b.moves).attacks[0]!!
 
     private fun attack(m: Move, c: Ctx, caseKey: String?): BuildAttack {
         val notes = ArrayList<String>()
@@ -401,6 +640,11 @@ object BuildCalc {
             }
         }
         if (kind == AttackKind.POWER && basePower == null) kind = AttackKind.VARIABLE
+        // Con Gravedad, lo que se eleva no se puede usar.
+        if (BattleCond.GRAVITY in c.conds && m.key in BattleCond.GRAVITY_BANNED) {
+            kind = AttackKind.FAILS
+            notes += "Con Gravedad no se puede usar"
+        }
 
         // Normalidad (Gen 4-5): todo pasa a Normal, menos Forcejeo.
         if (c.ability == NORMALIZE && m.key != "struggle" && kind != AttackKind.STATUS) type = c.dex.type("normal")
@@ -430,14 +674,15 @@ object BuildCalc {
 
         val damaging = kind == AttackKind.POWER || kind == AttackKind.VARIABLE
 
-        /** Todo lo que multiplica la potencia de un ataque de tipo [t] y categoría [cat] con potencia [bp]. */
-        fun factorsFor(t: PokeType, cat: MoveCategory, bp: Int?): Triple<List<Factor>, Factor?, Factor?> {
+        /** Todo lo que multiplica la potencia de un ataque de tipo [t] y categoría [cat] con potencia [bp] (con el clima [w]). */
+        fun factorsFor(t: PokeType, cat: MoveCategory, bp: Int?, w: Weather? = c.weather): Triple<List<Factor>, Factor?, Factor?> {
             val factors = ArrayList<Factor>()
             var superFactor: Factor? = null
             var resistedFactor: Factor? = null
             if (!damaging) return Triple(factors, null, null)
-            // STAB.
-            if (!m.typeless && c.mon.types.any { it.key == t.key }) {
+            // STAB (con Predicción, Castform es del tipo del clima: sol, lluvia o granizo).
+            val ownTypes = if (c.ability == "forecast" && w != null && w != Weather.SAND) listOf(w.ballType) else c.mon.types.map { it.key }
+            if (!m.typeless && t.key in ownTypes) {
                 factors += if (c.ability == ADAPTABILITY) Factor("STAB (${c.abilityName})", 2.0) else Factor("STAB", 1.5)
             }
             // Habilidad.
@@ -452,6 +697,36 @@ object BuildCalc {
             }
             if (c.situational && c.ability != null) {
                 situationalFactor(c.ability, t, cat)?.let { factors += Factor("${c.abilityName} (a veces)", it) }
+            }
+            // Habilidades con el clima.
+            when {
+                c.ability == "solar-power" && w == Weather.SUN && cat == MoveCategory.SPECIAL -> factors += Factor(c.abilityName, 1.5)
+                c.ability == "flower-gift" && w == Weather.SUN && cat == MoveCategory.PHYSICAL && c.mon.number == CHERRIM ->
+                    factors += Factor(c.abilityName, 1.5)
+                c.ability == "sand-force" && w == Weather.SAND && t.key in setOf("rock", "ground", "steel") -> factors += Factor(c.abilityName, 1.3)
+            }
+            // El clima: Agua y Fuego.
+            when {
+                w == Weather.RAIN && t.key == "water" || w == Weather.SUN && t.key == "fire" -> factors += Factor(w!!.label, 1.5)
+                w == Weather.RAIN && t.key == "fire" || w == Weather.SUN && t.key == "water" -> factors += Factor(w!!.label, 0.5)
+            }
+            // Carga: el siguiente eléctrico, el doble.
+            if (BattleCond.CHARGE in c.conds && t.key == "electric") factors += Factor("Carga", 2.0)
+            // Sus subidas (Juego Sucio va con el Ataque del rival).
+            if (cat == MoveCategory.PHYSICAL && c.atkStage != 0 && m.key != "foul-play") {
+                factors += Factor("Ataque ${Stages.label(c.atkStage)}", Stages.times(c.atkStage, c.gen))
+            }
+            if (cat == MoveCategory.SPECIAL && c.spaStage != 0) {
+                factors += Factor("At. Esp. ${Stages.label(c.spaStage)}", Stages.times(c.spaStage, c.gen))
+            }
+            // Las pantallas del rival: Demolición las rompe antes (Gen 3+); Allanamiento las salta (Gen 5).
+            if (c.ability != "infiltrator") {
+                if (BattleCond.REFLECT in c.conds && cat == MoveCategory.PHYSICAL && m.key != "brick-break") {
+                    factors += Factor("Reflejo del rival", 0.5)
+                }
+                if (BattleCond.LIGHT_SCREEN in c.conds && cat == MoveCategory.SPECIAL) {
+                    factors += Factor("Pantalla de Luz del rival", 0.5)
+                }
             }
             // Objeto.
             c.item?.let { item ->
@@ -493,8 +768,8 @@ object BuildCalc {
 
         val (factors, superFactor, resistedFactor) = factorsFor(type, category, basePower)
         val times = factors.fold(hits) { acc, f -> acc * f.times }
-        fun timesFor(t: PokeType, bp: Int?): Double =
-            factorsFor(t, categoryOf(t), bp).first.fold(hits) { acc, f -> acc * f.times }
+        fun timesFor(t: PokeType, bp: Int?, w: Weather?): Double =
+            factorsFor(t, categoryOf(t), bp, w).first.fold(hits) { acc, f -> acc * f.times }
 
         // La potencia que no es una sola: un criterio para cada grupo de casos.
         val v = if (damaging) variants(m, c, type, basePower, held, ::timesFor) else null
@@ -519,10 +794,22 @@ object BuildCalc {
         }
         if (m.typeless && kind != AttackKind.STATUS) notes += "Sin tipo: ×1 contra todo"
         if (c.ability == SCRAPPY && (type.key == "normal" || type.key == "fighting")) notes += "Da a los Fantasma (${c.abilityName})"
+        // La precisión con el clima (Showdown): Trueno y Vendaval, con lluvia no fallan y con sol, 50 %; Ventisca, con granizo (Gen 4+).
+        when {
+            m.key == "thunder" || m.key == "hurricane" -> when (c.weather) {
+                Weather.RAIN -> notes += "Con lluvia, no falla"
+                Weather.SUN -> notes += "Con sol, precisión 50 %"
+                else -> {}
+            }
+            m.key == "blizzard" && c.gen >= 4 && c.weather == Weather.HAIL -> notes += "Con granizo, no falla"
+        }
 
         // El caso elegido (o el de primeras); si golpea con otro tipo (Meteorobola con sol), todo con ese tipo.
+        // Los de Meteorobola son el clima: el del build.
         val options = v?.options.orEmpty()
-        val chosen = options.firstOrNull { it.key == caseKey } ?: options.firstOrNull { it.key == v?.defaultKey }
+        val weatherCases = m.key == "weather-ball" && options.isNotEmpty()
+        val key = if (weatherCases) c.weather?.ballType ?: "none" else caseKey
+        val chosen = options.firstOrNull { it.key == key } ?: options.firstOrNull { it.key == v?.defaultKey }
         val finalType = chosen?.type ?: type
         val finalCategory = if (chosen?.type != null) categoryOf(finalType) else category
         val (finalFactors, finalSuper, finalResisted) =
@@ -544,14 +831,24 @@ object BuildCalc {
             superFactor = finalSuper,
             resistedFactor = finalResisted,
             notes = notes,
-            hitsGhosts = c.ability == SCRAPPY && (finalType.key == "normal" || finalType.key == "fighting"),
+            pierces = piercing(c, finalType),
+            sandRock = damaging && c.weather == Weather.SAND && c.gen >= 4 && finalCategory == MoveCategory.SPECIAL && m.key !in VS_DEFENSE,
             main = main,
             extra = v?.extra.orEmpty(),
             spread = v?.spread.orEmpty(),
             spreadTitle = v?.title,
             options = options,
             chosen = chosen?.key,
+            weatherCases = weatherCases,
         )
+    }
+
+    /** A qué tipos da aunque sean inmunes: Intrépido o Profecía (Normal y Lucha → Fantasma), Gravedad (Tierra → Volador), Gran Ojo (Psíquico → Siniestro). */
+    private fun piercing(c: Ctx, t: PokeType): Set<String> = buildSet {
+        val normalOrFighting = t.key == "normal" || t.key == "fighting"
+        if (normalOrFighting && (c.ability == SCRAPPY || BattleCond.FORESIGHT in c.conds)) add("ghost")
+        if (t.key == "ground" && BattleCond.GRAVITY in c.conds) add("flying")
+        if (t.key == "psychic" && BattleCond.MIRACLE_EYE in c.conds) add("dark")
     }
 
     /** Lo que sale de un ataque de potencia no fija: la línea principal, otras, los casos y notas. */
@@ -583,10 +880,12 @@ object BuildCalc {
         type: PokeType,
         basePower: Int?,
         held: ItemJson?,
-        timesFor: (PokeType, Int?) -> Double,
+        timesIn: (PokeType, Int?, Weather?) -> Double,
     ): Variants? {
         val gen = c.gen
         val field = c.field
+        // Con el clima de ahora (Meteorobola mira cada uno).
+        fun timesFor(t: PokeType, bp: Int?): Double = timesIn(t, bp, c.weather)
         // Cada cifra con lo que la multiplica a esa potencia (Experto, solo hasta 60).
         fun line(label: String?, power: Number) = PowerLine(label, power.toDouble(), timesFor(type, power.toInt()))
         // Una media: de cada potencia ya multiplicada, para que Experto cuente solo donde toca.
@@ -835,30 +1134,37 @@ object BuildCalc {
                 ),
                 defaultKey = MEAN,
             )
-            // Clima.
+            // Clima: el del build (0.18.3). Meteorobola, cada caso con su clima (elegir uno lo pone).
             "weather-ball" -> if (gen >= 3) {
-                val weathers = listOf("Con sol" to "fire", "Con lluvia" to "water", "Con tormenta de arena" to "rock", "Con granizo" to "ice")
-                Variants(
+                val weathers = Weather.entries.filter { gen >= it.since }
+                val blocked = c.ability in Weather.BLOCKERS
+                if (blocked) {
+                    Variants(line(null, 50), notes = listOf("Con ${c.abilityName}, el clima no hace nada: siempre Normal, 50"))
+                } else Variants(
                     main = line(null, 50),
-                    extra = weathers.map { (label, t) ->
-                        val wt = c.dex.type(t)
-                        PowerLine("$label: ${wt.name}", 100.0, timesFor(wt, 100), type = wt)
-                    },
-                    title = "Según el clima: con uno, potencia 100 y su tipo",
-                    options = listOf(opt("none", "Sin clima", 50)) + weathers.map { (label, t) ->
-                        val wt = c.dex.type(t)
-                        PowerOption(t, label, 100.0, timesFor(wt, 100), type = wt)
+                    title = "Según el clima (es el de todo el build: al elegir uno, cambia arriba, en «En combate»)",
+                    options = listOf(PowerOption("none", "Sin clima", 50.0, timesIn(type, 50, null))) + weathers.map { w ->
+                        val wt = c.dex.type(w.ballType)
+                        PowerOption(w.ballType, w.with.replaceFirstChar { it.uppercase() }, 100.0, timesIn(wt, 100, w), type = wt)
                     },
                     defaultKey = "none",
                 )
             } else null
-            "solar-beam" -> if (gen >= 3) Variants(
-                main = line(null, 120),
-                extra = listOf(line("Con lluvia, tormenta de arena o granizo", 60)),
-                notes = listOf("Con sol, sin cargar un turno"),
-                options = listOf(opt("120", "Sin clima o con sol", 120), opt("60", "Con lluvia, tormenta de arena o granizo", 60)),
-                defaultKey = "120",
-            ) else null
+            // Rayo Solar: a la mitad con lluvia (Gen 2) o con lluvia, arena o granizo (Gen 3+); con sol, sin cargar.
+            "solar-beam" -> if (gen >= 2) {
+                val w = c.weather
+                val weak = w == Weather.RAIN || (gen >= 3 && (w == Weather.SAND || w == Weather.HAIL))
+                Variants(
+                    main = line(null, if (weak) 60 else 120),
+                    notes = listOf(
+                        when {
+                            weak -> "${w!!.with.replaceFirstChar { it.uppercase() }}, a la mitad"
+                            w == Weather.SUN -> "Con sol, sin cargar un turno"
+                            else -> "Carga un turno (con sol, no); " + if (gen >= 3) "con lluvia, arena o granizo, a la mitad" else "con lluvia, a la mitad"
+                        },
+                    ),
+                )
+            } else null
             // Acróbata con objeto: sin él, el doble.
             "acrobatics" -> if (held != null && basePower != null) {
                 val gemFirst = held.power.any { it.kind == "gem" && it.arg == type.key && gen in it }
@@ -941,7 +1247,7 @@ object BuildCalc {
     /** Los que ya se resuelven con el build (no hace falta decir de qué dependen). */
     private val RESOLVED = setOf(
         "hidden-power", "return", "frustration", "fling", "natural-gift", "acrobatics",
-        "weather-ball", "eruption", "water-spout", "facade", "triple-kick",
+        "weather-ball", "eruption", "water-spout", "facade", "triple-kick", "solar-beam",
     )
 
     /** Un número con coma y sin decimales de más: 3,1; 1,5; 2. */

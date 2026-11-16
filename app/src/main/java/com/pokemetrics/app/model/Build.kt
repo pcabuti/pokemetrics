@@ -108,6 +108,16 @@ data class Build(
      * de primeras.
      */
     val cases: List<String?> = List(4) { null },
+    /**
+     * El clima del combate (0.18.3, [Weather]): null, el de su habilidad
+     * (Llovizna...) o ninguno; [Weather.NONE], sin clima aunque la tenga.
+     */
+    val weather: String? = null,
+    /** Lo demás del combate que se cuenta (0.18.3): las claves de [BattleCond]. */
+    val battle: Set<String> = emptySet(),
+    /** Sus subidas (o bajadas: Intimidación) de Ataque y de At. Esp. (0.18.3), de −6 a +6. */
+    val atkStage: Int = 0,
+    val spaStage: Int = 0,
 ) {
     val evTotal: Int get() = evs.sum()
 
@@ -118,6 +128,8 @@ data class Build(
     )
 
     fun withCase(slot: Int, key: String?): Build = copy(cases = cases.toMutableList().also { it[slot] = key })
+
+    fun withCond(key: String, on: Boolean): Build = copy(battle = if (on) battle + key else battle - key)
 
     companion object {
         /** El de la Metro Batalla (y del Combate Club): de primeras, nivel 50. */

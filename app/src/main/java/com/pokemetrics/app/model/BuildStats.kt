@@ -77,7 +77,7 @@ fun BuildView.coverageStats(dex: Dex, rows: List<Pair<List<PokeType>, Int>>): Li
         ColumnStats.of(
             rows.map { (types, w) ->
                 val e = a.effectiveness(dex, gen, types)
-                ColumnStats.Cell(a.against(e), e, w)
+                ColumnStats.Cell(a.against(e, types), e, w)
             },
         )
     }

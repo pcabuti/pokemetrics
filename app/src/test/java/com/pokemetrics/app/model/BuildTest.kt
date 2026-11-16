@@ -212,11 +212,14 @@ class BuildTest {
         val rollout = v("Golem", "rollout")
         assertEquals(30.0, rollout.main!!.power, 0.0)
         assertEquals(480.0, rollout.extra.single().power, 0.0)
-        // Meteorobola: con cada clima, su tipo (y su STAB: Ninetales, con sol).
+        // Meteorobola: con cada clima, su tipo, con lo que le hace ese clima (Ninetales, con sol: STAB y sol).
         val ball = v("Ninetales", "weather-ball")
-        assertEquals(listOf("fire", "water", "rock", "ice"), ball.extra.map { it.type!!.key })
-        assertEquals(1.5, ball.extra[0].times, 0.0)
-        assertEquals(1.0, ball.extra[1].times, 0.0)
+        assertTrue(ball.weatherCases)
+        assertEquals(listOf("none", "fire", "water", "rock", "ice"), ball.options.map { it.key })
+        assertEquals(listOf(null, "fire", "water", "rock", "ice"), ball.options.map { it.type?.key })
+        assertEquals(1.5 * 1.5, ball.options[1].times, 0.0)
+        assertEquals(1.5, ball.options[2].times, 0.0)
+        assertEquals("none", ball.chosen)
         // Giro Bola en uno lento: mucha potencia de media.
         val gyro = v("Ferrothorn", "gyro-ball")
         assertTrue(gyro.main!!.approx)
@@ -250,10 +253,8 @@ class BuildTest {
         // Vendetta atacando segundo: el doble.
         assertEquals(50.0, v("Absol", "payback", null).main!!.power, 0.0)
         assertEquals(100.0, v("Absol", "payback", "x2").main!!.power, 0.0)
-        // Meteorobola con sol: Fuego, 100, y su cobertura es la de Fuego.
-        val sun = v("Castform", "weather-ball", "fire")
-        assertEquals("fire", sun.type.key)
-        assertEquals(100.0, sun.main!!.power, 0.0)
+        // Meteorobola: el caso es el clima del build (0.18.3); el guardado en el hueco no cuenta.
+        assertEquals("normal", v("Castform", "weather-ball", "fire").type.key)
         // Una clave que no es de ese ataque: el de primeras.
         assertEquals("x1", v("Absol", "payback", "basura").chosen)
         // Azote: hasta que se elige, no cuenta; con menos del 4 %, 200.

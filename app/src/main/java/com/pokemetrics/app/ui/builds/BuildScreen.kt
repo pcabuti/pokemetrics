@@ -84,6 +84,7 @@ import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.PowerLine
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.TypeCombo
+import com.pokemetrics.app.model.Weather
 import com.pokemetrics.app.model.Mark
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.game.EvTrainingCard
@@ -302,6 +303,7 @@ fun BuildScreen(
                     onStatFactor = vm::setBuildStatFactor,
                     onPick = onPickMove,
                     onCase = { slot, key -> update { it.withCase(slot, key) } },
+                    update = update,
                 )
             }
             item { StatsCard(view, update) }
@@ -314,6 +316,7 @@ fun BuildScreen(
                     scope = scope,
                     onScope = vm::setBuildScope,
                     onShowTypes = onShowTypes,
+                    update = update,
                 )
             }
             item { WallsCard(view, d, species, onOpenMon) }
@@ -553,8 +556,11 @@ private fun AttacksCard(
     onStatFactor: (Boolean) -> Unit,
     onPick: (Int) -> Unit,
     onCase: (slot: Int, key: String?) -> Unit,
+    update: ((Build) -> Build) -> Unit,
 ) {
     Section("Ataques", subtitle = "La potencia final según lo que le haga al rival su tipo") {
+        // Lo del combate (0.18.3): el clima, Gravedad, las pantallas, sus subidas...
+        view.setup?.let { BattleBar(it, update, Modifier.padding(bottom = 4.dp)) }
         Spacer(Modifier.height(8.dp))
         // Cabecera: los multiplicadores, con el color de lo que son.
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -576,7 +582,19 @@ private fun AttacksCard(
             when {
                 a != null -> AttackRow(
                     a, routeText(a, routes, versionName), routes != null && routes[a.move.id].isNullOrEmpty(),
-                    onCase = { key -> onCase(slot, key) },
+                    onCase = { key ->
+                        // Los casos de Meteorobola son el clima: cambian el de todo el build.
+                        if (a.weatherCases) {
+                            val w = when (key) {
+                                null -> null
+                                "none" -> Weather.NONE
+                                else -> Weather.ofBall(key)?.key ?: Weather.NONE
+                            }
+                            update { it.copy(weather = w) }
+                        } else {
+                            onCase(slot, key)
+                        }
+                    },
                 ) { onPick(slot) }
                 id != null && view.missingMoves[slot] -> MissingRow(dex.moveName(id), view.gen) { onPick(slot) }
                 else -> EmptyRow(slot) { onPick(slot) }
@@ -612,7 +630,7 @@ private fun AttacksCard(
         }
         Text(
             "×1 es la potencia final contra quien lo recibe normal: potencia × golpes × STAB × objeto × " +
-                "habilidad. Sirve para comparar; el juego, además, redondea en cada paso.",
+                "habilidad × lo de «En combate». Sirve para comparar; el juego, además, redondea en cada paso.",
             Modifier.padding(top = 8.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
@@ -1179,6 +1197,7 @@ private fun CoverageCard(
     scope: CoverageScope,
     onScope: (CoverageScope) -> Unit,
     onShowTypes: (List<String>, Boolean) -> Unit,
+    update: ((Build) -> Build) -> Unit,
 ) {
     val attacks = view.counting
     var all by rememberSaveable { mutableStateOf(false) }
@@ -1208,6 +1227,8 @@ private fun CoverageCard(
             Note("Elige ataques que hagan daño para ver su cobertura (no cuentan los de daño fijo ni los fulminantes).")
             return@Section
         }
+        // Lo mismo que arriba, en Ataques: se cambia aquí sin subir (suyo, 0.18.3: "para ver las coberturas").
+        view.setup?.let { BattleBar(it, update, Modifier.padding(top = 10.dp)) }
         val gen = view.gen
         // Contra los Pokémon del contexto: cuántos en cada grupo.
         val groups = remember(view, species) {
@@ -1606,12 +1627,14 @@ private fun StatRow(line: StatLine, stats: List<ColumnStats>) {
 private fun SpeedCard(view: BuildView, mons: List<Mon>, onOpenMon: (Int) -> Unit) {
     val gen = view.gen
     val level = view.build.level
-    val mine = view.stats[5]
+    // En combate (0.18.3): con su objeto y su habilidad con el clima (Nado Rápido...).
+    val mine = view.speed
     val field = remember(view.mon, mons) { SpeedTiers.field(view.mon, mons) }
     if (field.isEmpty()) return
     val faster = MaterialTheme.colorScheme.error
     val slower = hitColor(Hit.SUPER)
-    Section("Velocidad", subtitle = "La suya: $mine a nivel $level. Frente a los ${field.size} Pokémon de aquí, al mismo nivel") {
+    val how = if (view.speedNotes.isEmpty()) "" else " (${view.stats[5]} ${view.speedNotes.joinToString(" ")})"
+    Section("Velocidad", subtitle = "La suya: $mine$how a nivel $level. Frente a los ${field.size} Pokémon de aquí, al mismo nivel") {
         val benches = SpeedTiers.benches(gen)
         benches.forEach { bench ->
             val t = remember(mine, field, level, gen, bench) { SpeedTiers.tally(mine, field, level, gen, bench) }
@@ -1669,7 +1692,10 @@ private fun SpeedCard(view: BuildView, mons: List<Mon>, onOpenMon: (Int) -> Unit
         ladder.below.forEach { (m, sp) -> SpeedRow(m, sp, slower, mine = false) { onOpenMon(m.id) } }
         if (gen >= 3) {
             val r = SpeedTiers.range(view.mon, level, gen)
-            Note("Según sus IV, EVs y naturaleza, la suya va de ${r.first} (IV 0, sin EVs, naturaleza que la baja) a ${r.last} (a tope) a nivel $level.")
+            Note(
+                "Según sus IV, EVs y naturaleza, la suya va de ${r.first} (IV 0, sin EVs, naturaleza que la baja) a ${r.last} (a tope) a nivel $level" +
+                    if (view.speedNotes.isEmpty()) "." else ", sin objeto ni clima.",
+            )
         }
         if (gen >= 4) Note("Con Espacio Raro, al revés: mueve antes que los que le adelantan.")
     }
@@ -1729,7 +1755,7 @@ private fun <T> sortRows(view: BuildView, dex: Dex, rows: List<T>, order: RowOrd
     val keyed = rows.map { r ->
         val t = types(r)
         val best = view.best(dex, t)?.second ?: (view.bestTimes(dex, t) ?: 0).toDouble()
-        val sum = view.counting.sumOf { a -> a.against(a.effectiveness(dex, view.gen, t)) ?: 0.0 }
+        val sum = view.counting.sumOf { a -> a.against(a.effectiveness(dex, view.gen, t), t) ?: 0.0 }
         Triple(r, best, sum)
     }
     val asc = compareBy<Triple<T, Double, Double>>({ it.second }, { it.third })
@@ -1788,7 +1814,7 @@ private fun MatrixRow(
 ) {
     val cells = attacks.map { a ->
         val e = a.effectiveness(dex, view.gen, defender)
-        Triple(a, e, a.against(e))
+        Triple(a, e, a.against(e, defender))
     }
     // La mejor: la que más quita; si ninguna tiene potencia, la de más eficacia.
     val best = cells.filter { it.third != null }.maxWithOrNull(compareBy<Triple<BuildAttack, Int, Double?>>({ it.third }, { it.second }))

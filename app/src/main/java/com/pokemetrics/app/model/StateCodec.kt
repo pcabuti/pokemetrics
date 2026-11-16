@@ -378,6 +378,10 @@ object StateCodec {
                 b.ivLow?.let { put("ivLo", ints(it)) }
                 b.ivHigh?.let { put("ivHi", ints(it)) }
                 if (b.cases.any { it != null }) put("cases", JsonArray(b.cases.map { k -> k?.let { JsonPrimitive(it) } ?: JsonNull }))
+                b.weather?.let { put("weather", it) }
+                if (b.battle.isNotEmpty()) put("battle", JsonArray(b.battle.sorted().map { JsonPrimitive(it) }))
+                if (b.atkStage != 0) put("atkStage", b.atkStage)
+                if (b.spaStage != 0) put("spaStage", b.spaStage)
             }
         },
     ).toString()
@@ -420,6 +424,11 @@ object StateCodec {
                 ivLow = o.list("ivLo").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.takeIf { l -> l.size == 6 && l.all { it in 0..Build.MAX_IV } },
                 ivHigh = o.list("ivHi").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.takeIf { l -> l.size == 6 && l.all { it in 0..Build.MAX_IV } },
                 cases = cases + List(4 - cases.size) { null },
+                weather = o.string("weather")?.takeIf { it == Weather.NONE || Weather.of(it) != null },
+                battle = o.list("battle").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+                    .filter { BattleCond.of(it) != null }.toSet(),
+                atkStage = o.int("atkStage")?.coerceIn(-Stages.MAX, Stages.MAX) ?: 0,
+                spaStage = o.int("spaStage")?.coerceIn(-Stages.MAX, Stages.MAX) ?: 0,
             )
         }.distinctBy { it.id }
     }
