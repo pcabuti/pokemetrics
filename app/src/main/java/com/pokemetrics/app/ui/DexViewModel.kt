@@ -713,8 +713,11 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
      * Uno tuyo conseguido siguiendo el plan ("Ya lo tengo"): a Tus Pokémon con
      * lo que se sabe de él; el plan lo cuenta al momento. Su id.
      */
-    fun addMine(mon: Int, gender: Char?, nature: Nature?, ability: Int?, ivs: List<Int>?, moves: List<Int>, otherOt: Boolean): Long {
+    fun addMine(mon: Int, gender: Char?, nature: Nature?, ability: Int?, ivs: List<Int?>?, moves: List<Int>, otherOt: Boolean): Long {
         val id = freshBuildId()
+        // Unos sí y otros no (0.18.2): los sabidos, como lo que se sabe de cada uno; los demás, de 0 a 31.
+        val partial = ivs != null && ivs.size == 6 && ivs.any { it == null } && ivs.any { it != null }
+        val exact = ivs?.takeIf { l -> l.size == 6 && l.all { it != null } }?.map { it!! }
         val b = Build(
             id = id,
             mon = mon,
@@ -723,8 +726,10 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
             gender = gender,
             nature = nature,
             ability = ability,
-            ivs = ivs?.takeIf { it.size == 6 } ?: Build(id = id, mon = mon).ivs,
-            ivsKnown = ivs != null,
+            ivs = exact ?: Build(id = id, mon = mon).ivs,
+            ivsKnown = exact != null,
+            ivLow = if (partial) ivs!!.map { it ?: 0 } else null,
+            ivHigh = if (partial) ivs!!.map { it ?: Build.MAX_IV } else null,
             moves = moves.take(4) + List(4 - moves.take(4).size) { null },
             otherOt = otherOt,
         )

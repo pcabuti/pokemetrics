@@ -366,6 +366,16 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     }
 
     /**
+     * Lo que queda (segundos esperados) en un estado si los padres llevan [items] mientras estén así (0.18.2: para
+     * elegir los objetos sin saberlo todo de los padres, de media sobre lo que no se sabe). La piedra, solo en quien
+     * tenga la naturaleza buena en [nat].
+     */
+    fun valueWith(l: Layer, mf: Int, mm: Int, nat: Int, items: Items): Double {
+        val n = if (p.trackNature) nat else 0
+        return evalState(l, mf, mm, n, items, Double.MAX_VALUE)
+    }
+
+    /**
      * Lo que queda (segundos esperados) según qué se haga con una cría: [0] quedarse como está, [1] ponerla en
      * lugar de F, [2] en lugar de M (MAX si no se puede). Para juzgar una cría de verdad (0.18.2).
      */

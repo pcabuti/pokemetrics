@@ -196,6 +196,20 @@ class BreedPlannerTest {
     }
 
     @Test
+    fun itemsWhereBothCanGive() {
+        // Su caso (0.18.2): una cría hembra Mansa con AtE 31 y un padre Mansa que sabe Bomba Fango (sin saber sus IV).
+        // "Lo ideal sería el objeto recio a la hembra que aporta los IV y la Piedra Eterna al padre."
+        val target = seismitoad.copy(ivs = ivs(0 to IvRange(30, 31), 2 to IvRange.PERFECT, 3 to IvRange.PERFECT, 4 to IvRange.PERFECT))
+        val mom = OwnedMon(1, w("Tympole"), "Tympole", 'F', Nature.QUIET, swift, listOf(0, 0, 0, 31, 0, 0), emptySet(), false)
+        val dad = OwnedMon(2, w("Tympole"), "Tympole", 'M', Nature.QUIET, swift, null, setOf(mud), false)
+        val best = plan(target, listOf(mom, dad), setOf(BreedItems.EVERSTONE, "power-weight", "power-lens")).best!!
+        val parents = best.breed!!.parents
+        println(best.breed!!.items)
+        assertEquals("Lente Recia", parents.single { it.role == "Madre" }.item)
+        assertEquals("Piedra Eterna", parents.single { it.role == "Padre" }.item)
+    }
+
+    @Test
     fun judgeANewChild() {
         // Suyo, 0.18.2: "Cría nueva": que me diga si descartarla o no.
         val mom = OwnedMon(1, w("Palpitoad"), "Palpitoad", 'F', Nature.QUIET, swift, listOf(10, 10, 10, 31, 10, 10), emptySet(), false)

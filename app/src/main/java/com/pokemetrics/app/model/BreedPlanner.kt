@@ -1295,11 +1295,12 @@ object BreedPlanner {
                             if (p.trackNature && par.natOk > 0 && par.natOk < 1) "la naturaleza" else null,
                         )
                         if (what.isEmpty()) null
-                        else what.joinToString(" y ") + " de " + (par.owned?.let { "tu ${it.label}" } ?: slotName(slot, c))
+                        else what.joinToString(" y ") + " " + (par.owned?.let { "de tu ${it.label}" } ?: ofSlot(slot, c))
                     }
                     add(
-                        if (missing.isEmpty()) "Cuando sepas los IV de los padres (ponlos en Tus Pokémon), te digo qué crías quedarte."
-                        else "Cuando sepa ${missing.joinToString(" y ")} (ponlo en Tus Pokémon), te digo qué crías quedarte.",
+                        (if (missing.isEmpty()) "Cuando sepas los IV de los padres (ponlos en Tus Pokémon), te digo qué crías quedarte."
+                        else "Cuando sepa ${missing.joinToString(" y ")} (ponlo en Tus Pokémon), te digo de antemano qué crías quedarte.") +
+                            " Mientras, «Cría nueva» te dice qué hacer con cada una.",
                     )
                 }
             }
@@ -1413,44 +1414,100 @@ object BreedPlanner {
                 return ItemsChoice(it.everstone, it.powerStat, if (it.powerStat >= 0) it.powerSlot else -1, emptyList())
             }
             val notes = ArrayList<String>()
+            val have = if (rules.powerItems) statIdx.filter { it in p.powerStats } else emptyList()
+            // Suyo, 0.18.2: "lo ideal sería el objeto recio a la hembra que aporta los IV y la Piedra Eterna al
+            // padre, así los dos pueden aportar". Se prueban todas las formas de repartir los objetos y se queda la
+            // que menos tarda de media sobre lo que no se sabe de los padres (sus IV, su naturaleza).
+            val chosen = evaluateItems(c, p, solver, l, have)
+            if (chosen != null) {
+                val (ever, power) = chosen
+                // Ninguno con la naturaleza buena seguro: la regla de la piedra (la primera cría que la tenga).
+                if (p.trackNature && ever < 0) {
+                    notes += if (c.f.natOk < 1 && c.m.natOk < 1) everstoneRule()
+                    // Uno la tiene, pero rinde más el recio en él: la piedra, para cuando el otro también la tenga.
+                    else "La Piedra Eterna, de momento en ninguno: en ${if (c.f.natOk >= 1) "la madre" else "el padre"} rinde más el recio. " +
+                        "Cuando el otro sea ${joinNatures()} (una cría que te quedes), ponla en él."
+                }
+                // Sin recio porque no se sabe quién tiene bueno el stat: la regla.
+                if (power == null && have.isNotEmpty() && (c.f.mask == null || c.m.mask == null)) notes += powerRule(have)
+                if (power != null && manyPower) notes += "Un solo objeto recio: si los dos llevan uno, vale uno de los dos al azar."
+                return ItemsChoice(ever, power?.first ?: -1, power?.second ?: -1, notes)
+            }
+            // Demasiado sin saber para calcularlo: las reglas.
             var everSlot = -1
             if (p.trackNature) when {
-                c.f.natOk >= 1 -> everSlot = 0
-                c.m.natOk >= 1 && rules.everstoneOnMale -> everSlot = 1
-                rules.everstoneOnMale -> notes += "La Piedra Eterna, en el que sea ${joinNatures()}; si ninguno, en la primera cría ${joinNatures()} que te quedes."
-                else -> notes += "La Piedra Eterna, en la madre (o el Ditto) si es ${joinNatures()}; si no, en la primera hembra ${joinNatures()} que te quedes."
+                c.f.natOk >= 1 && (c.m.natOk < 1 || !rules.everstoneOnMale) -> everSlot = 0
+                c.m.natOk >= 1 && c.f.natOk < 1 && rules.everstoneOnMale -> everSlot = 1
+                else -> notes += everstoneRule()
             }
-            var powerStat = -1
-            var powerSlot = -1
-            val have = if (rules.powerItems) statIdx.filter { it in p.powerStats } else emptyList()
-            if (have.isNotEmpty()) {
-                val mf = c.f.mask
-                val mm = c.m.mask
-                if (mf != null && mm != null) {
-                    // Los IV de los dos sabidos (no la naturaleza): lo decide el cálculo, con la naturaleza que se sabe.
-                    val items = solver.bestItems(l, mf, mm, nat0)
-                    if (items.powerStat >= 0 && items.powerSlot != everSlot) {
-                        powerStat = items.powerStat
-                        powerSlot = items.powerSlot
+            if (have.isNotEmpty()) notes += powerRule(have)
+            return ItemsChoice(everSlot, -1, -1, notes)
+        }
+
+        fun everstoneRule(): String = if (rules.everstoneOnMale)
+            "La Piedra Eterna, en el que sea ${joinNatures()} (si lo son los dos, en el que no lleve el recio); si ninguno, en la primera cría ${joinNatures()} que te quedes."
+        else "La Piedra Eterna, en la madre (o el Ditto) si es ${joinNatures()}; si no, en la primera hembra ${joinNatures()} que te quedes."
+
+        fun powerRule(have: List<Int>): String =
+            have.joinToString(" o ") { powerName(it) }.replaceFirstChar { it.uppercase() } +
+                ", en el que tenga bueno ese stat y no lleve la Piedra Eterna: ese IV pasa seguro."
+
+        /**
+         * El mejor reparto de la Piedra Eterna y un recio (slot de la piedra, -1 ninguno; recio: stat y slot, o null),
+         * de media sobre lo que no se sabe de los padres; null si hay demasiado sin saber para calcularlo.
+         */
+        fun evaluateItems(c: Combo, p: IvProblem, solver: IvSolver, l: IvSolver.Layer, have: List<Int>): Pair<Int, Pair<Int, Int>?>? {
+            val pf = maskDist(c.f, p)
+            val pm = maskDist(c.m, p)
+            val support = pf.count { it > 0 } * pm.count { it > 0 }
+            if (support > 256) return null
+            val nats = if (!p.trackNature) listOf(0 to 1.0) else (0..3).map { nat ->
+                val nf = (nat shr 1) and 1
+                val nm = nat and 1
+                nat to (if (nf == 1) c.f.natOk else 1 - c.f.natOk) * (if (nm == 1) c.m.natOk else 1 - c.m.natOk)
+            }.filter { it.second > 0 }
+            // La piedra, solo en quien seguro tiene la naturaleza buena.
+            val everSlots = buildList {
+                add(-1)
+                if (p.trackNature) {
+                    if (c.f.natOk >= 1) add(0)
+                    if (c.m.natOk >= 1 && rules.everstoneOnMale) add(1)
+                }
+            }
+            var best: Pair<Int, Pair<Int, Int>?>? = null
+            var bestV = Double.MAX_VALUE
+            for (ever in everSlots) {
+                val powers = buildList<Pair<Int, Int>?> {
+                    add(null)
+                    for (s in have) for (slot in 0..1) {
+                        if (slot == ever) continue
+                        // Solo en quien puede tenerlo bueno.
+                        val j = statIdx.indexOf(s)
+                        val dist = if (slot == 0) pf else pm
+                        if ((0 until p.masks).none { m -> dist[m] > 0 && (m shr j) and 1 == 1 }) continue
+                        add(s to slot)
                     }
-                } else {
-                    // De uno se saben: su stat bueno más difícil de conseguir.
-                    val pick = (0..1).filter { it != everSlot }.mapNotNull { slot ->
-                        val mask = (if (slot == 0) c.f else c.m).mask ?: return@mapNotNull null
-                        have.filter { s -> (mask shr statIdx.indexOf(s)) and 1 == 1 }.minByOrNull { target.ivs[it].chance }?.let { slot to it }
-                    }.minByOrNull { target.ivs[it.second].chance }
-                    if (pick != null) {
-                        powerSlot = pick.first
-                        powerStat = pick.second
-                    } else {
-                        val names = have.joinToString(" o ") { powerName(it) }
-                        notes += names.replaceFirstChar { it.uppercase() } + ", en el que tenga bueno ese stat y no lleve la Piedra Eterna: ese IV pasa seguro."
+                }
+                for (pw in powers) {
+                    val items = IvSolver.Items(ever, pw?.first ?: -1, pw?.second ?: -1)
+                    var v = 0.0
+                    for ((nat, pn) in nats) for (a in 0 until p.masks) {
+                        if (pf[a] <= 0) continue
+                        for (b in 0 until p.masks) {
+                            if (pm[b] <= 0) continue
+                            v += pn * pf[a] * pm[b] * minOf(solver.valueWith(l, a, b, nat, items), 1e15)
+                        }
+                    }
+                    // A la par, con menos objetos.
+                    if (v < bestV - 1e-6) {
+                        bestV = v
+                        best = ever to pw
                     }
                 }
             }
-            if (powerStat >= 0 && manyPower) notes += "Un solo objeto recio: si los dos llevan uno, vale uno de los dos al azar."
-            return ItemsChoice(everSlot, powerStat, powerSlot, notes)
+            return best
         }
+
 
         /** "la Lente Recia", "el Brazal Recio". */
         fun powerName(stat: Int): String {

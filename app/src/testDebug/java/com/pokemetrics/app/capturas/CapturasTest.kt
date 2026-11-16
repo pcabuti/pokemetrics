@@ -1771,7 +1771,7 @@ class CapturasTest {
                     ) {}
                     Spacer(Modifier.height(32.dp))
                     // "Apuntar uno que tengo": un Mienfoo macho que ya sabe Puño Drenaje.
-                    AddMineForm(AddMine(619, 'M', null, null, null, listOf(drain.id), false), mons, listOf(drain.id to drain.n)) {}
+                    AddMineForm(AddMine(619, 'M', null, null, listOf(null, 31, null, null, null, 28), listOf(drain.id), false), mons, listOf(drain.id to drain.n)) {}
                 }
             }
         }

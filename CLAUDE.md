@@ -166,8 +166,15 @@ banco de ideas.
   (suyo, 0.18.1: "no me dice de poner un objeto recio a uno... cuando este no
   requiere de otro objeto y sí tiene un IV que quiero"): sin saberlo todo
   (IV o naturaleza de alguno), el recio no salía; ahora `chooseItems`: el
-  cálculo si se saben los IV de los dos; si no, en el que tenga bueno el stat
-  más difícil; si no, la regla. Solo uno (Bulbapedia: con dos, vale uno al
+  cálculo si se saben los IV de los dos; si no (suyo, 0.18.2, con una cría
+  hembra Mansa con AtE 31 y un padre Mansa: "me dice que ponga la Piedra
+  Eterna a la hembra, cuando lo ideal sería el objeto recio a la hembra que
+  aporta los IV y la Piedra Eterna al padre, así los dos pueden aportar...
+  hay que pulir muchísimo más la inteligencia"), `evaluateItems` prueba cada
+  reparto (piedra en quien seguro tiene la naturaleza; recio en quien puede
+  tener bueno el stat) y se queda el que menos tarda DE MEDIA sobre lo que no
+  se sabe (`IvSolver.valueWith`); con demasiado sin saber, las reglas. Si la
+  piedra no rinde ahora, se dice para cuándo. Solo uno (Bulbapedia: con dos, vale uno al
   azar). Sin ninguno de lo que pides: "16 PB en el Metro Batalla" (Serebii).
   LA FICHA DE LA CRÍA (suyo, 0.18.1: "es una parrafada difícil de ver,
   entender y leer. Yo pondría las dos fichas de los dos Pokémon a criar, que
@@ -195,7 +202,9 @@ banco de ideas.
   lo de fuera; en el plan, `OwnedMon.ivRanges` → probabilidad de que valga
   cada stat, `goodProbs`, `Parent.probs`) y, si sustituye a uno tuyo y lo
   pides, ese sale de Tus Pokémon. En su página ("Para criar"), "De cuando
-  nació: PS ≥ 30 · Df 31".
+  nació: PS ≥ 30 · Df 31". Y en "Apuntar uno tuyo", los IV que no sabes se
+  dejan en "?" (`OptionalNumberField`; antes había que poner un número y él
+  ponía 0): se guardan como lo que se sabe (`ivLow/ivHigh`).
   LA CRÍA DE IVs (`model/IvBreeder.kt`): proceso de decisión de Markov
   resuelto exacto: estado = qué stats valen en cada padre (bits) + naturaleza
   buena de cada uno (con piedra) + si cada padre ya es una cría (capas: la
@@ -1048,9 +1057,11 @@ banco de ideas.
 - Versión **0.18.2** (`versionCode` 39; ARREGLO). Su lista (en castellano):
   "Cría nueva" que diga si descartarla o no, sin meterla en Mis Pokémon al
   descartarla (ver "CRÍA NUEVA"), y Mis Pokémon que quepa (ver "EN
-  FILAS"). De Claude: "Mira su PS" con qué hacer en cada caso, lo que queda
-  antes y después, quitar al padre sustituido, lo marcado de la cría como
-  lo que se sabe de sus IV, las filas de los builds. Espera que la pruebe.
+  FILAS"). A media ronda, los objetos de la cría mal repartidos (ver
+  "OBJETOS RECIOS"). De Claude: "Mira su PS" con qué hacer en cada caso, lo
+  que queda antes y después, quitar al padre sustituido, lo marcado de la
+  cría como lo que se sabe de sus IV, los IV en "?" al apuntar uno tuyo, las
+  filas de los builds. Espera que la pruebe.
 - Versión **0.18.1** (`versionCode` 38; se publicó antes como 37 y se rehízo
   tras mirar las capturas: las preguntas antes del plan, "Cauta (no vale)",
   lo que no usa el plan solo con lo que tardarías de más; ARREGLO). Su lista (en castellano):
@@ -1456,5 +1467,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   habilidad) y lo usa mejor (padre al que enseñar, lo que no usa y por qué);
   el objeto recio siempre dicho; la cría en dos fichas, una por padre.
 - 0.18.2 — "Cría nueva": apuntas lo que ves al nacer y el plan dice si
-  quedártela (en lugar de quién), si es la buena o qué mirar; Mis Pokémon en
-  filas compactas.
+  quedártela (en lugar de quién), si es la buena o qué mirar; los objetos de
+  la cría repartidos de verdad (el recio en quien aporta el IV, la piedra en
+  el otro); Mis Pokémon en filas compactas.

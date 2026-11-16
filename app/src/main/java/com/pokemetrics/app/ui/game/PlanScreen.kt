@@ -95,6 +95,7 @@ import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.builds.MonSearch
 import com.pokemetrics.app.ui.builds.NatureGrid
 import com.pokemetrics.app.ui.builds.NumberField
+import com.pokemetrics.app.ui.builds.OptionalNumberField
 import com.pokemetrics.app.ui.components.FieldLabel
 import com.pokemetrics.app.ui.components.MedalTrack
 import com.pokemetrics.app.ui.components.Pill
@@ -301,10 +302,11 @@ fun PlanScreen(
 
     val judge = plan?.judge
     val childMon = judging?.let { c -> mons.firstOrNull { it.id == c } }
-    if (judge != null && childMon != null) {
+    val judged = target
+    if (judge != null && childMon != null && judged != null) {
         NewChildDialog(
             child = childMon,
-            target = target,
+            target = judged,
             judge = judge,
             onDismiss = { judging = null },
             onKeep = { c, removeOld, verdict ->
@@ -319,7 +321,7 @@ fun PlanScreen(
                     gender = g,
                     nature = c.nature,
                     ability = c.ability ?: childMon.abilities.filter { !it.hidden }.map { it.id }.distinct().singleOrNull(),
-                    ranges = childRanges(c, target),
+                    ranges = childRanges(c, judged),
                     moves = plan?.eggMoves.orEmpty(),
                     removeId = if (removeOld) verdict.replaces else null,
                 )
@@ -1058,14 +1060,14 @@ private fun ParentCard(p: BreedParent, modifier: Modifier) {
 private fun IvChip(iv: BreedIv) {
     Surface(
         shape = RoundedCornerShape(6.dp),
-        color = if (iv.good) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = if (iv.good == true) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Text(
-            "${iv.stat} ${iv.value ?: "?"}",
+            "${iv.stat} ${iv.text}",
             Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelMedium.tabular(),
-            fontWeight = if (iv.good) FontWeight.Bold else FontWeight.Normal,
-            color = if (iv.good) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (iv.good == true) FontWeight.Bold else FontWeight.Normal,
+            color = if (iv.good == true) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -1359,7 +1361,8 @@ internal data class AddMine(
     val gender: Char?,
     val ability: Int?,
     val nature: Nature?,
-    val ivs: List<Int>?,
+    /** Por stat, el suyo o null ("?"); la lista entera null: no sabes ninguno. */
+    val ivs: List<Int?>?,
     val moves: List<Int>,
     val otherOt: Boolean,
 )
@@ -1422,18 +1425,25 @@ internal fun AddMineForm(value: AddMine, mons: List<Mon>, eggMoves: List<Pair<In
     }
     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Sé sus IV", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = value.ivs != null, onCheckedChange = { on -> onChange(value.copy(ivs = if (on) List(6) { 31 } else null)) })
+        Switch(checked = value.ivs != null, onCheckedChange = { on -> onChange(value.copy(ivs = if (on) List(6) { null } else null)) })
     }
     val ivs = value.ivs
     if (ivs != null) {
+        // 0.18.2: los que no sepas, en blanco ("?"), no a 0 (un 0 es un IV de verdad y el plan cuenta con él).
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             STATS.forEachIndexed { s, name ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    NumberField(ivs[s], 0..31, Modifier.fillMaxWidth()) { v -> onChange(value.copy(ivs = ivs.toMutableList().also { it[s] = v })) }
+                    OptionalNumberField(ivs[s], 0..31, Modifier.fillMaxWidth()) { v -> onChange(value.copy(ivs = ivs.toMutableList().also { it[s] = v })) }
                 }
             }
         }
+        Text(
+            "Los que no sepas, déjalos en «?».",
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     } else {
         Text(
             "Si no, el plan cuenta con que pueden ser cualquiera.",

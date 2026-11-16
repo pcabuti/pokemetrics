@@ -162,6 +162,41 @@ internal fun MonPickRow(m: Mon, onClick: () -> Unit) {
  * dejarlo vacío y salir, vuelve a lo que había.
  */
 @Composable
+/** Como [NumberField], pero puede quedar vacío ("?": no se sabe). */
+@Composable
+internal fun OptionalNumberField(value: Int?, range: IntRange, modifier: Modifier = Modifier, onChange: (Int?) -> Unit) {
+    var text by remember(value) { mutableStateOf(value?.toString() ?: "") }
+    val shape = RoundedCornerShape(8.dp)
+    BasicTextField(
+        value = text,
+        onValueChange = { t ->
+            val digits = t.filter(Char::isDigit).take(range.last.toString().length)
+            text = digits
+            onChange(digits.toIntOrNull()?.coerceIn(range))
+        },
+        modifier = modifier
+            .height(30.dp)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .onFocusChanged { if (!it.isFocused) text = value?.toString() ?: "" },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontFeatureSettings = "tnum",
+        ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorationBox = { inner ->
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (text.isEmpty()) Text("?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                inner()
+            }
+        },
+    )
+}
+
+@Composable
 internal fun NumberField(value: Int, range: IntRange, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
     var text by remember(value) { mutableStateOf(value.toString()) }
     val shape = RoundedCornerShape(8.dp)
