@@ -1087,7 +1087,9 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.18.3** (`versionCode` 42; ARREGLO). Su petición (en
+- Versión **0.18.3** (`versionCode` 43; se publicó antes como 42 y se rehízo
+  tras mirar las capturas: lo que hace cada cosa, en una frase que sigue
+  debajo desde el principio; ARREGLO). Su petición (en
   castellano): en el build, poner lo del combate que cambie sus ataques, como
   la lluvia con un ataque de Agua, para ver la cobertura (ver "EN COMBATE").
   De Claude: solo lo que cambia algo de ese build; en Ataques y en Cobertura;

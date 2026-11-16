@@ -25,7 +25,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pokemetrics.app.model.BattleSetup
@@ -112,23 +115,18 @@ internal fun BattleBar(setup: BattleSetup, update: ((Build) -> Build) -> Unit, m
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            Column(Modifier.padding(top = 6.dp)) {
+            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val soft = MaterialTheme.colorScheme.onSurfaceVariant
                 lines.forEach { line ->
                     val cut = line.indexOf(": ")
-                    Row {
-                        Text(
-                            if (cut > 0) line.substring(0, cut + 1) else line,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (cut > 0) {
-                            Text(
-                                " " + line.substring(cut + 2),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    // En un solo texto: si no cabe, sigue debajo desde el principio.
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(if (cut > 0) line.substring(0, cut + 1) else line) }
+                            if (cut > 0) withStyle(SpanStyle(color = soft)) { append(" " + line.substring(cut + 2)) }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }
