@@ -1024,7 +1024,6 @@ private fun CostsCard(total: Double, plan: BreedPlan) {
     }
 }
 
-@Composable
 /**
  * Lo que falta saber de lo tuyo (0.18.1): el sexo de uno de su familia o del padre que sabe los movimientos huevo,
  * la habilidad de uno que puede tener Cuerpo Llama o Sincronía. Un toque lo apunta en Tus Pokémon y el plan se rehace.
