@@ -236,8 +236,7 @@ fun PlanScreen(
                     onAdd = { adding = AddPrefill(null, null, emptyList()) },
                 )
             }
-            item(key = "plan") { PlanHeader(plan, busy) }
-            // Lo que falta saber de lo tuyo (0.18.1): se contesta aquí mismo y el plan se rehace.
+            // Lo que falta saber de lo tuyo (0.18.1): se contesta aquí mismo y el plan (debajo) se rehace.
             if (plan != null && plan.asks.isNotEmpty()) {
                 item(key = "preguntas") {
                     AsksCard(plan.asks) { ask, answer ->
@@ -251,6 +250,7 @@ fun PlanScreen(
                     }
                 }
             }
+            item(key = "plan") { PlanHeader(plan, busy) }
             val best = plan?.best
             if (best != null) {
                 itemsIndexed(best.steps, key = { i, s -> "paso$i-${s.title}" }) { i, s ->
@@ -875,7 +875,7 @@ private fun ParentCard(p: BreedParent, modifier: Modifier) {
                 Text(
                     when (p.natureGood) {
                         true -> "$n ✓"
-                        false -> "$n (no es la que quieres)"
+                        false -> "$n (no vale)"
                         null -> n
                     },
                     Modifier.padding(top = 4.dp),

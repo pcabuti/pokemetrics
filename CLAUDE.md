@@ -1022,7 +1022,9 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.18.1** (`versionCode` 37; ARREGLO). Su lista (en castellano):
+- Versión **0.18.1** (`versionCode` 38; se publicó antes como 37 y se rehízo
+  tras mirar las capturas: las preguntas antes del plan, "Cauta (no vale)",
+  lo que no usa el plan solo con lo que tardarías de más; ARREGLO). Su lista (en castellano):
   el plan de cría más listo con lo tuyo (su Tympole con Bomba Fango, su
   Seismitoad), el objeto recio que no salía y la ficha de la cría en dos
   fichas (ver "MÁS LISTO CON LO TUYO" y "LA FICHA DE LA CRÍA"). De Claude:

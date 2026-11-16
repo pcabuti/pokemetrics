@@ -1059,8 +1059,8 @@ object BreedPlanner {
                     )
                     val diff = alt.second - bestTotal
                     val with = if (g == 'F') "ella" else "él"
-                    unused += "$name: con $with, ≈ ${fmtSeconds(alt.second)}" +
-                        (if (diff >= 60) " (${fmtSeconds(diff)} más)" else " (casi lo mismo)") +
+                    unused += "$name: con $with, " +
+                        (if (diff >= 60) "≈ ${fmtSeconds(diff)} más" else "casi lo mismo") +
                         (if (why.isNotEmpty()) "; ${why.joinToString(" y ")}." else ".")
                     continue
                 }
@@ -1158,9 +1158,9 @@ object BreedPlanner {
             // La naturaleza: la suya; o la que se busca al atraparlo; si no, al azar.
             val (nature, natureGood) = when {
                 target.natures.isEmpty() -> (o?.nature?.label) to null
-                o != null -> (o.nature?.label) to o.nature?.let { it in target.natures }
+                o != null -> (o.nature?.label ?: "Naturaleza: no la sé") to o.nature?.let { it in target.natures }
                 par.natOk >= 1 -> joinNatures() to true
-                else -> null to null
+                else -> "Naturaleza: al azar" to null
             }
             val ivs = statIdx.map { s ->
                 val v = o?.ivs?.get(s)
