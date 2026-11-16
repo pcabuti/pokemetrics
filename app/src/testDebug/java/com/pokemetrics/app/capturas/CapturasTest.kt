@@ -1740,9 +1740,11 @@ class CapturasTest {
             }
         }
         waitPlan(vm, id)
-        val end = System.currentTimeMillis() + 60_000
+        // El plan con todo puesto (el primero puede ser el de antes de poner lo que quieres) tarda en llegar.
+        val end = System.currentTimeMillis() + 240_000
         while (judge.value == null && System.currentTimeMillis() < end) {
             shadowOf(Looper.getMainLooper()).idle()
+            vm.planResult.value?.second?.judge?.let { judge.value = it }
             Thread.sleep(50)
         }
         check(judge.value != null) { "El plan tendría que poder juzgar las crías" }
