@@ -57,10 +57,13 @@ import com.pokemetrics.app.model.MonRoute
 import com.pokemetrics.app.model.Move
 import com.pokemetrics.app.model.MoveCategory
 import com.pokemetrics.app.model.TextSearch
+import com.pokemetrics.app.model.admits
+import com.pokemetrics.app.model.cycle
+import com.pokemetrics.app.model.toMark
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.CategoryIcon
-import com.pokemetrics.app.ui.components.Pill
 import com.pokemetrics.app.ui.components.Segmented
+import com.pokemetrics.app.ui.components.TriPill
 import com.pokemetrics.app.ui.components.TypeIcon
 import com.pokemetrics.app.ui.theme.tabular
 import kotlinx.coroutines.Dispatchers
@@ -108,8 +111,12 @@ fun BuildMoveScreen(vm: DexViewModel, id: Long, slot: Int, onBack: () -> Unit) {
     val learnerRoutes by vm.learnerRoutes.collectAsStateWithLifecycle()
     val statFactor by vm.buildStatFactor.collectAsStateWithLifecycle()
     var all by rememberSaveable { mutableStateOf(false) }
-    var damageOnly by rememberSaveable { mutableStateOf(false) }
-    var inGame by rememberSaveable { mutableStateOf(false) }
+    // Con y sin (un toque pide, otro excluye, otro quita), como todos los filtros.
+    var damaging by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    // Ataques simples (suyo, 0.18.5): solo el golpe y potencia fija.
+    var onlyHit by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var fixedPower by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var inGame by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
     val d = dex
     val build = builds.firstOrNull { it.id == id }
@@ -156,8 +163,10 @@ fun BuildMoveScreen(vm: DexViewModel, id: Long, slot: Int, onBack: () -> Unit) {
         val needle = TextSearch.normalize(text)
         val shown = rows.filter { (m, _) ->
             (needle.isEmpty() || needle.split(' ').all { it in TextSearch.normalize(m.name) }) &&
-                (!damageOnly || m.category != MoveCategory.STATUS) &&
-                (!inGame || game == null || routes?.get(m.id)?.any { it.inGame } == true)
+                damaging.admits(m.damaging) &&
+                (onlyHit == null || (m.damaging && m.onlyDamage == onlyHit)) &&
+                (fixedPower == null || (m.damaging && m.fixedPower == fixedPower)) &&
+                (inGame == null || game == null || routes?.get(m.id)?.let { r -> r.isNotEmpty() && r.any { it.inGame } == inGame } == true)
         }
         LazyColumn(
             Modifier
@@ -182,8 +191,10 @@ fun BuildMoveScreen(vm: DexViewModel, id: Long, slot: Int, onBack: () -> Unit) {
                     ) { all = it }
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Pill("Solo de daño", damageOnly) { damageOnly = !damageOnly }
-                        if (game != null) Pill("Sin intercambios", inGame) { inGame = !inGame }
+                        TriPill("Hacen daño", damaging.toMark()) { damaging = damaging.cycle() }
+                        TriPill("Solo el golpe", onlyHit.toMark()) { onlyHit = onlyHit.cycle() }
+                        TriPill("Potencia fija", fixedPower.toMark()) { fixedPower = fixedPower.cycle() }
+                        if (game != null) TriPill("Sin intercambios", inGame.toMark()) { inGame = inGame.cycle() }
                     }
                     Text(
                         if (routes == null && !all) "Mirando lo que aprende…"

@@ -213,8 +213,10 @@ banco de ideas.
   cada 10. Comprobado a mano (un stat, la piedra) y contra la simulación
   (`IvBreederTest`). Conclusión que importa: en Blanco, 6×31 es imposible
   en la práctica (con padres perfectos, 1 de 32 768 huevos).
-- MOVERSE (de Claude, 0.3.1): la barra de arriba de la lista se esconde al
-  bajar; la barra rápida de la derecha (sale al desplazarse) lleva a
+- MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
+  buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
+  0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
+  tenga un buscador"; antes se escondía al bajar); la barra rápida de la derecha (sale al desplazarse) lleva a
   cualquier punto, con una bombolla de lo que se ordena; en la ficha se pasa
   al anterior/siguiente de la lista deslizando (con "N de M" arriba) y, al
   volver, la lista enseña y resalta el último que miraste. Las pantallas
@@ -262,7 +264,20 @@ banco de ideas.
   sale de la potencia; tipo que cambia), Efectos (estados, cambios de stats
   hacia dónde y cuáles, otros), Características (todas a la vez), habilidades
   que lo potencian (Experto, Puño Férreo, Audaz, Encadenado, Dicha), a quién
-  va, y Generación. Dentro de una sección, lo marcado suma (o); entre
+  va, y Generación. ATAQUES SIMPLES (suyo, 0.18.5: "un filtro de ataques
+  simples, es decir, ataques sin efectos secundarios, y/o de potencia
+  fija"): sección tras Tipo y categoría con "Solo el golpe" (`Move.onlyDamage`:
+  hace daño y nada más; ni efecto, ni absorber, ni retroceso, ni cargar,
+  descansar o debilitarse, ni lo que Showdown hace aparte: `SIDE_EFFECTS`,
+  sacado de su código de las Gen 1-5 —robar o quitar objetos, romper
+  pantallas, bloquearse, fallar si...—; la prioridad, los críticos y varios
+  golpes sí) y "Potencia fija" (`Move.fixedPower`: sin nada que la cambie
+  salvo lo de dónde está el rival —Terremoto y Surf sí—, ni de 2 a 5 golpes,
+  ni daño fijo ni fulminantes); tachados, solo entre los que hacen daño; con
+  cuántos hay. Los dos juntos: 78 en la Gen 5. También en el selector de
+  movimientos del build, donde todos los filtros pasan a con/sin ("Hacen
+  daño", "Solo el golpe", "Potencia fija", "Sin intercambios").
+  Dentro de una sección, lo marcado suma (o); entre
   secciones, todo (y); las características, todas. Los puestos, en fichas
   sobre la tabla. Con juego, la columna "Med." (medallas para tenerlo).
 - LO APRENDE UN POKÉMON (suyo, 0.7.0: "déjame filtrar movimientos por
@@ -1106,6 +1121,12 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.18.5** (`versionCode` 45; ARREGLO). Su lista (en castellano),
+  pedida mientras se hacía la 0.18.4: un filtro de ataques simples (sin
+  efectos secundarios y/o de potencia fija; ver "ATAQUES SIMPLES") y la barra
+  de arriba siempre visible donde hay buscador (ver "MOVERSE"). De Claude: los
+  dos filtros también en el selector de movimientos del build, todos con/sin
+  allí; cuántos hay de cada. Espera que la pruebe.
 - Versión **0.18.4** (`versionCode` 44; ARREGLO). Su lista (en castellano):
   la lista que se abre desde la cobertura del build, una copia encima que
   vuelve atrás y no toca la sección (ver "LA COPIA DE LA LISTA"); y "En el
@@ -1561,3 +1582,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.18.4 — tocar una combinación de la cobertura del build abre una copia de
   la lista encima (atrás vuelve; la sección no cambia); "En el juego" en la
   cobertura por combinaciones.
+- 0.18.5 — filtros de ataques simples (solo el golpe, potencia fija), también
+  al elegir un movimiento del build; la barra de arriba ya no se esconde.

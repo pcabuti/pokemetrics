@@ -91,7 +91,6 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Un
     val topSearch = rememberTopSearch(vm::setAbilitySearch)
     val d = dex
     val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val total = if (d != null) d.abilitiesIn(ctx.effectiveGen(d)).size else 0
     val gen = if (d != null) ctx.effectiveGen(d) else 5
@@ -116,7 +115,6 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Un
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SectionTopBar(
                 title = "Habilidades",
@@ -128,7 +126,6 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Un
                 search = if (total > 0) topSearch else null,
                 searchHint = "Nombre de la habilidad",
                 onSettings = onSettings,
-                scrollBehavior = scrollBehavior,
             ) {
                 if (total > 0) {
                     IconButton(onClick = onFilters) {

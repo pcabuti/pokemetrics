@@ -120,9 +120,6 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
     val hasGame = ctx.game != null
     val chips = if (d != null) query.activeFilters(d, gen, hasGame) else emptyList()
     val listState = rememberLazyListState()
-    // La barra de arriba se esconde al bajar por la lista y vuelve al subir:
-    // más sitio para la tabla (su cabecera se queda siempre).
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     // Al cambiar el orden, los filtros o la búsqueda, la lista vuelve arriba
     // (pero no al volver de una ficha: ahí sigue donde estaba).
@@ -157,7 +154,6 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             val total = if (query.showForms) mons.size else mons.count { !it.isForm }
             val where = d?.let { ctx.label(it) }
@@ -168,7 +164,6 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
                 highlight = mons.isNotEmpty() && results.size != total,
                 search = search,
                 onSettings = onSettings,
-                scrollBehavior = scrollBehavior,
             ) {
                 IconButton(onClick = { showSort = true }) {
                     Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Ordenar")

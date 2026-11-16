@@ -196,6 +196,8 @@ object StateCodec {
         pickEnums("hits", q.hits)
         put("ranges", JsonObject(q.ranges.entries.associate { (m, b) -> m.name to ints(listOf(b.min, b.max)) }))
         tri("neverMissesState", q.neverMisses)
+        tri("onlyDamage", q.onlyDamage)
+        tri("fixedPower", q.fixedPower)
         pickEnums("powerCases", q.powerCases)
         pickEnums("fixedDamage", q.fixedDamage)
         tri("variableTypeState", q.variableType)
@@ -247,6 +249,8 @@ object StateCodec {
                 if (pair == null || pair.size != 2) null else m to Bounds(pair[0], pair[1])
             }?.toMap().orEmpty(),
             neverMisses = o.tri("neverMissesState") ?: if (o.bool("neverMisses") == true) true else null,
+            onlyDamage = o.tri("onlyDamage"),
+            fixedPower = o.tri("fixedPower"),
             powerCases = o.pickEnums("powerCases"),
             fixedDamage = o.pickEnums("fixedDamage"),
             variableType = o.tri("variableTypeState") ?: if (o.bool("variableType") == true) true else null,

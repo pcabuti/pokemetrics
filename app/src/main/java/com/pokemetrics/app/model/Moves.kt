@@ -152,6 +152,29 @@ class Move(
     val effectChance: Int?
         get() = chance ?: if (damaging && v.ef.isNotEmpty()) 100 else null
 
+    /**
+     * Solo el golpe (0.18.5, suyo: "ataques simples, es decir, ataques sin
+     * efectos secundarios"): hace daño y nada más. Ni efecto (estados,
+     * retroceder, cambios de stats, clima, trampas, cambiar...), ni absorbe ni
+     * retrocede, ni carga, descansa o se debilita, ni lo que Showdown hace aparte
+     * ([SIDE_EFFECTS]: robar o quitar objetos, romper pantallas, bloquearse
+     * varios turnos, fallar si...). La prioridad, los críticos, varios golpes,
+     * no fallar o la potencia que cambia sí valen.
+     */
+    val onlyDamage: Boolean
+        get() = damaging && v.ef.isEmpty() && recoil == null && drain == null &&
+            traits.none { it in NOT_ONLY_DAMAGE } && key !in SIDE_EFFECTS
+
+    /**
+     * Potencia fija (0.18.5, suyo: "y/o de potencia fija"): la misma siempre.
+     * Ni según nada ([powerCases]; contra quien está bajo tierra o bajo el agua,
+     * el doble, sí vale: Terremoto y Surf son de potencia fija), ni de 2 a 5
+     * golpes, ni daño fijo ni fulminantes.
+     */
+    val fixedPower: Boolean
+        get() = damaging && power != null && fixedKind == null && MoveTrait.OHKO !in traits &&
+            powerCases.all { it == PowerCase.POSITION } && (hits == null || hits.first == hits.last)
+
     /** Nunca falla contra otro (Rapidez, Golpe Aéreo, Esfera Aural...). */
     val neverMisses: Boolean get() = accuracy == null && hitsOthers && (damaging || target != null)
 
@@ -194,3 +217,23 @@ class Move(
         }
     }
 }
+
+/** Lo que hace que un ataque no sea solo el golpe: cargar, descansar, debilitarse. */
+private val NOT_ONLY_DAMAGE = setOf(MoveTrait.CHARGE, MoveTrait.RECHARGE, MoveTrait.FAINT)
+
+/**
+ * Los ataques que hacen algo más que el golpe y no se ve en sus efectos (de las
+ * Gen 1-5, sacado del código de Pokémon Showdown: lo que tiene "self", "onHit",
+ * "onAfterHit", "onTry", "breaksProtect", "crash"... y no sale en los datos):
+ * contraataques y daño guardado, fallar si no se cumple algo, robar o quitar
+ * objetos, romper pantallas o Protección, dejar con 1 PS, bloquearse varios
+ * turnos, quitar trampas, curar estados, monedas, el daño de Forcejeo...
+ */
+private val SIDE_EFFECTS = setOf(
+    "bide", "counter", "mirror-coat", "metal-burst", "endeavor", "focus-punch", "sucker-punch", "last-resort",
+    "synchronoise", "future-sight", "doom-desire", "spit-up", "feint", "brick-break", "bug-bite", "pluck",
+    "incinerate", "clear-smog", "covet", "thief", "knock-off", "false-swipe", "flame-burst", "high-jump-kick",
+    "jump-kick", "outrage", "petal-dance", "thrash", "rage", "rapid-spin", "smack-down", "smelling-salts",
+    "wake-up-slap", "uproar", "pay-day", "struggle", "secret-power", "fire-pledge", "grass-pledge", "water-pledge",
+    "fling", "natural-gift", "present", "rollout", "ice-ball", "pursuit",
+)

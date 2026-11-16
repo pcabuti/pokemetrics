@@ -193,6 +193,35 @@ class MoveFiltersTest {
         assertEquals(listOf("Paraliza", "No: quema ni hace retroceder"), labels2.map { it.label })
         assertEquals(MoveQuery(effects = Pick(no = setOf(MoveEffect.FLINCH, MoveEffect.BURN))), labels2[0].remove(both))
     }
+
+    @Test
+    fun simpleAttacks() {
+        // 0.18.5, suyo: "ataques simples, es decir, ataques sin efectos secundarios, y/o de potencia fija".
+        fun only(k: String) = move(k).onlyDamage
+        fun fixed(k: String) = move(k).fixedPower
+        listOf("tackle", "earthquake", "surf", "quick-attack", "double-kick", "bullet-seed", "return", "facade",
+            "seismic-toss", "slash", "aerial-ace", "psyshock").forEach { assertTrue(it, only(it)) }
+        // Efecto, estado, stats, cambiar, cargar o descansar, absorber, retroceso; y lo que Showdown hace aparte.
+        listOf("close-combat", "scald", "thunderbolt", "u-turn", "hyper-beam", "solar-beam", "giga-drain", "brave-bird",
+            "explosion", "knock-off", "thief", "outrage", "brick-break", "sucker-punch", "rapid-spin", "struggle",
+            "false-swipe", "fake-out", "high-jump-kick").forEach { assertFalse(it, only(it)) }
+        // Potencia fija: Terremoto y Surf sí (lo de bajo tierra no cuenta); de 2 a 5 golpes, según algo o daño fijo, no.
+        listOf("tackle", "earthquake", "surf", "close-combat", "double-kick", "knock-off").forEach { assertTrue(it, fixed(it)) }
+        listOf("bullet-seed", "return", "facade", "seismic-toss", "low-kick", "weather-ball", "hidden-power", "fissure",
+            "magnitude").forEach { assertFalse(it, fixed(it)) }
+        assertFalse(move("swords-dance").onlyDamage)
+        assertFalse(move("swords-dance").fixedPower)
+        // Los dos: Placaje sí; tachado "Solo el golpe", solo de los que hacen daño (no los de estado).
+        val simple = keys(MoveQuery(onlyDamage = true, fixedPower = true))
+        assertTrue("tackle" in simple && "earthquake" in simple && "dragon-claw" in simple)
+        assertFalse("bullet-seed" in simple || "close-combat" in simple)
+        val more = keys(MoveQuery(onlyDamage = false))
+        assertTrue("close-combat" in more && "swords-dance" !in more && "tackle" !in more)
+        // Se guarda.
+        val q = MoveQuery(onlyDamage = true, fixedPower = false)
+        assertEquals(q.onlyDamage, StateCodec.decodeMoveQuery(StateCodec.encode(q)).onlyDamage)
+        assertEquals(q.fixedPower, StateCodec.decodeMoveQuery(StateCodec.encode(q)).fixedPower)
+    }
 }
 
 class MoveAccessTest {

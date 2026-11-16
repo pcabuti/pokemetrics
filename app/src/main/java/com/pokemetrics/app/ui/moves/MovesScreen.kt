@@ -129,7 +129,6 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, 
     val learnerName = query.learner?.let { l -> mons.firstOrNull { it.id == l.mon }?.displayName }
     val chips = if (d != null) query.activeFilters(d, gen, hasGame, learnerName) else emptyList()
     val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     // Al cambiar el orden, los filtros o la búsqueda, arriba del todo (al volver de una ficha, no).
     val listKey = "$query|$ctx|$version"
@@ -159,7 +158,6 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, 
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             val filtered = results.size != all.size
             SectionTopBar(
@@ -174,7 +172,6 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, 
                 search = search,
                 searchHint = "Nombre del movimiento",
                 onSettings = onSettings,
-                scrollBehavior = scrollBehavior,
             ) {
                 IconButton(onClick = onFilters) {
                     BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {

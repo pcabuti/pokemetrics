@@ -546,6 +546,32 @@ class CapturasTest {
         shot("56b-filtros-movimientos-pokemon")
     }
 
+    // ---- 0.18.5: ataques simples (solo el golpe, potencia fija)
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun filtrosAtaquesSimples() {
+        val vm = vm()
+        vm.updateMoveQuery { it.copy(onlyDamage = true, fixedPower = true) }
+        shadowOf(Looper.getMainLooper()).idle()
+        screen { MoveFiltersScreen(vm) {} }
+        compose.onNodeWithText("Ataques simples").performClick()
+        shot("171-filtros-ataques-simples")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildElegirAtaqueSimple() {
+        val vm = vm()
+        waitRoutes(vm, 537)
+        val id = build(vm, 537, listOf("surf", "mud-bomb"), "mystic-water", "Nado Rápido")
+        screen { BuildMoveScreen(vm, id, 2) {} }
+        compose.onNodeWithText("Solo el golpe").performClick()
+        compose.onNodeWithText("Potencia fija").performClick()
+        compose.waitForIdle()
+        shot("172-build-elegir-ataque-simple")
+    }
+
     @Test
     @Config(qualifiers = DARK)
     fun filtrosDeMovimientosBuscarPokemon() {

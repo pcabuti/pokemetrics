@@ -86,6 +86,9 @@ data class MoveQuery(
     // Eficacia: contra un Pokémon de estos tipos (uno o dos), cómo le llega
     val against: List<String> = emptyList(),
     val hits: Pick<Hit> = Pick(),
+    // Ataques simples (0.18.5): solo el golpe, potencia fija (tachado: de los que hacen daño, los demás)
+    val onlyDamage: Boolean? = null,
+    val fixedPower: Boolean? = null,
     // Números
     val ranges: Map<MoveStat, Bounds> = emptyMap(),
     val neverMisses: Boolean? = null,
@@ -172,6 +175,18 @@ data class MoveQuery(
 
         if (!types.admits(m.type.key)) return false
         if (!categories.admits(m.category)) return false
+
+        // Tachados, los que hacen daño y no son así (los de estado no son "más que el golpe").
+        when (onlyDamage) {
+            true -> if (!m.onlyDamage) return false
+            false -> if (!m.damaging || m.onlyDamage) return false
+            null -> {}
+        }
+        when (fixedPower) {
+            true -> if (!m.fixedPower) return false
+            false -> if (!m.damaging || m.fixedPower) return false
+            null -> {}
+        }
 
         if (hits.isNotEmpty && against.isNotEmpty()) {
             val times = Effectiveness.of(env.dex, m, againstTypes(env.dex, gen)) ?: return false
@@ -306,6 +321,7 @@ enum class MoveFilterGroup(val label: String) {
     LEARN("Cómo se aprende"),
     LEARNER("Lo aprende un Pokémon"),
     TYPE("Tipo y categoría"),
+    SIMPLE("Ataques simples"),
     EFFECTIVENESS("Eficacia contra un tipo"),
     NUMBERS("Potencia, precisión y PP"),
     POWER("Potencia que cambia"),
@@ -324,6 +340,7 @@ enum class MoveFilterGroup(val label: String) {
         LEARN -> q.copy(ways = Pick())
         LEARNER -> q.copy(learner = null)
         TYPE -> q.copy(types = Pick(), categories = Pick())
+        SIMPLE -> q.copy(onlyDamage = null, fixedPower = null)
         EFFECTIVENESS -> q.copy(against = emptyList(), hits = Pick())
         NUMBERS -> q.copy(ranges = emptyMap(), neverMisses = null)
         POWER -> q.copy(powerCases = Pick(), fixedDamage = Pick(), variableType = null)
@@ -404,6 +421,8 @@ fun MoveQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean, learnerName: S
         val text = if (b.min == b.max) "${stat.label} ${stat.format(b.min)}" else "${stat.label} ${stat.format(b.min)}–${stat.format(b.max)}"
         add(MoveFilterGroup.NUMBERS, text) { it.copy(ranges = it.ranges - stat) }
     }
+    onlyDamage?.let { add(MoveFilterGroup.SIMPLE, if (it) "Solo el golpe" else "Más que el golpe") { q -> q.copy(onlyDamage = null) } }
+    fixedPower?.let { add(MoveFilterGroup.SIMPLE, if (it) "Potencia fija" else "Potencia que cambia") { q -> q.copy(fixedPower = null) } }
     neverMisses?.let { add(MoveFilterGroup.NUMBERS, if (it) "Aciertan siempre" else "Pueden fallar") { q -> q.copy(neverMisses = null) } }
     chips(MoveFilterGroup.POWER, powerCases, { it.label }, "Potencia según ", "Potencia no según ", order = byOrdinal()) { q, f ->
         q.copy(powerCases = f(q.powerCases))

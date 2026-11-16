@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CatchingPokemon
 import androidx.compose.material.icons.filled.Close
@@ -201,6 +202,7 @@ fun MoveFiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                         MoveFilterGroup.LEARN -> LearnFilters(query, versionName, update)
                         MoveFilterGroup.LEARNER -> LearnerFilters(d, ctx.label(d), mons, env, versionName, query, update)
                         MoveFilterGroup.TYPE -> TypeFilters(d, gen, present, query, update)
+                        MoveFilterGroup.SIMPLE -> SimpleFilters(moves, query, update)
                         MoveFilterGroup.EFFECTIVENESS -> EffectivenessFilters(d, gen, query, update)
                         MoveFilterGroup.NUMBERS -> NumberFilters(moves, query, update)
                         MoveFilterGroup.POWER -> PowerFilters(moves, present, query, update)
@@ -231,6 +233,7 @@ private fun sectionIcon(g: MoveFilterGroup): ImageVector = when (g) {
     MoveFilterGroup.LEARN -> Icons.Filled.School
     MoveFilterGroup.LEARNER -> Icons.Filled.CatchingPokemon
     MoveFilterGroup.TYPE -> Icons.Filled.Palette
+    MoveFilterGroup.SIMPLE -> Icons.Filled.Adjust
     MoveFilterGroup.EFFECTIVENESS -> Icons.Filled.TrackChanges
     MoveFilterGroup.NUMBERS -> Icons.Filled.Tune
     MoveFilterGroup.POWER -> Icons.Filled.Bolt
@@ -473,6 +476,34 @@ private fun EffectivenessFilters(d: Dex, gen: Int, q: MoveQuery, update: MoveUpd
         "Sin los de estado ni los que cambian de tipo (Poder Oculto, Meteorobola...), y sin contar habilidades. " +
             "Con un tipo elegido, la lista enseña el multiplicador.",
     )
+}
+
+/**
+ * Ataques simples (suyo, 0.18.5: "un filtro de ataques simples, es decir,
+ * ataques sin efectos secundarios, y/o de potencia fija"): los dos juntos, el
+ * golpe y nada más, siempre igual. Tachados, de los que hacen daño, los demás.
+ */
+@Composable
+private fun SimpleFilters(moves: List<Move>, q: MoveQuery, update: MoveUpdate) {
+    val damaging = remember(moves) { moves.count { it.damaging } }
+    val only = remember(moves) { moves.count { it.onlyDamage } }
+    val fixed = remember(moves) { moves.count { it.fixedPower } }
+    val both = remember(moves) { moves.count { it.onlyDamage && it.fixedPower } }
+    TriPill("Solo el golpe", q.onlyDamage.toMark()) { update { it.copy(onlyDamage = it.onlyDamage.cycle()) } }
+    Hint(
+        "Hace daño y nada más ($only de $damaging): ni estados ni retroceder, ni cambios de stats, ni absorber, " +
+            "ni daño al usuario, ni cargar o descansar un turno, ni robar o quitar objetos, ni romper pantallas, " +
+            "ni bloquearse varios turnos, ni fallar si no se cumple algo. La prioridad, los críticos y los " +
+            "varios golpes sí valen. Tachado: los que hacen algo más.",
+    )
+    Spacer(Modifier.height(8.dp))
+    TriPill("Potencia fija", q.fixedPower.toMark()) { update { it.copy(fixedPower = it.fixedPower.cycle()) } }
+    Hint(
+        "Siempre la misma ($fixed de $damaging): ni según el peso, los PS, el clima, el turno o el azar, ni de 2 a 5 " +
+            "golpes, ni daño fijo ni fulminantes. Terremoto y Surf sí cuentan (el doble contra quien se esconde, " +
+            "no). Tachado: los de potencia que cambia.",
+    )
+    Hint("Con los dos, los ataques simples de verdad: $both.")
 }
 
 @Composable
