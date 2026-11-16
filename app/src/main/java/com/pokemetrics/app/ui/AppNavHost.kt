@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +67,7 @@ import com.pokemetrics.app.model.LearnerFilter
 import com.pokemetrics.app.model.Pick
 import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.Query
+import com.pokemetrics.app.model.StateCodec
 import com.pokemetrics.app.ui.components.LocalTypeLink
 import com.pokemetrics.app.ui.types.TypeScreen
 import com.pokemetrics.app.ui.abilities.AbilitiesScreen
@@ -83,6 +85,7 @@ import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
+import com.pokemetrics.app.ui.list.ListCopyScreen
 import com.pokemetrics.app.ui.list.ListScreen
 import com.pokemetrics.app.ui.settings.SettingsScreen
 import com.pokemetrics.app.ui.moves.HowLinks
@@ -128,21 +131,25 @@ fun AppNavHost() {
     fun toList() = toSection(Section.POKEMON)
 
     /**
-     * La lista con los Pokémon que tienen esos tipos ([exact]: justo esos y ni uno
-     * más; si no, al menos esos). Los demás filtros se quitan para que salgan
-     * todos (el orden se queda).
+     * Los Pokémon que tienen esos tipos ([exact]: justo esos y ni uno más; si no,
+     * al menos esos), con lo del juego de [game] si lo hay, en una COPIA de la
+     * lista encima (suyo, 0.18.4: "que sea una «copia» de la sección... que pueda
+     * volver a donde estaba pulsando atrás... y no modifique lo que tenía en la
+     * sección de Pokémon"). El orden, el de la sección.
      */
-    fun showTypes(keys: List<String>, exact: Boolean) {
-        vm.updateQuery { q ->
-            Query(
-                sort = q.sort,
-                descending = q.descending,
-                types = Pick(keys.toSet()),
-                typesAll = true,
-                typeCount = if (exact) keys.size else null,
-            )
-        }
-        toList()
+    fun showTypes(keys: List<String>, exact: Boolean, game: Query? = null) {
+        val q = vm.query.value
+        val copy = Query(
+            sort = q.sort,
+            descending = q.descending,
+            types = Pick(keys.toSet()),
+            typesAll = true,
+            typeCount = if (exact) keys.size else null,
+            phases = game?.phases ?: Pick(),
+            regional = game?.regional,
+            progress = game?.progress,
+        )
+        nav.navigate("listCopy/${StateCodec.encodeRoute(copy)}")
     }
 
     Scaffold(
@@ -278,6 +285,16 @@ fun AppNavHost() {
                     onFilters = { if (entry.isActive()) nav.navigate("zoneFilters") },
                 )
             }
+            // Una copia de la lista (0.18.4): sus filtros y su orden, aparte de los de la sección.
+            composable("listCopy/{q}", arguments = listOf(navArgument("q") { type = NavType.StringType })) { entry ->
+                val initial = remember(entry) { StateCodec.decodeRoute(entry.arguments?.getString("q")) }
+                ListCopyScreen(
+                    vm = vm,
+                    initial = initial,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
+                )
+            }
             composable("build/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                 val id = entry.arguments?.getLong("id") ?: 0L
                 BuildScreen(
@@ -289,7 +306,7 @@ fun AppNavHost() {
                     onChangeMon = { if (entry.isActive()) nav.navigate("buildMon/$id") },
                     onOpenMon = { mon -> if (entry.isActive()) nav.navigate("detail/$mon") },
                     onPickZone = { if (entry.isActive()) nav.navigate("buildZone/$id") },
-                    onShowTypes = { keys, exact -> if (entry.isActive()) showTypes(keys, exact) },
+                    onShowTypes = { keys, exact, game -> if (entry.isActive()) showTypes(keys, exact, game) },
                     onOpenPlan = { plan -> if (entry.isActive()) nav.navigate("plan/$plan") },
                     // La copia (Duplicar) ocupa el sitio de la página: atrás, a la lista.
                     onOpenBuild = { copy ->

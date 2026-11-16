@@ -84,6 +84,9 @@ import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.PowerLine
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.TypeCombo
+import com.pokemetrics.app.model.Query
+import com.pokemetrics.app.model.activeFilters
+import com.pokemetrics.app.data.GameJson
 import com.pokemetrics.app.model.Weather
 import com.pokemetrics.app.model.Mark
 import com.pokemetrics.app.ui.DexViewModel
@@ -133,8 +136,8 @@ fun BuildScreen(
     onOpenMon: (Int) -> Unit,
     onOpenBuild: (Long) -> Unit,
     onPickZone: () -> Unit = {},
-    /** A la lista de Pokémon con esos tipos (exact: justo esos y ni uno más). */
-    onShowTypes: (keys: List<String>, exact: Boolean) -> Unit = { _, _ -> },
+    /** A una copia de la lista con esos tipos (exact: justo esos y ni uno más) y lo del juego de [game]. */
+    onShowTypes: (keys: List<String>, exact: Boolean, game: Query?) -> Unit = { _, _, _ -> },
     /** Al plan de cría recién hecho para conseguirlo. */
     onOpenPlan: (Long) -> Unit = {},
 ) {
@@ -147,6 +150,7 @@ fun BuildScreen(
     val version by vm.version.collectAsStateWithLifecycle()
     val statFactor by vm.buildStatFactor.collectAsStateWithLifecycle()
     val scope by vm.buildScope.collectAsStateWithLifecycle()
+    val gameFilter by vm.buildGame.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val d = dex
@@ -317,6 +321,9 @@ fun BuildScreen(
                     onScope = vm::setBuildScope,
                     onShowTypes = onShowTypes,
                     update = update,
+                    game = ctx.game?.let { d.games[it] },
+                    gameFilter = gameFilter,
+                    onGameFilter = vm::setBuildGame,
                 )
             }
             item { WallsCard(view, d, species, onOpenMon) }
@@ -1196,8 +1203,12 @@ private fun CoverageCard(
     species: List<Mon>,
     scope: CoverageScope,
     onScope: (CoverageScope) -> Unit,
-    onShowTypes: (List<String>, Boolean) -> Unit,
+    onShowTypes: (List<String>, Boolean, Query?) -> Unit,
     update: ((Build) -> Build) -> Unit,
+    /** El juego del contexto (sin juego, no hay "En el juego"). */
+    game: GameJson? = null,
+    gameFilter: Query = Query(),
+    onGameFilter: (Query) -> Unit = {},
 ) {
     val attacks = view.counting
     var all by rememberSaveable { mutableStateOf(false) }
@@ -1230,9 +1241,23 @@ private fun CoverageCard(
         // Lo mismo que arriba, en Ataques: se cambia aquí sin subir (suyo, 0.18.3: "para ver las coberturas").
         view.setup?.let { BattleBar(it, update, Modifier.padding(top = 10.dp)) }
         val gen = view.gen
+        // Con combinaciones, "En el juego" (suyo, 0.18.4): qué Pokémon de aquí cuentan.
+        val byGame = scope == CoverageScope.COMBOS && game != null
+        if (byGame && game != null) {
+            CoverageGameFilter(
+                gameName = game.n,
+                region = game.region,
+                summary = remember(gameFilter, gen) { gameFilter.activeFilters(dex, gen, true).map { it.label } },
+                q = gameFilter,
+                onChange = onGameFilter,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+        val gameOn = byGame && gameFilter.gameActive
+        val pool = remember(species, gameOn, gameFilter) { if (gameOn) species.filter { gameFilter.matches(it) } else species }
         // Contra los Pokémon del contexto: cuántos en cada grupo.
-        val groups = remember(view, species) {
-            val by = species.groupingBy { Hit.of(view.bestTimes(dex, it.types) ?: 100) }.eachCount()
+        val groups = remember(view, pool) {
+            val by = pool.groupingBy { Hit.of(view.bestTimes(dex, it.types) ?: 100) }.eachCount()
             Hit.entries.map { it to (by[it] ?: 0) }
         }
         Spacer(Modifier.height(12.dp))
@@ -1252,7 +1277,8 @@ private fun CoverageCard(
             }
         }
         Text(
-            "De los ${species.size} Pokémon de aquí, con su mejor ataque",
+            if (gameOn) "De los ${pool.size} Pokémon de aquí que cuentan (${game?.n}), con su mejor ataque"
+            else "De los ${pool.size} Pokémon de aquí, con su mejor ataque",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1330,7 +1356,7 @@ private fun CoverageCard(
         if (scope == CoverageScope.TYPES) {
             val types = remember(view, order) { sortRows(view, dex, dex.typesIn(gen), order) { listOf(it) } }
             types.forEach { t ->
-                MatrixRow(view, dex, listOf(t), attacks, label = { DefenderLabel(listOf(t), null) { onShowTypes(listOf(t.key), false) } })
+                MatrixRow(view, dex, listOf(t), attacks, label = { DefenderLabel(listOf(t), null) { onShowTypes(listOf(t.key), false, null) } })
             }
             Note(orderNote(order, "En el orden de la tabla de tipos.") + " Toca un tipo para ver en la lista los Pokémon que lo tienen.")
             CoverageStatsBlock(
@@ -1343,9 +1369,9 @@ private fun CoverageCard(
             )
         } else {
             // Las combinaciones de los Pokémon de aquí, en el orden elegido (con "Pokémon", las que más tienen).
-            val combos = remember(view, species, order) {
-                val counts = TypeCombo.counts(species)
-                val list = species.map { TypeCombo.of(it.types) }.distinctBy { it.key }
+            val combos = remember(view, pool, order) {
+                val counts = TypeCombo.counts(pool)
+                val list = pool.map { TypeCombo.of(it.types) }.distinctBy { it.key }
                     .map { c -> Triple(c, counts[c.key] ?: 0, view.best(dex, c.types)) }
                     .sortedByDescending { it.second }
                 if (order == RowOrder.TABLE) list else sortRows(view, dex, list, order) { it.first.types }
@@ -1361,12 +1387,14 @@ private fun CoverageCard(
                     } else hit
                 }
             }
-            val filteredSpecies = remember(species, wanted) {
-                if (wanted.isEmpty()) species else species.filter { m -> wanted.all { w -> m.types.any { it.key == w.key } } }
+            val filteredSpecies = remember(pool, wanted) {
+                if (wanted.isEmpty()) pool else pool.filter { m -> wanted.all { w -> m.types.any { it.key == w.key } } }
             }
             val shown = if (all || wanted.isNotEmpty()) filtered else filtered.take(COMBOS_SHOWN)
             shown.forEach { (c, n, _) ->
-                MatrixRow(view, dex, c.types, attacks, label = { DefenderLabel(c.types, n) { onShowTypes(c.types.map { it.key }, true) } })
+                MatrixRow(view, dex, c.types, attacks, label = {
+                    DefenderLabel(c.types, n) { onShowTypes(c.types.map { it.key }, true, gameFilter.takeIf { gameOn }) }
+                })
             }
             if (wanted.isEmpty() && combos.size > COMBOS_SHOWN) {
                 TitleAction(if (all) "Ver menos" else "Ver las ${combos.size}") { all = !all }

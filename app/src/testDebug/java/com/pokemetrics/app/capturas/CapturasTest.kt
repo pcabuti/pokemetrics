@@ -90,6 +90,7 @@ import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
+import com.pokemetrics.app.ui.list.ListCopyScreen
 import com.pokemetrics.app.ui.list.ListScreen
 import com.pokemetrics.app.ui.settings.SettingsScreen
 import com.pokemetrics.app.ui.moves.MoveDetailScreen
@@ -1308,6 +1309,41 @@ class CapturasTest {
         shot("166-build-lluvia-cobertura")
         scrollToItem(BUILD_COVERAGE - 1)
         shot("168-build-lluvia-velocidad")
+    }
+
+    // ---- 0.18.4: "En el juego" en la cobertura por combinaciones y la copia de la lista
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildCombinacionesEnElJuego() {
+        val vm = vm()
+        waitRoutes(vm, 537)
+        val id = build(vm, 537, listOf("surf", "mud-bomb", "sludge-wave", "hyper-voice"), "mystic-water", "Nado Rápido") {
+            it.copy(nature = Nature.QUIET, evs = listOf(252, 0, 4, 252, 0, 0))
+        }
+        vm.setBuildStatFactor(false)
+        vm.setBuildScope(CoverageScope.COMBOS)
+        vm.setBuildGame(Query(phases = Pick(no = setOf(Phase.NONE)), progress = 5))
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        scrollToItem(BUILD_COVERAGE)
+        compose.onNodeWithText("En Pokémon Blanco").performClick()
+        compose.waitForIdle()
+        shot("169-build-combinaciones-en-el-juego")
+    }
+
+    @Test
+    fun listaCopia() {
+        val vm = vm()
+        // Lo de la sección no cambia: la copia lleva lo suyo (Agua/Tierra que se consiguen con 5 medallas).
+        val copy = Query(
+            types = Pick(setOf("water", "ground")),
+            typesAll = true,
+            typeCount = 2,
+            phases = Pick(no = setOf(Phase.NONE)),
+            progress = 5,
+        )
+        screen { ListCopyScreen(vm, copy, {}, {}) }
+        shot("170-lista-copia")
     }
 
     @Test

@@ -243,4 +243,32 @@ class ObtainableTest {
         // Lo guardado antes: "no se consiguen" pedido junto con otras.
         assertEquals(Pick(setOf(Phase.PRE)), Pick(setOf(Phase.PRE, Phase.NONE)).normalized())
     }
+
+    @Test
+    fun aCopyOfTheListTravelsInItsRoute() {
+        // 0.18.4: la copia de la lista que se abre desde la cobertura del build lleva su Query en la ruta.
+        val q = Query(
+            sort = Metric.SPEED,
+            descending = true,
+            types = Pick(setOf("ground", "water")),
+            typesAll = true,
+            typeCount = 2,
+            phases = Pick(no = setOf(Phase.NONE)),
+            progress = 5,
+            regional = true,
+        )
+        val route = StateCodec.encodeRoute(q)
+        assertTrue(route.all { it.isLetterOrDigit() || it == '-' || it == '_' })
+        assertEquals(q, StateCodec.decodeRoute(route))
+        assertEquals(Query(), StateCodec.decodeRoute("basura!!"))
+        // Solo lo del juego; Tierra/Agua que se consiguen en Blanco con 5 medallas, todos de Teselia.
+        val game = q.gameOnly()
+        assertEquals(Query(phases = q.phases, progress = 5, regional = true), game)
+        assertTrue(game.gameActive)
+        assertFalse(Query().gameActive)
+        val list = q.apply(TestDex.white())
+        assertTrue(list.isNotEmpty())
+        assertTrue(list.all { m -> m.types.map { it.key }.toSet() == setOf("ground", "water") && m.regional != null })
+        assertTrue(list.any { it.name == "Palpitoad" })
+    }
 }

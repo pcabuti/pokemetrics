@@ -152,7 +152,8 @@ fun TableHeader(
     descending: Boolean,
     scroll: ScrollState,
     onSort: (Metric) -> Unit,
-    onEditColumns: () -> Unit,
+    /** null: sin el botón de las columnas (en una copia de la lista, las columnas son las de la sección). */
+    onEditColumns: (() -> Unit)?,
 ) {
     Row(
         Modifier
@@ -162,19 +163,23 @@ fun TableHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(LeadStart))
-        Box(
-            Modifier
-                .size(IconSize)
-                .clip(CircleShape)
-                .clickable(onClick = onEditColumns),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.ViewColumn,
-                contentDescription = "Elegir las columnas",
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
+        if (onEditColumns == null) {
+            Spacer(Modifier.size(IconSize))
+        } else {
+            Box(
+                Modifier
+                    .size(IconSize)
+                    .clip(CircleShape)
+                    .clickable(onClick = onEditColumns),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.ViewColumn,
+                    contentDescription = "Elegir las columnas",
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         Spacer(Modifier.width(LeadGap))
         Row(Modifier.width(sizes.name).fillMaxHeight()) {

@@ -255,6 +255,12 @@ data class Query(
     val growth: Pick<String> = Pick(),
     val colors: Pick<String> = Pick(),
 ) {
+    /** Solo lo del juego (0.18.4: "En el juego" de la cobertura del build): fases, Pokédex regional y medallas. */
+    fun gameOnly(): Query = Query(phases = phases, regional = regional, progress = progress)
+
+    /** Tiene algo del juego puesto. */
+    val gameActive: Boolean get() = phases.isNotEmpty || regional != null || progress != null
+
     /** [learn]: lo que puede aprender cada uno (null: aún no se sabe y no se filtra por ello). */
     fun matches(m: Mon, learn: MoveIndex? = null, inGame: MoveIndex? = null): Boolean {
         val gen = m.gen

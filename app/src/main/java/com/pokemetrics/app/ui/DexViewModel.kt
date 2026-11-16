@@ -875,6 +875,32 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_BUILD_SCOPE, scope.name).apply()
     }
 
+    /**
+     * En la cobertura del build por combinaciones, "En el juego" (suyo, 0.18.4):
+     * qué Pokémon de aquí cuentan (se consiguen, cuándo, con tus medallas, de la
+     * Pokédex regional). Solo lo del juego de un [Query]; se guarda.
+     */
+    private val _buildGame = MutableStateFlow(StateCodec.decodeQuery(prefs.getString(KEY_BUILD_GAME, null)).gameOnly())
+    val buildGame: StateFlow<Query> = _buildGame.asStateFlow()
+
+    fun setBuildGame(q: Query) {
+        val g = q.gameOnly()
+        _buildGame.value = g
+        prefs.edit().putString(KEY_BUILD_GAME, StateCodec.encode(g)).apply()
+    }
+
+    /**
+     * Las páginas de la próxima ficha que se abra (0.18.4): la de una copia de la
+     * lista pasa por los suyos, no por los de la sección. Se toma una vez.
+     */
+    private var pendingPages: List<Int>? = null
+
+    fun pageThrough(ids: List<Int>) {
+        pendingPages = ids
+    }
+
+    fun takePages(id: Int): List<Int>? = pendingPages?.takeIf { id in it }.also { pendingPages = null }
+
     /** El modo de la sección Tipos: cobertura (false) o defensa (true). Se guarda. */
     private val _defenseMode = MutableStateFlow(prefs.getBoolean(KEY_DEFENSE_MODE, false))
     val defenseMode: StateFlow<Boolean> = _defenseMode.asStateFlow()
@@ -1002,5 +1028,6 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_BREED_TIMES = "breedTimes"
         const val KEY_BUILD_STAT_FACTOR = "buildStatFactor"
         const val KEY_BUILD_SCOPE = "buildScope"
+        const val KEY_BUILD_GAME = "buildGame"
     }
 }

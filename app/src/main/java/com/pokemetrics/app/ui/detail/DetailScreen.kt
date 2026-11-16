@@ -118,11 +118,12 @@ fun DetailScreen(
     val byId = remember(mons) { mons.associateBy { it.id } }
     val bySpecies = remember(mons) { mons.filter { !it.isForm }.associateBy { it.number } }
 
-    // Las páginas: la lista tal como estaba al abrir la ficha. Si este no está
-    // en ella (se llegó desde su familia o sus formas), es una ficha suelta.
-    val ids = remember(id) {
-        val list = vm.results.value.map { it.id }
-        if (id in list) list else listOf(id)
+    // Las páginas: la lista tal como estaba al abrir la ficha (la de la sección o,
+    // desde una copia de la lista, la de la copia: 0.18.4). Si este no está en
+    // ella (se llegó desde su familia o sus formas), es una ficha suelta.
+    val ids: List<Int> = rememberSaveable(id) {
+        val list = vm.takePages(id) ?: vm.results.value.map { it.id }
+        ArrayList(if (id in list) list else listOf(id))
     }
     val pager = rememberPagerState(initialPage = ids.indexOf(id).coerceAtLeast(0)) { ids.size }
     val currentId = ids[pager.currentPage.coerceIn(0, ids.lastIndex)]

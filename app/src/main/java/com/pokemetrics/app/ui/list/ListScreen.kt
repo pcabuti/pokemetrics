@@ -88,7 +88,9 @@ import com.pokemetrics.app.model.ListColumn
 import com.pokemetrics.app.model.MAX_GEN
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
+import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.model.ShownColumn
+import com.pokemetrics.app.model.StateCodec
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.ui.DexViewModel
@@ -275,7 +277,7 @@ private fun Table(
     highlighted: Int?,
     hasFilters: Boolean,
     onSort: (Metric) -> Unit,
-    onEditColumns: () -> Unit,
+    onEditColumns: (() -> Unit)?,
     onClearFilters: () -> Unit,
     onOpen: (Int) -> Unit,
 ) {
@@ -374,5 +376,149 @@ private fun EmptyState(hasFilters: Boolean, onClear: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = onClear) { Text("Quitar los filtros y la búsqueda") }
         }
+    }
+}
+
+/**
+ * Una copia de la lista (suyo, 0.18.4: "que sea una «copia» de la sección, pero
+ * no la sección en sí, que pueda volver a donde estaba pulsando atrás... y no
+ * modifique lo que tenía en la sección de Pokémon"): la misma tabla con las
+ * columnas de la sección, pero sus propios filtros y orden (empieza con
+ * [initial]). Se abre encima, sin la barra de abajo: atrás vuelve donde estabas
+ * y la sección de Pokémon no cambia. Las fichas que se abren desde aquí pasan
+ * por estos, no por los de la sección.
+ */
+@Composable
+fun ListCopyScreen(vm: DexViewModel, initial: Query, onBack: () -> Unit, onOpen: (Int) -> Unit) {
+    val dex by vm.dex.collectAsStateWithLifecycle()
+    val ctx by vm.context.collectAsStateWithLifecycle()
+    val mons by vm.mons.collectAsStateWithLifecycle()
+    val layout by vm.layout.collectAsStateWithLifecycle()
+    val lastOpened by vm.lastOpened.collectAsStateWithLifecycle()
+    // Lo suyo, aparte del de la sección (y que sigue al volver de una ficha).
+    var encoded by rememberSaveable { mutableStateOf(StateCodec.encode(initial)) }
+    val query = remember(encoded) { StateCodec.decodeQuery(encoded) }
+    fun update(change: (Query) -> Query) {
+        encoded = StateCodec.encode(change(query))
+    }
+    var showSort by remember { mutableStateOf(false) }
+
+    val d = dex
+    val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
+    val hasGame = ctx.game != null
+    val chips = if (d != null) query.activeFilters(d, gen, hasGame) else emptyList()
+    val results = remember(mons, query) { query.apply(mons) }
+    val listState = rememberLazyListState()
+
+    // Al volver de una ficha, el último que miraste, a la vista y resaltado un momento.
+    LaunchedEffect(lastOpened, results) {
+        val id = lastOpened ?: return@LaunchedEffect
+        val index = results.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            val visible = snapshotFlow { listState.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
+            val first = visible.firstOrNull()?.index ?: 0
+            val last = visible.lastOrNull()?.index ?: 0
+            if (index < first || index > last - 1) listState.scrollToItem((index - 3).coerceAtLeast(0))
+        }
+        delay(1200)
+        vm.clearLastOpened()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás") }
+                },
+                title = {
+                    Column {
+                        Text(
+                            d?.let { copyTitle(initial, it) } ?: "Pokémon",
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val count = if (mons.isEmpty()) null else "${results.size} Pokémon"
+                        Text(
+                            listOfNotNull(count, d?.let { ctx.label(it) }).joinToString(" · "),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showSort = true }) {
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Ordenar")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .fillMaxSize(),
+        ) {
+            if (d == null || mons.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                if (chips.isNotEmpty()) {
+                    FilterChipsBar(
+                        chips = chips,
+                        searched = null,
+                        onClearSearch = {},
+                        onRemove = { f -> update(f.remove) },
+                        onClearAll = { update { it.cleared() } },
+                    )
+                }
+                Table(
+                    dex = d,
+                    results = results,
+                    shown = layout.shown(gen, hasGame, query.sort),
+                    bars = layout.bars,
+                    gen = gen,
+                    sort = query.sort,
+                    descending = query.descending,
+                    listState = listState,
+                    highlighted = lastOpened,
+                    hasFilters = chips.isNotEmpty(),
+                    onSort = { metric ->
+                        update {
+                            if (it.sort == metric) it.copy(descending = !it.descending)
+                            else it.copy(sort = metric, descending = metric.descByDefault)
+                        }
+                    },
+                    onEditColumns = null,
+                    onClearFilters = { update { it.cleared() } },
+                    onOpen = { id ->
+                        vm.pageThrough(results.map { it.id })
+                        onOpen(id)
+                    },
+                )
+            }
+        }
+    }
+
+    if (showSort && d != null) {
+        SortSheet(
+            gen = gen,
+            hasGame = hasGame,
+            query = query,
+            onPick = { metric, desc -> update { it.copy(sort = metric, descending = desc) } },
+            onDismiss = { showSort = false },
+        )
+    }
+}
+
+/** El título de la copia: los tipos con los que se abrió ("Tierra/Agua", "Solo Agua", "Con tipo Agua"). */
+private fun copyTitle(q: Query, dex: Dex): String {
+    val names = q.types.yes.map { dex.type(it).name }
+    return when {
+        names.isEmpty() -> "Pokémon"
+        q.typeCount == names.size && names.size == 1 -> "Solo ${names[0]}"
+        q.typeCount == names.size -> names.joinToString("/")
+        names.size == 1 -> "Con tipo ${names[0]}"
+        else -> "Con tipos " + names.joinToString(" y ")
     }
 }

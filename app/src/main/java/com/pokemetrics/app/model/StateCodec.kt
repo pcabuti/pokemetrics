@@ -91,6 +91,18 @@ object StateCodec {
         pickStrings("colors", q.colors)
     }.toString()
 
+    /**
+     * Un [Query] para llevar en una ruta (0.18.4: la copia de la lista que se abre
+     * desde la cobertura del build): su JSON en Base64 de URL, sin nada que haya
+     * que escapar. Lo que no se entienda, un [Query] vacío.
+     */
+    fun encodeRoute(q: Query): String =
+        java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(encode(q).toByteArray(Charsets.UTF_8))
+
+    fun decodeRoute(text: String?): Query = decodeQuery(
+        text?.let { runCatching { String(java.util.Base64.getUrlDecoder().decode(it), Charsets.UTF_8) }.getOrNull() },
+    )
+
     fun decodeQuery(text: String?): Query {
         val o = parse(text) ?: return Query()
         val d = Query()

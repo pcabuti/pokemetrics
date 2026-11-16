@@ -566,8 +566,27 @@ banco de ideas.
   zona del doble tipo, me lleve a la sección de Pokémon con el filtro de ese
   doble tipo"): en Combinaciones, la lista con justo esos tipos (puro, si es
   uno); en Tipos solos, de Claude, los que tienen ese tipo
-  (`AppNavHost.showTypes`: quita los demás filtros para que salgan todos, el
-  orden se queda; lo usa también "Ver en la lista" del modo defensa). ESTADÍSTICA (suyo, 0.16.2: "debajo de la
+  (`AppNavHost.showTypes`; lo usa también "Ver en la lista" del modo
+  defensa). LA COPIA DE LA LISTA (suyo, 0.18.4: "que sea una «copia» de la
+  sección, pero no la sección en sí, que pueda volver a donde estaba pulsando
+  atrás... y no modifique lo que tenía en la sección de Pokémon"): se abre
+  encima `listCopy/{q}` (`ListCopyScreen` en `ui/list/ListScreen.kt`; su
+  `Query` en la ruta, `StateCodec.encodeRoute`: JSON en Base64 de URL), sin
+  la barra de abajo: la misma tabla con las columnas de la sección (sin el
+  botón de editarlas), su orden de primeras, y sus propios filtros (fichas
+  que se quitan) y orden, que no tocan los de la sección; título por los
+  tipos ("Tierra/Agua", "Solo Agua", "Con tipo Agua"). Las fichas que se
+  abren desde ella pasan por los suyos (`vm.pageThrough`/`takePages`; la ficha
+  guarda sus páginas con `rememberSaveable`). De Claude: también "Ver en la
+  lista" del modo defensa. EN EL JUEGO (suyo, 0.18.4: "añade filtro de «en
+  el juego» cuando está puesto el modo combinaciones de tipo en
+  cobertura"): con juego y Combinaciones, `CoverageGameFilter`
+  (`ui/builds/CoverageGame.kt`) bajo "En combate": plegado en una línea con
+  lo puesto ("En Pokémon Blanco: Se consigue en el juego · Con 5
+  medallas"), abierto como la sección "En el juego" de los filtros (medallas,
+  se consigue, cuándo, Pokédex regional; sin la tabla). Cuenta en las
+  combinaciones, la barra, la estadística y la copia que se abre al tocar
+  una. Se guarda (`vm.buildGame`, `Query.gameOnly`). ESTADÍSTICA (suyo, 0.16.2: "debajo de la
   tabla... la media, el total, la desviación, etc."): `model/BuildStats.kt`
   (`ColumnStats`, `BuildView.coverageStats`), en filas alineadas con las
   columnas de la tabla: media, total, mínimo, cuartiles, mediana, máximo,
@@ -1087,6 +1106,14 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.18.4** (`versionCode` 44; ARREGLO). Su lista (en castellano):
+  la lista que se abre desde la cobertura del build, una copia encima que
+  vuelve atrás y no toca la sección (ver "LA COPIA DE LA LISTA"); y "En el
+  juego" en la cobertura por combinaciones (ver "EN EL JUEGO"). De Claude: la
+  copia con su orden y sus fichas que se quitan, las fichas abiertas desde
+  ella pasan por los suyos, también desde el modo defensa; el filtro plegado
+  con lo puesto en una línea, también en la barra, la estadística y la
+  copia. Espera que la pruebe.
 - Versión **0.18.3** (`versionCode` 43; se publicó antes como 42 y se rehízo
   tras mirar las capturas: lo que hace cada cosa, en una frase que sigue
   debajo desde el principio; ARREGLO). Su petición (en
@@ -1383,6 +1410,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   como Cuerda Huida, Dulce Aroma, Ovocuración/Batido para dar PS...) y lo de
   Ladrón/Antojo con los objetos de los salvajes.
 
+- Los otros "Ver en la lista" (ficha del movimiento, de la habilidad, página
+  de cada tipo) siguen poniendo el filtro en la sección: podrían abrir una
+  copia como la de la cobertura (0.18.4).
 - MOVIMIENTOS, lo que falta (suyo): columna y filtro "nº de MO que aprende",
   ordenar por ello; columnas de movimientos en la lista (aprende X: sí/no).
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
@@ -1528,3 +1558,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.18.3 — en el build, "En combate": el clima (y lo que hace a cada ataque),
   Gravedad, Profecía, Carga, las pantallas del rival y sus subidas, solo lo
   que cambia algo; la tabla, la cobertura y la velocidad lo cuentan.
+- 0.18.4 — tocar una combinación de la cobertura del build abre una copia de
+  la lista encima (atrás vuelve; la sección no cambia); "En el juego" en la
+  cobertura por combinaciones.
