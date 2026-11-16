@@ -79,6 +79,12 @@ object BreedPlanner {
         val isWhite = input.gameKey == GameContext.WHITE
         val problems = ArrayList<String>()
         val notes = ArrayList<String>()
+        /** Lo que falta saber de lo tuyo (0.18.1). */
+        val asks = ArrayList<PlanAsk>()
+        /** Lo tuyo que el plan no usa, y por qué (0.18.1). */
+        val unused = ArrayList<String>()
+        /** Lo tuyo que ya no puede aprender algo que pides (solo lo aprende una etapa anterior). */
+        val tooLate = ArrayList<String>()
         val natureRate = if (target.natures.isEmpty()) 1.0 else target.natures.size / 25.0
         val statIdx = (0 until 6).filter { !target.ivs[it].any }.toIntArray()
         val q = DoubleArray(statIdx.size) { target.ivs[statIdx[it]].chance }
@@ -206,6 +212,8 @@ object BreedPlanner {
         /** Los movimientos que tienen que venir en el huevo (el padre los sabe). */
         val eggMoves = ArrayList<Int>()
         val later = ArrayList<PlanStep>()
+        /** Cómo puede tener cada movimiento que pides (las de [sortMoves]). */
+        var targetRoutes: Map<Int, List<MonRoute>> = emptyMap()
 
         fun sortMoves() {
             val m = targetMon ?: return
@@ -213,6 +221,7 @@ object BreedPlanner {
             val gm = input.gameMoves ?: return
             if (target.moves.isEmpty()) return
             val routes = MonLearn.routesOf(m, species, ls, input.game.vg, dex, gm)
+            targetRoutes = routes
             for (move in target.moves) {
                 val r = routes[move].orEmpty().firstOrNull { it.inGame }
                 val name = dex.moveName(move)
@@ -398,6 +407,44 @@ object BreedPlanner {
 
         // ---------- El padre de los movimientos huevo ----------
 
+        val eggMoveNames: String get() = eggMoves.joinToString(" y ") { dex.moveName(it) }
+
+        /** Una línea de cómo aprende un padre un movimiento (nivel, MT o tutor). */
+        fun learnLine(move: Int, r: MoveRoute): String {
+            val mv = dex.moveName(move)
+            return when (r.way) {
+                LearnWay.LEVEL -> "$mv: lo aprende al nivel ${r.level}."
+                LearnWay.MACHINE -> "$mv: con la ${r.source?.key ?: "MT"}" + (r.source?.where?.let { " ($it)" } ?: "") + "."
+                LearnWay.TUTOR -> "$mv: con el tutor" + (r.source?.where?.let { " ($it)" } ?: "") + "."
+                LearnWay.EGG -> "$mv: por cría."
+            }
+        }
+
+        /**
+         * Un macho tuyo que aún no sabe todos los movimientos huevo pero los puede aprender (nivel, MT o tutor):
+         * se le enseñan y es el padre, en vez de buscar otro (0.18.1).
+         */
+        fun teachOwnedFather(o: OwnedMon): Parent? {
+            val gm = input.gameMoves ?: return null
+            val missing = eggMoves.filter { it !in o.moves }
+            val routes = missing.map { mv -> gm.fatherHow[mv]?.get(o.mon.id) ?: return null }
+            if (routes.any { it.way == LearnWay.EGG }) return null
+            // Ya es tuyo: cuenta solo cuándo se tiene la MT o el tutor, no cuándo sale su especie.
+            val access = routes.map { r -> if (r.way == LearnWay.LEVEL) Access(Phase.PRE, 0) else r.source?.let(Access::of) ?: Access.NONE }
+            if (access.any { !it.obtainable }) return null
+            val base = ownedParent(o, SlotKind.MALE, mover = true)
+            val needLevel = routes.mapNotNull { if (it.way == LearnWay.LEVEL) it.level else null }.maxOrNull()
+            val lines = buildList {
+                missing.forEachIndexed { i, mv -> add(learnLine(mv, routes[i])) }
+                if (needLevel != null) add("Si ya pasó de ese nivel sin aprenderlo, el Recordador de Movimientos se lo enseña.")
+            }
+            val order = access.maxOf { it.order ?: 0 }
+            val names = missing.joinToString(" y ") { dex.moveName(it) }
+            val teach = PlanStep(StepKind.TEACH, "Enséñale $names a tu ${o.label}", lines, mon = o.mon.id,
+                access = if (reachable(order)) null else Zones.accessLabel(order), buildId = o.buildId, moves = missing)
+            return Parent(base.label, base.slot, base.steps + teach, base.seconds, order, base.mask, base.natOk, base.needsCheck, o, mover = true)
+        }
+
         /** El padre de otra especie (o de la familia) que sabe todos los movimientos huevo. */
         fun moverParents(): List<Parent> {
             if (eggMoves.isEmpty()) return emptyList()
@@ -409,8 +456,8 @@ object BreedPlanner {
                 val g = o.gender ?: if (o.mon.genderRate == 0) 'M' else null
                 if (g != 'M') continue
                 if (!breeding.breedable(o.mon) || breeding.eggGroups(o.mon).none { it in groups }) continue
-                if (!o.moves.containsAll(eggMoves)) continue
-                out += ownedParent(o, SlotKind.MALE, mover = true)
+                if (o.moves.containsAll(eggMoves)) out += ownedParent(o, SlotKind.MALE, mover = true)
+                else teachOwnedFather(o)?.let { out += it }
             }
             val gm = input.gameMoves ?: return out
             // Los que se pueden conseguir y saben todos (sin cadenas de varias crías).
@@ -460,17 +507,7 @@ object BreedPlanner {
                 add("${c.where}: sale el ${pctText(c.view.table.encounters.filter { it.mon in candidates.keys }.sumOf { it.pct }.toDouble())} de las veces.")
                 add(catchLine(c))
                 if (c.mon.id != f.id) add("Evoluciónalo a ${f.name}.")
-                for ((i, r) in routes.withIndex()) {
-                    val mv = dex.moveName(eggMoves[i])
-                    add(
-                        when (r.way) {
-                            LearnWay.LEVEL -> "$mv: lo aprende al nivel ${r.level}."
-                            LearnWay.MACHINE -> "$mv: con la ${r.source?.key ?: "MT"}" + (r.source?.where?.let { " ($it)" } ?: "") + "."
-                            LearnWay.TUTOR -> "$mv: con el tutor" + (r.source?.where?.let { " ($it)" } ?: "") + "."
-                            LearnWay.EGG -> "$mv: por cría."
-                        },
-                    )
-                }
+                for ((i, r) in routes.withIndex()) add(learnLine(eggMoves[i], r))
                 if (levels > 0) add("Súbelo $levels niveles (desde el ${c.level}).")
                 else if (needLevel > 0) add("Si al atraparlo no lo sabe (los salvajes saben los últimos cuatro de su nivel), el Recordador de Movimientos se lo enseña.")
             }
@@ -624,6 +661,8 @@ object BreedPlanner {
             }
             if (problems.isNotEmpty()) return BreedPlan(target, null, emptyList(), emptyList(), later + evolveSteps(), problems, notes)
             alreadyHave(m)?.let { return it }
+            tooLateNote(m)
+            askMissing()
 
             val options = ArrayList<PlanOption>()
             if (breedable) options += breedOptions(egg!!)
@@ -643,7 +682,71 @@ object BreedPlanner {
             }
             val costs = if (best != null && !input.quick) costsOf(best) else emptyList()
             judgeNote()
-            return BreedPlan(target, best, sorted.filter { it !== best }.take(6), costs, evolveSteps() + later, problems, notes, eggMoves.toList())
+            return BreedPlan(target, best, sorted.filter { it !== best }.take(6), costs, evolveSteps() + later, problems, notes, eggMoves.toList(),
+                asks.toList(), tooLate + if (best?.breed != null) unused else emptyList())
+        }
+
+        /**
+         * Lo que falta saber de lo tuyo y cambia el plan (0.18.1): el sexo de los de su familia y de los que saben
+         * los movimientos huevo (un macho es el padre; una hembra, la madre), y la habilidad de uno que puede tener
+         * Cuerpo Llama o Sincronía. Sin saberlo, el plan no cuenta con ellos; con un toque, sí.
+         */
+        fun askMissing() {
+            val famIds = family.map { it.id }.toSet()
+            val groups = mothers.flatMap { breeding.eggGroups(it) }.toSet()
+            for (o in input.owned) {
+                if (o.gender != null || o.mon.genderRate !in 1..7 || !breeding.breedable(o.mon)) continue
+                val knows = eggMoves.isNotEmpty() && o.moves.containsAll(eggMoves)
+                val inFamily = o.mon.id in famIds
+                if (!inFamily && !(knows && breeding.eggGroups(o.mon).any { it in groups })) continue
+                val why = when {
+                    knows -> "Si es macho, es el padre: sus crías nacen con $eggMoveNames y no hace falta buscar otro."
+                    eggMoves.isNotEmpty() -> "Si es hembra, puede ser la madre (no sabe $eggMoveNames: de padre no sirve)."
+                    else -> "Puede ser el padre o la madre."
+                }
+                asks += PlanAsk(o.buildId, o.mon.id, "¿Tu ${o.label} es macho o hembra?", why,
+                    listOf(AskAnswer("Macho", gender = 'M'), AskAnswer("Hembra", gender = 'F')))
+            }
+            fun abilityAsk(o: OwnedMon, why: String) {
+                val std = o.mon.abilities.filter { !it.hidden }.distinctBy { it.id }
+                asks += PlanAsk(o.buildId, o.mon.id, "¿Qué habilidad tiene tu ${o.label}?", why, std.map { AskAnswer(it.name, ability = it.id) })
+            }
+            if (hatchHelper == null) {
+                input.owned.firstOrNull { o -> o.ability == null && o.mon.abilities.any { !it.hidden && it.id in HATCH_HELPERS } }?.let { o ->
+                    val helper = o.mon.abilities.first { !it.hidden && it.id in HATCH_HELPERS }
+                    abilityAsk(o, "Con ${helper.name} en el equipo, los huevos se abren con la mitad de pasos.")
+                }
+            }
+            if (target.natures.isNotEmpty() && syncLead == null) {
+                input.owned.firstOrNull { o ->
+                    o.ability == null && o.nature != null && o.nature in target.natures && o.mon.abilities.any { !it.hidden && it.id == SYNCHRONIZE }
+                }?.let { o ->
+                    abilityAsk(o, "Con Sincronía, delante, la mitad de los salvajes salen ${o.nature!!.label}.")
+                }
+            }
+        }
+
+        /** La etapa de un Pokémon en su familia (0: el que nace del huevo). */
+        fun stageOf(m: Mon): Int {
+            var cur: Mon? = m
+            var n = -1
+            while (cur != null && n < 5) {
+                n++
+                cur = cur.pre?.let { species[it] }
+            }
+            return n
+        }
+
+        /**
+         * Cómo le enseñas a uno tuyo de la etapa [have] un movimiento que pides y no sabe; null si ya no puede
+         * (lo aprende solo una etapa anterior a la suya, o solo por huevo: hay que criar uno nuevo). 0.18.1.
+         */
+        fun stillLearnable(move: Int, have: Mon): MonRoute? = targetRoutes[move].orEmpty().firstOrNull { r ->
+            r.inGame && when (r.way) {
+                MonLearnWay.LEVEL, MonLearnWay.MACHINE, MonLearnWay.TUTOR -> true
+                MonLearnWay.PREVO -> r.via?.let { stageOf(it) >= stageOf(have) } ?: false
+                MonLearnWay.EGG -> false
+            }
         }
 
         /** Si ya tienes uno que cumple todo (o su preevolución, que luego evoluciona): el plan es lo que falta. */
@@ -663,13 +766,37 @@ object BreedPlanner {
                     // Una habilidad que no sabemos no cumple la que pides.
                     (slot == null || (o.ability != null && o.mon.abilities.filter { !it.hidden }.indexOfFirst { it.id == o.ability } == slot)) &&
                     (statIdx.isEmpty() || (o.ivs != null && statIdx.all { target.ivs[it].accepts(o.ivs[it]) })) &&
-                    o.moves.containsAll(eggMoves)
+                    o.moves.containsAll(eggMoves) &&
+                    // Lo demás que pides: lo sabe o aún se lo puedes enseñar (si solo lo aprende Tympole, un
+                    // Seismitoad ya no: hay que criar).
+                    target.moves.all { mv -> mv in o.moves || mv in eggMoves || stillLearnable(mv, o.mon) != null }
             } ?: return null
             val evolve = evolveSteps(hit.mon)
-            val teach = later.filter { st -> target.moves.none { mv -> dex.moveName(mv) == st.title.removePrefix("Enséñale ") && mv in hit.moves } }
+            val teach = target.moves.filter { it !in hit.moves && it !in eggMoves }.mapNotNull { mv ->
+                stillLearnable(mv, hit.mon)?.let { r -> teachStep(mv, dex.moveName(mv), r) }
+            }
             val have = PlanStep(StepKind.HAVE, "Ya lo tienes: tu ${hit.label}", listOf("Cumple todo lo que pides."), mon = hit.mon.id)
             val option = PlanOption("Ya lo tienes", listOf(have), 0.0, true, null, null)
             return BreedPlan(target, option, emptyList(), emptyList(), evolve + teach, problems, notes, eggMoves.toList())
+        }
+
+        /** Uno tuyo que cumple todo salvo algo que ya no puede aprender: por qué hay que criar (0.18.1). */
+        fun tooLateNote(m: Mon) {
+            val line = HashSet<Int>()
+            var cur: Mon? = m
+            var guard = 0
+            while (cur != null && guard++ < 4) {
+                line += cur.id
+                cur = cur.pre?.let { species[it] }
+            }
+            for (o in input.owned) {
+                if (o.mon.id !in line) continue
+                val lost = target.moves.filter { mv -> mv !in o.moves && mv !in eggMoves && stillLearnable(mv, o.mon) == null }
+                if (lost.isEmpty()) continue
+                val r = targetRoutes[lost.first()].orEmpty().firstOrNull { it.inGame && it.way == MonLearnWay.PREVO }
+                val who = r?.via?.name ?: "su preevolución"
+                tooLate += "Tu ${o.label} ya no puede aprender ${lost.joinToString(" y ") { dex.moveName(it) }}: solo lo aprende $who, antes de evolucionar. Por eso hay que criar uno nuevo."
+            }
         }
 
         fun judgeNote() {
@@ -699,9 +826,6 @@ object BreedPlanner {
                 0 -> 'M'
                 8 -> 'F'
                 else -> null
-            }
-            for (o in input.owned) {
-                if (o.mon.id in famIds && ownedGender(o) == null) notes += "Dime el sexo de tu ${o.label} (en Tus Pokémon) para contar con él."
             }
 
             // Las madres (o el lado de Ditto / sin sexo).
@@ -788,6 +912,7 @@ object BreedPlanner {
             // ¿Compensa atrapar uno con Cuerpo Llama?
             val first = ranked.first().first
             bestCombo = first
+            explainUnused(ranked, first, famIds, motherIds, ::ownedGender)
             if (!fbOwned) {
                 val fbCatch = hatchCatch()
                 if (fbCatch != null) {
@@ -853,8 +978,8 @@ object BreedPlanner {
                     ability = fbCatch.mon.abilities.first { it.id in HATCH_HELPERS }.id,
                 )
             }
-            steps += c.f.steps
-            steps += c.m.steps
+            steps += stepsOf(c.f, c.m)
+            steps += stepsOf(c.m, c.f)
             val breed = breedStep(c, solver, fb, egg, simulate)
             steps += breed.first
             val order = maxOf(c.f.order, c.m.order, c.everOrder, input.game.dayCare?.order ?: 0, fbCatch?.view?.order ?: 0)
@@ -873,6 +998,79 @@ object BreedPlanner {
                 access = if (now) null else Zones.accessLabel(order),
                 breed = breed.second,
             )
+        }
+
+        /** Tus hembras que saben los movimientos huevo: en la Gen 4 y 5 no los pasan (solo el padre). */
+        val femaleKnowers: List<OwnedMon> by lazy {
+            if (eggMoves.isEmpty()) emptyList()
+            else input.owned.filter { it.gender == 'F' && it.moves.containsAll(eggMoves) && breeding.breedable(it.mon) }
+        }
+
+        /**
+         * Los pasos de un padre por conseguir, con su papel si el otro es tuyo ("Es la madre: tu Seismitoad es
+         * macho") y, si es el de los movimientos huevo, por qué no vale una hembra tuya que ya los sabe (0.18.1).
+         */
+        fun stepsOf(p: Parent, other: Parent): List<PlanStep> {
+            if (p.owned != null || p.steps.isEmpty()) return p.steps
+            val extra = ArrayList<String>()
+            other.owned?.let { o ->
+                when {
+                    other.slot.kind == SlotKind.DITTO -> extra += "Su pareja: tu ${o.label}."
+                    p.slot.kind == SlotKind.FEMALE -> extra += "Es la madre: tu ${o.label} es macho."
+                    p.slot.kind == SlotKind.DITTO -> extra += "Es la pareja de tu ${o.label}: con Ditto no hace falta otra."
+                    p.slot.kind == SlotKind.MALE -> extra += "Es el padre: tu ${o.label} es la madre."
+                    else -> {}
+                }
+            }
+            if (p.mover) for (k in femaleKnowers) {
+                extra += "Tu ${k.label} ♀ ya sabe $eggMoveNames, pero en ${input.game.n} los movimientos huevo solo los pasa el padre."
+            }
+            if (extra.isEmpty()) return p.steps
+            val last = p.steps.last()
+            return p.steps.dropLast(1) + last.copy(lines = last.lines + extra)
+        }
+
+        /**
+         * Lo tuyo (de su familia, Ditto o un padre que sabe los movimientos huevo) que la mejor forma no usa: con
+         * cuánto tardarías con él, y por qué no vale si no hay forma (0.18.1).
+         */
+        fun explainUnused(ranked: List<Pair<Combo, Double>>, best: Combo, famIds: Set<Int>, motherIds: Set<Int>, genderOf: (OwnedMon) -> Char?) {
+            val bestTotal = ranked.first().second
+            val used = setOfNotNull(best.f.owned, best.m.owned)
+            val groups = mothers.flatMap { breeding.eggGroups(it) }.toSet()
+            for (o in input.owned) {
+                if (o in used) continue
+                val g = genderOf(o) ?: continue // Sin sexo sabido: ya se pregunta.
+                val knows = eggMoves.isNotEmpty() && o.moves.containsAll(eggMoves)
+                val relevant = o.mon.id in famIds || o.mon.number == DITTO ||
+                    (knows && g == 'M' && breeding.eggGroups(o.mon).any { it in groups })
+                if (!relevant) continue
+                val sex = when (g) {
+                    'F' -> " ♀"
+                    'M' -> " ♂"
+                    else -> ""
+                }
+                val name = "Tu ${o.label}$sex" + (o.nature?.let { " (${it.label})" } ?: "")
+                val alt = ranked.firstOrNull { it.first.f.owned == o || it.first.m.owned == o }
+                if (alt != null) {
+                    val why = listOfNotNull(
+                        if (target.natures.isNotEmpty() && o.nature != null && o.nature !in target.natures) "no es ${joinNatures()}" else null,
+                        if (o.ivs == null && statIdx.isNotEmpty()) "no sé sus IV" else null,
+                    )
+                    val diff = alt.second - bestTotal
+                    val with = if (g == 'F') "ella" else "él"
+                    unused += "$name: con $with, ≈ ${fmtSeconds(alt.second)}" +
+                        (if (diff >= 60) " (${fmtSeconds(diff)} más)" else " (casi lo mismo)") +
+                        (if (why.isNotEmpty()) "; ${why.joinToString(" y ")}." else ".")
+                    continue
+                }
+                unused += when {
+                    g == 'M' && eggMoves.isNotEmpty() && !knows ->
+                        "$name: no sabe $eggMoveNames y no lo puede aprender; el padre tiene que saberlo para pasarlo."
+                    g == 'F' && knows && o.mon.id !in motherIds -> "$name: sabe $eggMoveNames, pero solo el padre los pasa."
+                    else -> continue
+                }
+            }
         }
 
         fun breedStep(c: Combo, solver: IvSolver, fb: Boolean, egg: Mon, simulate: Boolean): Pair<PlanStep, BreedDetail> {
@@ -904,18 +1102,82 @@ object BreedPlanner {
                     p90 = mean * ln(10.0)
                 }
             }
-            val itemsText = if (known && natKnown) itemsText(solver.bestItems(l, c.f.mask!!, c.m.mask!!, nat0), c) else defaultItems(c, p)
+            val choice = chooseItems(c, p, solver, l, known && natKnown, nat0)
+            val itemsText = itemsString(choice, c)
             val rules = if (known && natKnown) keepRules(solver, l, c, c.f.mask!!, c.m.mask!!, nat0) else emptyList()
-            val lines = buildList {
-                add("${c.f.label.replaceFirstChar { it.uppercase() }} y ${c.m.label}, en la ${input.game.dayCare?.where ?: "guardería"}.")
-                add("Huevo: ${pctText(l.eggChance * 100)} cada 256 pasos" + (if (l.sameSpecies) " (misma especie)" else "") + (if (l.differentOt) " (otro entrenador)" else "") + ".")
-                add("Nace en ${rules0().hatchSteps(egg.speciesEntry.hc, fb)} pasos" + (if (fb) " (con Cuerpo Llama)" else "") + "; con 5 a la vez, ${fmtSeconds(perEgg)} por huevo, mirándolo.")
-                itemsText?.let { add(it) }
-                if (rules.isEmpty() && statIdx.isNotEmpty()) add("Cuando sepas los IV de los padres (ponlos en Tus Pokémon), te digo qué crías quedarte.")
+            val where = input.game.dayCare?.where ?: "guardería"
+            val hatchSteps = rules0().hatchSteps(egg.speciesEntry.hc, fb)
+            // Lo que no va en las fichas de los padres.
+            val notes = buildList {
+                addAll(choice.notes)
+                // Sin ningún objeto recio de lo que pides: dónde se consiguen (0.18.1).
+                if (rules0().powerItems && statIdx.isNotEmpty() && statIdx.none { it in p.powerStats }) {
+                    val names = statIdx.joinToString(", ") { BreedItems.name(BreedItems.POWER[it]) }
+                    add("Con un objeto recio ($names) en el padre que tenga bueno ese stat, ese IV pasa seguro. Se cambian por 16 PB en el Metro Batalla; si tienes alguno, márcalo en «Lo que tienes».")
+                }
+                if (rules.isEmpty() && statIdx.isNotEmpty()) {
+                    // Lo que falta para decir qué crías quedarse: los IV o la naturaleza (con la piedra) de cada uno.
+                    val missing = listOf(c.f, c.m).mapIndexedNotNull { slot, par ->
+                        val what = listOfNotNull(
+                            if (par.mask == null) "los IV" else null,
+                            if (p.trackNature && par.natOk > 0 && par.natOk < 1) "la naturaleza" else null,
+                        )
+                        if (what.isEmpty()) null
+                        else what.joinToString(" y ") + " de " + (par.owned?.let { "tu ${it.label}" } ?: slotName(slot, c))
+                    }
+                    add(
+                        if (missing.isEmpty()) "Cuando sepas los IV de los padres (ponlos en Tus Pokémon), te digo qué crías quedarte."
+                        else "Cuando sepa ${missing.joinToString(" y ")} (ponlo en Tus Pokémon), te digo qué crías quedarte.",
+                    )
+                }
             }
-            val detail = BreedDetail(eggs, p50, p90, perEgg, l.eggChance, itemsText, rules)
+            val lines = buildList {
+                add("${c.f.label.replaceFirstChar { it.uppercase() }} y ${c.m.label}, en la $where.")
+                add("Huevo: ${pctText(l.eggChance * 100)} cada 256 pasos" + (if (l.sameSpecies) " (misma especie)" else "") + (if (l.differentOt) " (otro entrenador)" else "") + ".")
+                add("Nace en $hatchSteps pasos" + (if (fb) " (con Cuerpo Llama)" else "") + "; con 5 a la vez, ${fmtSeconds(perEgg)} por huevo, mirándolo.")
+                itemsText?.let { add(it) }
+                addAll(notes.filter { it !in choice.notes })
+            }
+            val parents = listOf(parentCard(c.f, 0, c, choice, p), parentCard(c.m, 1, c, choice, p))
+            val detail = BreedDetail(eggs, p50, p90, perEgg, l.eggChance, itemsText, rules, parents, where, hatchSteps, fb, egg.name, notes)
             val step = PlanStep(StepKind.BREED, "Cría hasta el bueno", lines, mean, mon = egg.id, access = null)
             return step to detail
+        }
+
+        /** La ficha de uno de los dos: su papel, lo que es, sus IV de lo que pides, lo que lleva y lo que aporta. */
+        fun parentCard(par: Parent, slot: Int, c: Combo, choice: ItemsChoice, p: IvProblem): BreedParent {
+            val o = par.owned
+            val role = when (par.slot.kind) {
+                SlotKind.FEMALE -> "Madre"
+                SlotKind.MALE -> "Padre"
+                SlotKind.DITTO -> "Ditto"
+                SlotKind.GENDERLESS -> "Pareja"
+            }
+            val monId = o?.mon?.id ?: par.steps.lastOrNull { it.mon != null }?.mon ?: species[par.slot.species]?.id
+            val name = if (o != null) "Tu ${o.label}" else "Un " + (monId?.let { byId[it]?.name } ?: par.label.removePrefix("un "))
+            // La naturaleza: la suya; o la que se busca al atraparlo; si no, al azar.
+            val (nature, natureGood) = when {
+                target.natures.isEmpty() -> (o?.nature?.label) to null
+                o != null -> (o.nature?.label) to o.nature?.let { it in target.natures }
+                par.natOk >= 1 -> joinNatures() to true
+                else -> null to null
+            }
+            val ivs = statIdx.map { s ->
+                val v = o?.ivs?.get(s)
+                BreedIv(STAT_NAMES[s], v, v != null && target.ivs[s].accepts(v))
+            }
+            val (item, why) = when (slot) {
+                choice.everSlot -> "Piedra Eterna" to "Su naturaleza pasa a la cría (el ${pctText(rules0().everstoneChance * 100)})."
+                choice.powerSlot -> BreedItems.name(BreedItems.POWER[choice.powerStat]) to "Su ${STAT_NAMES[choice.powerStat]} pasa seguro."
+                else -> null to null
+            }
+            val brings = buildList {
+                if (par.mover && eggMoves.isNotEmpty()) add("Pasa $eggMoveNames a todas las crías.")
+                if (o != null && o.ivs == null && statIdx.isNotEmpty()) add("No sé sus IV: ponlos en Tus Pokémon.")
+                if (o == null && statIdx.isNotEmpty()) add("Sus IV, al azar: míralos al conseguirlo.")
+                if (o?.otherOt == true) add("De otro entrenador: más huevos.")
+            }
+            return BreedParent(role, name, monId, o != null, nature, natureGood, ivs, item, why, brings)
         }
 
         fun rules0() = rules
@@ -950,21 +1212,75 @@ object BreedPlanner {
             }
         }
 
-        fun itemsText(items: IvSolver.Items, c: Combo): String? {
-            val parts = ArrayList<String>()
-            if (items.everstone >= 0) parts += "la Piedra Eterna, en ${slotName(items.everstone, c)}"
-            if (items.powerStat >= 0) parts += "${BreedItems.name(BreedItems.POWER[items.powerStat])}, en ${slotName(items.powerSlot, c)}"
-            return if (parts.isEmpty()) null else "Lleva " + parts.joinToString(" y ") + "."
+        /** Dónde va cada objeto: la Piedra Eterna y el recio (-1: en ninguno); lo que no se puede decir aún, en notas. */
+        inner class ItemsChoice(val everSlot: Int, val powerStat: Int, val powerSlot: Int, val notes: List<String>)
+
+        /**
+         * Los objetos: con todo sabido, lo que dice el cálculo; si no (los IV o la naturaleza de alguno), la Piedra
+         * Eterna en quien tenga la naturaleza buena y el recio en quien tenga bueno su stat (0.18.1: antes, sin
+         * saberlo todo, el recio no salía).
+         */
+        fun chooseItems(c: Combo, p: IvProblem, solver: IvSolver, l: IvSolver.Layer, allKnown: Boolean, nat0: Int): ItemsChoice {
+            if (allKnown) {
+                val it = solver.bestItems(l, c.f.mask!!, c.m.mask!!, nat0)
+                return ItemsChoice(it.everstone, it.powerStat, if (it.powerStat >= 0) it.powerSlot else -1, emptyList())
+            }
+            val notes = ArrayList<String>()
+            var everSlot = -1
+            if (p.trackNature) when {
+                c.f.natOk >= 1 -> everSlot = 0
+                c.m.natOk >= 1 && rules.everstoneOnMale -> everSlot = 1
+                rules.everstoneOnMale -> notes += "La Piedra Eterna, en el que sea ${joinNatures()}; si ninguno, en la primera cría ${joinNatures()} que te quedes."
+                else -> notes += "La Piedra Eterna, en la madre (o el Ditto) si es ${joinNatures()}; si no, en la primera hembra ${joinNatures()} que te quedes."
+            }
+            var powerStat = -1
+            var powerSlot = -1
+            val have = if (rules.powerItems) statIdx.filter { it in p.powerStats } else emptyList()
+            if (have.isNotEmpty()) {
+                val mf = c.f.mask
+                val mm = c.m.mask
+                if (mf != null && mm != null) {
+                    // Los IV de los dos sabidos (no la naturaleza): lo decide el cálculo, con la naturaleza que se sabe.
+                    val items = solver.bestItems(l, mf, mm, nat0)
+                    if (items.powerStat >= 0 && items.powerSlot != everSlot) {
+                        powerStat = items.powerStat
+                        powerSlot = items.powerSlot
+                    }
+                } else {
+                    // De uno se saben: su stat bueno más difícil de conseguir.
+                    val pick = (0..1).filter { it != everSlot }.mapNotNull { slot ->
+                        val mask = (if (slot == 0) c.f else c.m).mask ?: return@mapNotNull null
+                        have.filter { s -> (mask shr statIdx.indexOf(s)) and 1 == 1 }.minByOrNull { target.ivs[it].chance }?.let { slot to it }
+                    }.minByOrNull { target.ivs[it.second].chance }
+                    if (pick != null) {
+                        powerSlot = pick.first
+                        powerStat = pick.second
+                    } else {
+                        val names = have.joinToString(" o ") { powerName(it) }
+                        notes += names.replaceFirstChar { it.uppercase() } + ", en el que tenga bueno ese stat y no lleve la Piedra Eterna: ese IV pasa seguro."
+                    }
+                }
+            }
+            if (powerStat >= 0 && manyPower) notes += "Un solo objeto recio: si los dos llevan uno, vale uno de los dos al azar."
+            return ItemsChoice(everSlot, powerStat, powerSlot, notes)
         }
 
-        fun defaultItems(c: Combo, p: IvProblem): String? {
-            if (!p.trackNature) return null
-            return when {
-                c.f.natOk >= 1 -> "La Piedra Eterna, en ${slotName(0, c)}."
-                c.m.natOk >= 1 && rules.everstoneOnMale -> "La Piedra Eterna, en ${slotName(1, c)}."
-                rules.everstoneOnMale -> "La Piedra Eterna, en el padre que sea ${joinNatures()}; si ninguno, quédate la primera cría ${joinNatures()} y ponle la piedra."
-                else -> "La Piedra Eterna, en la madre (o el Ditto) si es ${joinNatures()}; si no, quédate la primera hembra ${joinNatures()} y ponle la piedra."
-            }
+        /** "la Lente Recia", "el Brazal Recio". */
+        fun powerName(stat: Int): String {
+            val n = BreedItems.name(BreedItems.POWER[stat])
+            return if (n.endsWith("o")) "el $n" else "la $n"
+        }
+
+        /** Tienes más de un recio de lo que pides: avisar de que solo vale uno. */
+        val manyPower: Boolean by lazy { statIdx.count { s -> input.items.any { BreedItems.powerStat(it) == s } } >= 2 }
+
+        /** Los objetos, en una frase (para el texto del paso). */
+        fun itemsString(ch: ItemsChoice, c: Combo): String? {
+            val parts = ArrayList<String>()
+            if (ch.everSlot >= 0) parts += "la Piedra Eterna en ${slotName(ch.everSlot, c)}"
+            if (ch.powerStat >= 0) parts += "${powerName(ch.powerStat)} en ${slotName(ch.powerSlot, c)} (su ${STAT_NAMES[ch.powerStat]} pasa seguro)"
+            val head = if (parts.isEmpty()) null else "Objetos: " + parts.joinToString("; ") + "."
+            return listOfNotNull(head, ch.notes.joinToString(" ").ifEmpty { null }).joinToString(" ").ifEmpty { null }
         }
 
         /** Qué crías quedarse: las de menos stats buenos que ya hacen cambiar a un padre (de cada sexo). */

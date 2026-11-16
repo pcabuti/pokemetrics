@@ -90,6 +90,111 @@ class BreedPlannerTest {
         assertTrue(unknown.steps.none { it.kind == StepKind.HAVE })
     }
 
+    // ---- 0.18.1: más listo con lo tuyo ("si le marco que tengo uno con el movimiento huevo, que no me haga
+    // pillar al otro"; "que no me diga de pillar un Tympole si ya le digo que tengo un Seismitoad").
+
+    private val mud by lazy { dex.moves.first { it.n == "Bomba Fango" }.id }
+    private val swift by lazy { w("Tympole").abilities.first { it.name == "Nado Rápido" }.id }
+    private val seismitoad by lazy {
+        BreedTarget(w("Seismitoad").id, natures = setOf(Nature.QUIET), ability = swift,
+            ivs = ivs(0 to IvRange(30, 31), 2 to IvRange.PERFECT, 3 to IvRange.PERFECT), moves = listOf(mud))
+    }
+
+    @Test
+    fun yourOwnEggMoveFather() {
+        val tympole = OwnedMon(5, w("Tympole"), "Tympole", 'M', null, swift, null, setOf(mud), false)
+        // Macho y lo sabe: es el padre; nada de buscar otro.
+        val male = plan(seismitoad, listOf(tympole)).best!!
+        assertTrue(male.steps.none { it.kind == StepKind.FATHER })
+        assertTrue(male.steps.any { it.kind == StepKind.HAVE && "Tympole" in it.title })
+        // Sin decir el sexo: se pregunta (con un toque), y mientras tanto el plan busca otro padre.
+        val unknown = plan(seismitoad, listOf(tympole.copy(gender = null)))
+        val ask = unknown.asks.single()
+        assertEquals(5L, ask.buildId)
+        assertTrue("Bomba Fango" in ask.why)
+        assertEquals(listOf('M', 'F'), ask.answers.map { it.gender })
+        // Hembra: no lo pasa (Gen 5: solo el padre), y el plan lo dice en el paso del padre.
+        val female = plan(seismitoad, listOf(tympole.copy(gender = 'F'))).best!!
+        val father = female.steps.single { it.kind == StepKind.FATHER }
+        assertTrue(father.lines.any { "solo los pasa el padre" in it })
+    }
+
+    @Test
+    fun yourSeismitoadIsUsed() {
+        val seis = OwnedMon(6, w("Seismitoad"), "Seismitoad", null, null, swift, null, emptySet(), false)
+        assertTrue(plan(seismitoad, listOf(seis)).asks.any { it.buildId == 6L })
+        // Hembra: es la madre; no se atrapa ningún Tympole.
+        val asMother = plan(seismitoad, listOf(seis.copy(gender = 'F'))).best!!
+        assertTrue(asMother.steps.any { it.kind == StepKind.HAVE && "Seismitoad" in it.title })
+        assertTrue(asMother.steps.none { it.kind == StepKind.CATCH && it.mon == w("Tympole").id })
+        // Macho con Bomba Fango: es el padre; la madre que se atrapa lo dice.
+        val asFather = plan(seismitoad, listOf(seis.copy(gender = 'M', moves = setOf(mud)))).best!!
+        assertTrue(asFather.steps.none { it.kind == StepKind.FATHER })
+        assertTrue(asFather.steps.any { st -> st.lines.any { "Es la madre: tu Seismitoad es macho" in it } })
+        // Macho sin Bomba Fango (no la puede aprender): no sirve de padre, y se dice por qué.
+        val useless = plan(seismitoad, listOf(seis.copy(gender = 'M')))
+        assertTrue(useless.unused.any { "Seismitoad" in it && "no sabe Bomba Fango" in it })
+    }
+
+    @Test
+    fun yourMaleLearnsTheEggMove() {
+        // Un Stunfisk ♂ tuyo que aún no sabe Bomba Fango (lo aprende subiendo de nivel): se le enseña.
+        val stunfisk = OwnedMon(4, w("Stunfisk"), "Stunfisk", 'M', null, null, null, emptySet(), false)
+        val best = plan(seismitoad, listOf(stunfisk)).best!!
+        assertTrue(best.steps.none { it.kind == StepKind.FATHER })
+        val teach = best.steps.single { it.kind == StepKind.TEACH }
+        assertEquals(4L, teach.buildId)
+        assertEquals(listOf(mud), teach.moves)
+    }
+
+    @Test
+    fun yourHelpersAbilityIsAsked() {
+        val litwick = OwnedMon(9, w("Litwick"), "Litwick", null, null, null, null, emptySet(), false)
+        val ask = plan(BreedTarget(w("Scraggy").id, natures = adamant, ivs = goodIvs), listOf(litwick)).asks.single()
+        assertTrue(ask.answers.any { it.label == "Cuerpo Llama" && it.ability != null })
+    }
+
+    @Test
+    fun tooLateToLearnIt() {
+        // Infierno: Chandelure no lo aprende; Lampent sí, al nivel 38. Un Chandelure tuyo ya no; un Lampent, sí.
+        val inferno = dex.moves.first { it.n == "Infierno" }.id
+        val target = BreedTarget(w("Chandelure").id, moves = listOf(inferno))
+        val chandelure = OwnedMon(7, w("Chandelure"), "Chandelure", 'M', null, null, null, emptySet(), false)
+        val late = plan(target, listOf(chandelure))
+        assertTrue(late.best!!.seconds > 0)
+        assertTrue(late.unused.any { "ya no puede aprender Infierno" in it && "Lampent" in it })
+        val lampent = OwnedMon(8, w("Lampent"), "Lampent", 'M', null, null, null, emptySet(), false)
+        val now = plan(target, listOf(lampent))
+        assertEquals(0.0, now.best!!.seconds, 0.0)
+        assertTrue(now.later.any { it.kind == StepKind.TEACH && "Infierno" in it.title })
+        assertTrue(now.later.any { it.kind == StepKind.EVOLVE })
+    }
+
+    @Test
+    fun powerItemsAlwaysSaid() {
+        // Una madre tuya Mansa con At. Esp. 31 y un padre del que no sabes los IV: la piedra en ella y el recio, dicho.
+        val mom = OwnedMon(1, w("Palpitoad"), "Palpitoad", 'F', Nature.QUIET, swift, listOf(10, 10, 10, 31, 10, 10), emptySet(), false)
+        val dad = OwnedMon(4, w("Stunfisk"), "Stunfisk", 'M', null, null, null, setOf(mud), false)
+        val withPower = plan(seismitoad, listOf(mom, dad), setOf(BreedItems.EVERSTONE, "power-weight")).best!!
+        val items = withPower.breed!!.items!!
+        assertTrue(items, "Piedra Eterna en la madre" in items && "Pesa Recia" in items)
+        // Las fichas de los dos: su papel, lo que lleva, sus IV y lo que aporta.
+        val parents = withPower.breed!!.parents
+        assertEquals(listOf("Madre", "Padre"), parents.map { it.role })
+        assertEquals("Piedra Eterna", parents[0].item)
+        assertEquals(31, parents[0].ivs.single { it.stat == "AtE" }.value)
+        assertTrue(parents[0].ivs.single { it.stat == "AtE" }.good)
+        assertTrue(parents[1].brings.any { "Bomba Fango" in it })
+        // Sin ninguno: dónde se consiguen.
+        val without = plan(seismitoad, listOf(mom, dad), setOf(BreedItems.EVERSTONE)).best!!
+        assertTrue(without.steps.single { it.kind == StepKind.BREED }.lines.any { "16 PB" in it })
+        // Con los IV de los dos, el recio en el que tiene bueno un stat (y la piedra no la lleva).
+        val known = plan(seismitoad, listOf(mom.copy(nature = Nature.CAREFUL), dad.copy(ivs = listOf(30, 0, 31, 0, 0, 0), nature = Nature.HARDY)),
+            setOf(BreedItems.EVERSTONE, "power-lens")).best!!
+        assertTrue(known.breed!!.items!!.contains("Lente Recia"))
+        assertTrue(known.breed!!.parents.any { it.item == "Lente Recia" && it.role == "Madre" })
+    }
+
     @Test
     fun alreadyHaveIt() {
         val mine = OwnedMon(3, w("Scraggy"), "Scraggy", 'M', Nature.ADAMANT, null, listOf(31, 31, 0, 0, 0, 26), emptySet(), false)

@@ -141,6 +141,9 @@ data class PlanStep(
     val access: String? = null,
     /** La habilidad que tiene que tener lo que se consigue (Cuerpo Llama...), para apuntarlo con ella. */
     val ability: Int? = null,
+    /** Uno tuyo al que se le enseña algo ([moves]): "Ya lo sabe" se los apunta. */
+    val buildId: Long? = null,
+    val moves: List<Int> = emptyList(),
 )
 
 /** Lo de la cría de IVs: cuántos huevos, cuánto tarda y qué crías quedarse. */
@@ -154,7 +157,41 @@ data class BreedDetail(
     val items: String?,
     /** Qué crías quedarse (si se saben los IV de los padres). */
     val rules: List<String>,
+    /** Los dos de la guardería, cada uno con lo que aporta (0.18.1: "las dos fichas de los dos Pokémon a criar"). */
+    val parents: List<BreedParent> = emptyList(),
+    /** La guardería. */
+    val where: String = "",
+    /** Pasos para que nazca y si es con Cuerpo Llama. */
+    val hatchSteps: Int = 0,
+    val flameBody: Boolean = false,
+    /** Lo que nace ("Tympole"). */
+    val hatches: String = "",
+    /** Lo que no va en las fichas: dónde va la piedra si aún no se sabe, cómo conseguir un recio, lo que falta saber. */
+    val notes: List<String> = emptyList(),
 )
+
+/** Uno de los dos de la guardería, para su ficha: su papel, lo que es y lo que aporta a las crías. */
+data class BreedParent(
+    /** "Madre", "Padre", "Ditto" o "Pareja" (sin sexo). */
+    val role: String,
+    /** "Tu Palpitoad", "Un Tympole". */
+    val name: String,
+    val mon: Int?,
+    /** Tuyo (si no, por conseguir en los pasos de antes). */
+    val mine: Boolean,
+    /** Su naturaleza ("Cauta", "Mansa") y si es la que quieres; null: no se sabe (o da igual). */
+    val nature: String?,
+    val natureGood: Boolean?,
+    /** Por cada stat que pides, su IV (null: no se sabe) y si vale. */
+    val ivs: List<BreedIv>,
+    /** Lo que lleva ("Piedra Eterna", "Lente Recia") y para qué. */
+    val item: String?,
+    val itemWhy: String?,
+    /** Lo demás que aporta: los movimientos huevo, ser de otro entrenador... */
+    val brings: List<String>,
+)
+
+data class BreedIv(val stat: String, val value: Int?, val good: Boolean)
 
 /** Una forma de conseguirlo, con sus pasos y su tiempo esperado. */
 data class PlanOption(
@@ -167,6 +204,24 @@ data class PlanOption(
     val access: String?,
     val breed: BreedDetail?,
 )
+
+/**
+ * Un dato de uno tuyo que falta y cambia el plan (0.18.1: "tiene que ser más
+ * inteligente"): su sexo o su habilidad. Se contesta con un toque y el plan se
+ * rehace.
+ */
+data class PlanAsk(
+    /** El de Tus Pokémon (su build). */
+    val buildId: Long,
+    val mon: Int,
+    val question: String,
+    /** Qué cambia según la respuesta. */
+    val why: String,
+    val answers: List<AskAnswer>,
+)
+
+/** Una respuesta: el sexo o la habilidad que se apunta. */
+data class AskAnswer(val label: String, val gender: Char? = null, val ability: Int? = null)
 
 /** Lo que cuesta una condición: el tiempo si la quitaras. */
 data class CostLine(val label: String, val without: Double)
@@ -182,6 +237,10 @@ data class BreedPlan(
     val notes: List<String>,
     /** Los movimientos que vienen en el huevo (los sabe el padre). */
     val eggMoves: List<Int> = emptyList(),
+    /** Lo que falta saber de lo tuyo para contar con ello. */
+    val asks: List<PlanAsk> = emptyList(),
+    /** Lo tuyo que el plan no usa, y por qué. */
+    val unused: List<String> = emptyList(),
 ) {
     val feasible: Boolean get() = best != null
 }

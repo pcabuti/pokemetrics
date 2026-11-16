@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -1614,6 +1615,58 @@ class CapturasTest {
         shot("148-plan-scraggy")
         scrollToItem(5)
         shot("149-plan-scraggy-abajo")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun planSeismitoadConLoTuyo() {
+        // Suyo, 0.18.1: "si le marco que tengo un Pokémon ya con el movimiento huevo, que no me haga pillar al otro";
+        // "que no me diga de pillar un Tympole si ya le digo que tengo un Seismitoad".
+        val vm = vm()
+        waitRoutes(vm, 537)
+        val d = vm.dex.value!!
+        val mud = d.moves.first { it.k == "mud-bomb" }.id
+        val swift = vm.mons.value.first { it.id == 535 }.abilities.first { it.name == "Nado Rápido" }.id
+        // Un Seismitoad que sabe Bomba Fango (sin decir el sexo), un Litwick (sin decir la habilidad), dos
+        // Palpitoad hembra con sus IV y un Stunfisk macho que aún no sabe Bomba Fango.
+        vm.addMine(537, null, Nature.QUIET, swift, null, listOf(mud), false)
+        vm.addMine(607, null, null, null, null, emptyList(), false)
+        vm.addMine(536, 'F', Nature.CAREFUL, swift, listOf(10, 10, 10, 31, 10, 10), emptyList(), false)
+        vm.addMine(536, 'F', Nature.QUIRKY, swift, listOf(30, 10, 10, 10, 10, 10), emptyList(), false)
+        vm.addMine(618, 'M', null, null, null, emptyList(), false)
+        vm.toggleBreedItem("white", "everstone")
+        vm.toggleBreedItem("white", "power-lens")
+        val id = vm.newPlan(537)
+        vm.updatePlan(id) {
+            it.copy(
+                natures = setOf(Nature.QUIET),
+                ability = swift,
+                ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                    l[0] = IvRange(30, 31)
+                    l[2] = IvRange.PERFECT
+                    l[3] = IvRange.PERFECT
+                },
+                moves = listOf(mud),
+            )
+        }
+        screen { PlanScreen(vm, id, {}, {}, {}) }
+        waitPlan(vm, id)
+        scrollToItem(2)
+        shot("161-plan-preguntas")
+        // Es macho: el plan se rehace con él de padre.
+        val before = vm.planResult.value
+        // La de la tarjeta de preguntas (la de "Lo que quieres" va antes, si aún está).
+        compose.onAllNodesWithText("Macho").onLast().performClick()
+        val end = System.currentTimeMillis() + 180_000
+        while (System.currentTimeMillis() < end && (vm.planResult.value === before || vm.planBusy.value)) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(50)
+        }
+        check(vm.planResult.value?.second?.best?.steps?.none { it.kind == com.pokemetrics.app.model.StepKind.FATHER } == true) {
+            "Con su Seismitoad macho que sabe Bomba Fango, no hace falta otro padre"
+        }
+        scrollToItem(2)
+        shot("162-plan-con-su-seismitoad")
     }
 
     @Test

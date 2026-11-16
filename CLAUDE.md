@@ -141,6 +141,43 @@ banco de ideas.
   ✓ (los padres, el de Cuerpo Llama y la Piedra Eterna). Los demás
   movimientos, en su página (Ataques); un padre de movimientos huevo tiene
   que estar apuntado como macho.
+  MÁS LISTO CON LO TUYO (suyo, 0.18.1: "si le marco que tengo un Pokémon ya
+  con el movimiento huevo aprendido, tiene que eliminarme de los pasos todo
+  el tema del otro Pokémon para el movimiento"; "que no me diga de pillar un
+  Tympole si ya le estoy diciendo que tengo un Seismitoad, a no ser que se
+  requiera el Tympole para un movimiento de nivel... quiero que sea realmente
+  más inteligente"): lo que faltaba era casi siempre el SEXO (sin él, uno
+  tuyo no contaba y solo salía una nota abajo). Ahora `BreedPlan.asks`
+  (`PlanAsk`, `askMissing`): "¿Tu Seismitoad es macho o hembra?" con lo que
+  cambia, arriba del plan ("Para contar con lo tuyo", `AsksCard`), y un toque
+  lo apunta en Tus Pokémon (`vm.updateBuild`) y el plan se rehace; igual la
+  habilidad de uno que puede tener Cuerpo Llama o Sincronía (con la
+  naturaleza buena). De Claude: un macho tuyo que puede APRENDER el
+  movimiento huevo (nivel, MT, tutor: `fatherHow` de su especie) es el padre
+  con un paso "Enséñale..." y "Ya lo sabe" (`teachOwnedFather`,
+  `PlanStep.buildId/moves`); una hembra tuya que lo sabe no lo pasa (Gen 4-5:
+  solo el padre; se dice en el paso del padre y en el formulario); el papel
+  en los pasos de lo que se atrapa ("Es la madre: tu Seismitoad es macho");
+  "Lo tuyo que no usa el plan" (`BreedPlan.unused`, `explainUnused`: con
+  cuánto tardarías con él y por qué: "no es Mansa", "no sé sus IV", "no sabe
+  Bomba Fango y no lo puede aprender"); "ya lo tienes" ya no vale si un
+  movimiento que pides solo lo aprende una etapa anterior (`stillLearnable`:
+  Infierno lo aprende Lampent y no Chandelure), y se dice. OBJETOS RECIOS
+  (suyo, 0.18.1: "no me dice de poner un objeto recio a uno... cuando este no
+  requiere de otro objeto y sí tiene un IV que quiero"): sin saberlo todo
+  (IV o naturaleza de alguno), el recio no salía; ahora `chooseItems`: el
+  cálculo si se saben los IV de los dos; si no, en el que tenga bueno el stat
+  más difícil; si no, la regla. Solo uno (Bulbapedia: con dos, vale uno al
+  azar). Sin ninguno de lo que pides: "16 PB en el Metro Batalla" (Serebii).
+  LA FICHA DE LA CRÍA (suyo, 0.18.1: "es una parrafada difícil de ver,
+  entender y leer. Yo pondría las dos fichas de los dos Pokémon a criar, que
+  se vea bien qué es importante de cada uno, qué aporta cada lado, su objeto"):
+  `BreedDetail.parents` (`BreedParent`, `parentCard`) y `BreedBody`: los dos
+  lado a lado (papel, tuyo o por conseguir, naturaleza ✓, sus IV de lo que
+  pides resaltados si valen y "?" si no se saben, "Lleva:" y para qué, lo que
+  aporta: los movimientos huevo), las cifras de los huevos (%, pasos, tiempo),
+  las notas (dónde va la piedra si aún no se sabe, qué falta saber) y qué
+  crías quedarse.
   LA CRÍA DE IVs (`model/IvBreeder.kt`): proceso de decisión de Markov
   resuelto exacto: estado = qué stats valen en cada padre (bits) + naturaleza
   buena de cada uno (con piedra) + si cada padre ya es una cría (capas: la
@@ -985,6 +1022,12 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.18.1** (`versionCode` 37; ARREGLO). Su lista (en castellano):
+  el plan de cría más listo con lo tuyo (su Tympole con Bomba Fango, su
+  Seismitoad), el objeto recio que no salía y la ficha de la cría en dos
+  fichas (ver "MÁS LISTO CON LO TUYO" y "LA FICHA DE LA CRÍA"). De Claude:
+  las preguntas de un toque, el padre al que se le enseña, "Lo tuyo que no
+  usa el plan", lo de la preevolución, los 16 PB. Espera que la pruebe.
 - Versión **0.18.0** (`versionCode` 36; se publicó antes como 35 y se rehízo
   tras mirar las capturas: la rueda de Ajustes en línea, más ligera; las
   opciones de juego en una línea; MENOR: la barra de arriba nueva y Ajustes). Su petición (en castellano): el buscador como botón que cambia la
@@ -1378,3 +1421,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   un buscador limpio y lo buscado queda en una ficha; Ajustes (el juego o la
   generación, el inicial y el fósil, las medallas, las columnas, las
   imágenes); una limpieza de textos y de las medallas de las zonas.
+- 0.18.1 — el plan de cría pregunta lo que falta de lo tuyo (sexo,
+  habilidad) y lo usa mejor (padre al que enseñar, lo que no usa y por qué);
+  el objeto recio siempre dicho; la cría en dos fichas, una por padre.

@@ -63,7 +63,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pokemetrics.app.model.AskAnswer
+import com.pokemetrics.app.model.BreedDetail
 import com.pokemetrics.app.model.BreedItems
+import com.pokemetrics.app.model.BreedIv
+import com.pokemetrics.app.model.BreedParent
 import com.pokemetrics.app.model.BreedPlan
 import com.pokemetrics.app.model.BreedPlanner
 import com.pokemetrics.app.model.BreedRules
@@ -76,6 +80,7 @@ import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.MonLearnWay
 import com.pokemetrics.app.model.MonRoute
 import com.pokemetrics.app.model.Nature
+import com.pokemetrics.app.model.PlanAsk
 import com.pokemetrics.app.model.PlanOption
 import com.pokemetrics.app.model.PlanStep
 import com.pokemetrics.app.model.Progress
@@ -232,6 +237,20 @@ fun PlanScreen(
                 )
             }
             item(key = "plan") { PlanHeader(plan, busy) }
+            // Lo que falta saber de lo tuyo (0.18.1): se contesta aquí mismo y el plan se rehace.
+            if (plan != null && plan.asks.isNotEmpty()) {
+                item(key = "preguntas") {
+                    AsksCard(plan.asks) { ask, answer ->
+                        vm.updateBuild(ask.buildId) { b ->
+                            when {
+                                answer.gender != null -> b.copy(gender = answer.gender)
+                                answer.ability != null -> b.copy(ability = answer.ability)
+                                else -> b
+                            }
+                        }
+                    }
+                }
+            }
             val best = plan?.best
             if (best != null) {
                 itemsIndexed(best.steps, key = { i, s -> "paso$i-${s.title}" }) { i, s ->
@@ -242,14 +261,19 @@ fun PlanScreen(
                         onZone = s.zone?.let { z -> { onOpenZone(z) } },
                         onMon = s.mon?.let { m -> { onOpenMon(m) } },
                         onDone = doneAction(s, target, mon, plan) { prefill -> adding = prefill }
-                            ?: if (s.kind == StepKind.ITEM && game != null) ({ vm.toggleBreedItem(game, BreedItems.EVERSTONE) }) else null,
+                            ?: if (s.kind == StepKind.ITEM && game != null) ({ vm.toggleBreedItem(game, BreedItems.EVERSTONE) }) else null
+                            ?: teachDone(s, vm),
                         doneLabel = when (s.kind) {
                             StepKind.ITEM -> "Ya la tengo"
                             StepKind.BREED -> "Apuntar una cría buena"
+                            StepKind.TEACH -> "Ya lo sabe"
                             else -> "Ya lo tengo"
                         },
                     )
                 }
+            }
+            if (plan != null && plan.unused.isNotEmpty()) {
+                item(key = "no-usado") { UnusedCard(plan.unused) }
             }
             if (plan != null && plan.later.isNotEmpty()) {
                 item(key = "despues") { LaterCard(plan.later, (best?.steps?.size ?: 0) + 1) }
@@ -284,6 +308,24 @@ fun PlanScreen(
 
 /** Lo que se rellena de primeras al apuntar algo conseguido. */
 internal data class AddPrefill(val mon: Int?, val gender: Char?, val moves: List<Int>, val ability: Int? = null)
+
+/** "Ya lo sabe" de enseñarle algo a uno tuyo (el padre de los movimientos huevo): se le apuntan. */
+private fun teachDone(s: PlanStep, vm: DexViewModel): (() -> Unit)? {
+    val id = s.buildId ?: return null
+    if (s.kind != StepKind.TEACH || s.moves.isEmpty()) return null
+    return {
+        vm.updateBuild(id) { b ->
+            val moves = b.moves.toMutableList()
+            for (mv in s.moves) {
+                if (mv in moves) continue
+                // En un hueco libre; si no hay, en el último (los movimientos huevo son lo que cuenta aquí).
+                val free = moves.indexOfFirst { it == null }
+                moves[if (free >= 0) free else moves.lastIndex] = mv
+            }
+            b.copy(moves = moves)
+        }
+    }
+}
 
 /** "Ya lo tengo" de un paso: apuntar en Tus Pokémon lo atrapado o la cría (con lo que se sabe de primeras). */
 private fun doneAction(s: PlanStep, target: BreedTarget, mon: Mon?, plan: BreedPlan?, open: (AddPrefill) -> Unit): (() -> Unit)? {
@@ -746,22 +788,14 @@ private fun StepCard(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            step.lines.filter { it.isNotBlank() }.forEach { line ->
-                Text(line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium)
-            }
-            if (step.kind == StepKind.BREED) {
-                option.breed?.let { b ->
-                    if (b.rules.isNotEmpty()) {
-                        Text(
-                            "Qué crías quedarte",
-                            Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        b.rules.forEach { r ->
-                            Text("• $r", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+            // La cría (0.18.1: "las dos fichas de los dos Pokémon a criar... lo que aporta cada lado, su objeto"):
+            // los dos, lado a lado; los huevos en cifras; qué crías quedarse.
+            val breed = option.breed?.takeIf { step.kind == StepKind.BREED && it.parents.size == 2 }
+            if (breed != null) {
+                BreedBody(breed)
+            } else {
+                step.lines.filter { it.isNotBlank() }.forEach { line ->
+                    Text(line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (onZone != null || onDone != null) {
@@ -771,6 +805,131 @@ private fun StepCard(
                 }
             }
         }
+    }
+}
+
+/** El cuerpo del paso de la cría: dónde, los dos padres, los huevos, lo que falta y qué crías quedarse. */
+@Composable
+internal fun BreedBody(b: BreedDetail) {
+    Text(
+        "En la ${b.where}; nacen ${b.hatches}.",
+        Modifier.padding(top = 2.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        b.parents.forEach { ParentCard(it, Modifier.weight(1f)) }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        EggFact(BreedPlanner.pctText(b.eggChance * 100), "de huevo cada 256 pasos", Modifier.weight(1f))
+        EggFact(b.hatchSteps.toString(), if (b.flameBody) "pasos para nacer (Cuerpo Llama)" else "pasos para nacer", Modifier.weight(1f))
+        EggFact(BreedPlanner.fmtSeconds(b.perEggSeconds), "por huevo, de 5 en 5", Modifier.weight(1f))
+    }
+    b.notes.forEach { n ->
+        Text("• $n", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+    if (b.rules.isNotEmpty()) {
+        Text(
+            "Qué crías quedarte",
+            Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        b.rules.forEach { r ->
+            Text("• $r", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** La ficha de uno de los dos: su papel, quién es, su naturaleza, sus IV de lo que pides, lo que lleva y lo que aporta. */
+@Composable
+private fun ParentCard(p: BreedParent, modifier: Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    p.role.uppercase(),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    when {
+                        !p.mine -> "por conseguir"
+                        p.role == "Madre" -> "tuya"
+                        else -> "tuyo"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                p.mon?.let { m ->
+                    PokeImage(Sprites.icon(m, 5), Modifier.size(32.dp))
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            p.nature?.let { n ->
+                Text(
+                    when (p.natureGood) {
+                        true -> "$n ✓"
+                        false -> "$n (no es la que quieres)"
+                        null -> n
+                    },
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (p.natureGood == true) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (p.natureGood == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (p.ivs.isNotEmpty()) {
+                FlowRow(
+                    Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) { p.ivs.forEach { IvChip(it) } }
+            }
+            p.item?.let { item ->
+                Text(
+                    "Lleva: $item",
+                    Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                p.itemWhy?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            p.brings.forEach { line ->
+                Text(line, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/** Un IV de lo que pides: "AtE 31" resaltado si vale; apagado si no; "?" si no se sabe. */
+@Composable
+private fun IvChip(iv: BreedIv) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (iv.good) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Text(
+            "${iv.stat} ${iv.value ?: "?"}",
+            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelMedium.tabular(),
+            fontWeight = if (iv.good) FontWeight.Bold else FontWeight.Normal,
+            color = if (iv.good) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Una cifra de los huevos, grande, con lo que es debajo. */
+@Composable
+private fun EggFact(value: String, label: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.titleMedium.tabular(), fontWeight = FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -862,6 +1021,59 @@ private fun CostsCard(total: Double, plan: BreedPlan) {
                 )
             }
         }
+    }
+}
+
+@Composable
+/**
+ * Lo que falta saber de lo tuyo (0.18.1): el sexo de uno de su familia o del padre que sabe los movimientos huevo,
+ * la habilidad de uno que puede tener Cuerpo Llama o Sincronía. Un toque lo apunta en Tus Pokémon y el plan se rehace.
+ */
+@Composable
+internal fun AsksCard(asks: List<PlanAsk>, onAnswer: (PlanAsk, AskAnswer) -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                "Para contar con lo tuyo",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            asks.forEach { a ->
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
+                    PokeImage(Sprites.icon(a.mon, 5), Modifier.size(36.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            a.question,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                        Text(a.why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        FlowRow(
+                            Modifier.padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            a.answers.forEach { ans -> Pill(ans.label, false) { onAnswer(a, ans) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Lo tuyo que el plan no usa: con cuánto tardarías con ello, o por qué no sirve (0.18.1). */
+@Composable
+private fun UnusedCard(lines: List<String>) {
+    Section("Lo tuyo que no usa el plan") {
+        lines.forEach { Text("• $it", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
@@ -1024,7 +1236,16 @@ internal fun AddMineForm(value: AddMine, mons: List<Mon>, eggMoves: List<Pair<In
             TextButton(onClick = { onChange(value.copy(mon = null, ability = null)) }) { Text("Otro") }
         }
         if (mon.genderRate in 1..7) {
-            FieldLabel("Sexo")
+            // Con movimientos huevo, el sexo decide si sirve de padre (0.18.1).
+            FieldLabel(
+                "Sexo",
+                hint = when {
+                    value.moves.isEmpty() -> null
+                    value.gender == null -> "Si es macho, es el padre: pasa los movimientos huevo."
+                    value.gender == 'F' -> "Una hembra no pasa los movimientos huevo: solo el padre."
+                    else -> null
+                },
+            )
             Segmented(listOf<Pair<Char?, String>>(null to "No sé", 'M' to "Macho", 'F' to "Hembra"), value.gender, Modifier.fillMaxWidth()) {
                 onChange(value.copy(gender = it))
             }
