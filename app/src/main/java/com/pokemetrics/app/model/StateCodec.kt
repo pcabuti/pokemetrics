@@ -375,6 +375,8 @@ object StateCodec {
                 b.gender?.let { put("gender", it.toString()) }
                 if (b.ivsKnown) put("ivsKnown", true)
                 if (b.otherOt) put("otherOt", true)
+                b.ivLow?.let { put("ivLo", ints(it)) }
+                b.ivHigh?.let { put("ivHi", ints(it)) }
                 if (b.cases.any { it != null }) put("cases", JsonArray(b.cases.map { k -> k?.let { JsonPrimitive(it) } ?: JsonNull }))
             }
         },
@@ -415,6 +417,8 @@ object StateCodec {
                 gender = o.string("gender")?.firstOrNull()?.takeIf { it == 'M' || it == 'F' },
                 ivsKnown = o.bool("ivsKnown") ?: false,
                 otherOt = o.bool("otherOt") ?: false,
+                ivLow = o.list("ivLo").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.takeIf { l -> l.size == 6 && l.all { it in 0..Build.MAX_IV } },
+                ivHigh = o.list("ivHi").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.takeIf { l -> l.size == 6 && l.all { it in 0..Build.MAX_IV } },
                 cases = cases + List(4 - cases.size) { null },
             )
         }.distinctBy { it.id }

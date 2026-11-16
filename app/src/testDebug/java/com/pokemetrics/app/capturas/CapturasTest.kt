@@ -71,6 +71,8 @@ import com.pokemetrics.app.ui.AppNavHost
 import com.pokemetrics.app.model.EvTraining
 import com.pokemetrics.app.ui.game.AddMine
 import com.pokemetrics.app.ui.game.AddMineForm
+import com.pokemetrics.app.ui.game.NewChildForm
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.ui.game.EvGoalForm
 import com.pokemetrics.app.ui.game.PlanScreen
 import com.pokemetrics.app.ui.game.GameScreen
@@ -1493,6 +1495,11 @@ class CapturasTest {
         build(vm, 560, listOf("high-jump-kick", "crunch", "drain-punch", "bulk-up"), "leftovers", "Autoestima") {
             it.copy(nature = Nature.ADAMANT, evs = listOf(252, 252, 0, 0, 4, 0))
         }
+        // Unos cuantos más (suyo, 0.18.2: "con 5 Pokémon ya me ocupa dos pantallas").
+        vm.addMine(536, 'F', Nature.CAREFUL, null, listOf(10, 10, 10, 31, 10, 10), emptyList(), false)
+        vm.addMine(536, 'F', Nature.QUIRKY, null, null, emptyList(), false)
+        vm.addMine(618, 'M', null, null, null, emptyList(), false)
+        vm.addMine(607, null, null, null, null, emptyList(), false)
         vm.setGameTab(GameTab.MINE)
         screen { GameScreen(vm, {}, {}, {}) }
         shot("130-partida-mis-pokemon")
@@ -1687,6 +1694,64 @@ class CapturasTest {
         waitPlan(vm, id)
         scrollToItem(2)
         shot("150-plan-con-tus-padres")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun criaNueva() {
+        // Suyo, 0.18.2: "botón de cría nueva y que me diga si descartarla o no".
+        val vm = vm()
+        waitRoutes(vm, 537)
+        val d = vm.dex.value!!
+        val mud = d.moves.first { it.k == "mud-bomb" }.id
+        val tympole = vm.mons.value.first { it.id == 535 }
+        val swift = tympole.abilities.first { it.name == "Nado Rápido" }.id
+        vm.addMine(536, 'F', Nature.QUIET, swift, listOf(10, 10, 10, 31, 10, 10), emptyList(), false)
+        vm.addMine(535, 'M', Nature.HARDY, swift, listOf(30, 0, 31, 0, 0, 0), listOf(mud), false)
+        vm.toggleBreedItem("white", "everstone")
+        val id = vm.newPlan(537)
+        vm.updatePlan(id) {
+            it.copy(
+                natures = setOf(Nature.QUIET),
+                ability = swift,
+                ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                    l[0] = IvRange(30, 31)
+                    l[2] = IvRange.PERFECT
+                    l[3] = IvRange.PERFECT
+                },
+                moves = listOf(mud),
+            )
+        }
+        val target = vm.plans.value.first { it.id == id }.target
+        val child = androidx.compose.runtime.mutableStateOf(com.pokemetrics.app.model.NewChild('F', Nature.QUIET, swift, emptyMap()))
+        val judge = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.ChildJudge?>(null)
+        screen {
+            val res = vm.planResult.collectAsStateWithLifecycle().value
+            androidx.compose.runtime.LaunchedEffect(res) { if (judge.value == null) res?.second?.judge?.let { judge.value = it } }
+            val j = judge.value
+            if (j == null) {
+                PlanScreen(vm, id, {}, {}, {})
+            } else {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+                        NewChildForm(child.value, tympole, target, j.verdict(child.value), false, { child.value = it }, {})
+                    }
+                }
+            }
+        }
+        waitPlan(vm, id)
+        val end = System.currentTimeMillis() + 60_000
+        while (judge.value == null && System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(50)
+        }
+        check(judge.value != null) { "El plan tendría que poder juzgar las crías" }
+        // Sin saber sus IV: qué mirar y qué hacer en cada caso.
+        shot("163-cria-nueva-depende")
+        // Con PS y Df buenos (sin AtE): mejor que la madre.
+        child.value = com.pokemetrics.app.model.NewChild('F', Nature.QUIET, swift, mapOf(0 to true, 2 to true, 3 to false))
+        compose.waitForIdle()
+        shot("164-cria-nueva-quedatela")
     }
 
     @Test

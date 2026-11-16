@@ -182,8 +182,8 @@ class BreedPlannerTest {
         val parents = withPower.breed!!.parents
         assertEquals(listOf("Madre", "Padre"), parents.map { it.role })
         assertEquals("Piedra Eterna", parents[0].item)
-        assertEquals(31, parents[0].ivs.single { it.stat == "AtE" }.value)
-        assertTrue(parents[0].ivs.single { it.stat == "AtE" }.good)
+        assertEquals("31", parents[0].ivs.single { it.stat == "AtE" }.text)
+        assertEquals(true, parents[0].ivs.single { it.stat == "AtE" }.good)
         assertTrue(parents[1].brings.any { "Bomba Fango" in it })
         // Sin ninguno: dónde se consiguen.
         val without = plan(seismitoad, listOf(mom, dad), setOf(BreedItems.EVERSTONE)).best!!
@@ -193,6 +193,34 @@ class BreedPlannerTest {
             setOf(BreedItems.EVERSTONE, "power-lens")).best!!
         assertTrue(known.breed!!.items!!.contains("Lente Recia"))
         assertTrue(known.breed!!.parents.any { it.item == "Lente Recia" && it.role == "Madre" })
+    }
+
+    @Test
+    fun judgeANewChild() {
+        // Suyo, 0.18.2: "Cría nueva": que me diga si descartarla o no.
+        val mom = OwnedMon(1, w("Palpitoad"), "Palpitoad", 'F', Nature.QUIET, swift, listOf(10, 10, 10, 31, 10, 10), emptySet(), false)
+        val dad = OwnedMon(5, w("Tympole"), "Tympole", 'M', Nature.HARDY, swift, listOf(30, 0, 31, 0, 0, 0), setOf(mud), false)
+        val p = plan(seismitoad, listOf(mom, dad), setOf(BreedItems.EVERSTONE))
+        val judge = assertNotNull(p.judge).let { p.judge!! }
+        fun v(g: Char?, n: Nature?, good: Map<Int, Boolean>, ab: Int? = swift) = judge.verdict(NewChild(g, n, ab, good)).also {
+            println("cría $g ${n?.label} $good → ${it.kind} ${it.title} ${it.lines}")
+        }
+        assertEquals(VerdictKind.NEED_INFO, v(null, Nature.QUIET, emptyMap()).kind)
+        assertEquals(VerdictKind.FINAL, v('F', Nature.QUIET, mapOf(0 to true, 2 to true, 3 to true)).kind)
+        assertEquals(VerdictKind.DISCARD, v('F', Nature.HARDY, mapOf(0 to false, 2 to false, 3 to false)).kind)
+        // Una hembra Mansa con PS, Df y AtE buenos salvo la habilidad: mejor que la madre (solo AtE).
+        val keep = v('F', Nature.QUIET, mapOf(0 to true, 2 to true, 3 to true), ab = w("Tympole").abilities.first { it.name != "Nado Rápido" && !it.hidden }.id)
+        assertEquals(VerdictKind.KEEP, keep.kind)
+        assertEquals(1L, keep.replaces)
+        // Sin saber sus IV: depende, y dice qué mirar.
+        val depends = v('F', Nature.QUIET, emptyMap())
+        assertEquals(VerdictKind.DEPENDS, depends.kind)
+        assertTrue(depends.title.startsWith("Mira"))
+        assertTrue(depends.lines.any { "descártala" in it })
+        // Lo que se sabe de una cría ("vale", "no vale") cuenta como sus IV en el plan.
+        val child = OwnedMon(7, w("Tympole"), "Tympole", 'F', Nature.QUIET, swift, null, setOf(mud), false,
+            ivRanges = List(6) { 0..31 }.toMutableList().also { it[0] = 30..31; it[2] = 31..31; it[3] = 31..31 })
+        assertEquals(0.0, plan(seismitoad, listOf(child)).best!!.seconds, 0.0)
     }
 
     @Test
@@ -257,5 +285,11 @@ class BreedPlannerTest {
         val old = StateCodec.decodeBuilds("[{\"id\":5,\"mon\":559,\"mine\":true}]").single()
         assertNull(old.gender)
         assertTrue(!old.ivsKnown && !old.otherOt)
+        assertNull(old.ivLow)
+        // Lo que se sabe de una cría (0.18.2), guardado.
+        val child = Build(id = 6, mon = 535, mine = true, ivLow = listOf(30, 0, 31, 0, 0, 0), ivHigh = listOf(31, 31, 31, 30, 31, 31))
+        val cb = StateCodec.decodeBuilds(StateCodec.encodeBuilds(listOf(child))).single()
+        assertEquals(child.ivLow, cb.ivLow)
+        assertEquals(child.ivHigh, cb.ivHigh)
     }
 }

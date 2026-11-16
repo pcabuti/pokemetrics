@@ -365,6 +365,20 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         }
     }
 
+    /**
+     * Lo que queda (segundos esperados) según qué se haga con una cría: [0] quedarse como está, [1] ponerla en
+     * lugar de F, [2] en lugar de M (MAX si no se puede). Para juzgar una cría de verdad (0.18.2).
+     */
+    fun actionValues(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int): DoubleArray {
+        val n = if (p.trackNature) nat else 0
+        val c = if (p.trackNature) cn else 0
+        return doubleArrayOf(
+            l.v[idx(mf, mm, n)],
+            replaceValue(l, g, mf, mm, n, cm, c, 0),
+            replaceValue(l, g, mf, mm, n, cm, c, 1),
+        )
+    }
+
     /** El número de huevos esperado desde un estado (siguiendo la mejor política), por simulación. */
     fun simulate(
         f: SlotInfo,

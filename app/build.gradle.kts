@@ -21,8 +21,8 @@ android {
         targetSdk = 35
         // Cada entrega: versionCode +1 SIEMPRE (es lo que compara Android) y
         // versionName la versión nueva. El robot de GitHub publica v<versionName>.
-        versionCode = 38
-        versionName = "0.18.1"
+        versionCode = 39
+        versionName = "0.18.2"
     }
 
     signingConfigs {

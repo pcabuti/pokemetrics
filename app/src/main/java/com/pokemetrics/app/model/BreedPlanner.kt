@@ -290,11 +290,31 @@ object BreedPlanner {
             val owned: OwnedMon?,
             /** Sabe los movimientos huevo. */
             val mover: Boolean,
+            /** Sin [mask], lo que se sabe: por stat que pides, la probabilidad de que valga (null: al azar). */
+            val probs: DoubleArray? = null,
         )
 
-        fun maskOf(ivs: List<Int>): Int {
+        /** Lo que se sabe de sus IV, por stat: los exactos o entre qué valores (0.18.2). */
+        fun rangesOf(o: OwnedMon): List<IntRange>? = o.ivs?.map { it..it } ?: o.ivRanges
+
+        /** Por stat que pides, la probabilidad de que el suyo valga (1 o 0 si se sabe); null: no se sabe nada. */
+        fun goodProbs(o: OwnedMon): DoubleArray? {
+            val r = rangesOf(o) ?: return null
+            if (statIdx.all { r[it].first <= 0 && r[it].last >= 31 }) return null
+            return DoubleArray(statIdx.size) { j ->
+                val s = statIdx[j]
+                val acc = target.ivs[s]
+                val known = r[s]
+                val n = (minOf(known.last, acc.max) - maxOf(known.first, acc.min) + 1).coerceAtLeast(0)
+                n.toDouble() / (known.last - known.first + 1)
+            }
+        }
+
+        /** Los stats que valen, si se sabe de todos. */
+        fun maskOfProbs(probs: DoubleArray?): Int? {
+            if (probs == null || probs.any { it > 0.0 && it < 1.0 }) return null
             var mask = 0
-            for ((j, s) in statIdx.withIndex()) if (target.ivs[s].accepts(ivs[s])) mask = mask or (1 shl j)
+            for (j in probs.indices) if (probs[j] >= 1.0) mask = mask or (1 shl j)
             return mask
         }
 
@@ -311,21 +331,24 @@ object BreedPlanner {
                 else -> ""
             }
             val label = "tu ${o.label}$sex" + (o.nature?.let { " (${it.label})" } ?: "")
+            val probs = goodProbs(o)
+            val mask = maskOfProbs(probs)
             val lines = buildList {
-                if (o.ivs == null && statIdx.isNotEmpty()) add("No sé sus IV: cuando los sepas, ponlos en Tus Pokémon.")
+                if (mask == null && statIdx.isNotEmpty()) add("No sé sus IV: cuando los sepas, ponlos en Tus Pokémon.")
                 if (o.otherOt) add("De otro entrenador: hay más huevos.")
             }
             return Parent(
                 label = label,
                 slot = SlotInfo(kind, if (kind == SlotKind.DITTO) DITTO else o.mon.number, o.otherOt),
                 steps = listOf(PlanStep(StepKind.HAVE, "Ya tienes ${label.removePrefix("tu ")}", lines, mon = o.mon.id)),
-                seconds = if (o.ivs == null && statIdx.isNotEmpty()) t.checkSeconds.toDouble() else 0.0,
+                seconds = if (mask == null && statIdx.isNotEmpty()) t.checkSeconds.toDouble() else 0.0,
                 order = 0,
-                mask = o.ivs?.let(::maskOf),
+                mask = mask,
                 natOk = natOk,
-                needsCheck = o.ivs == null && statIdx.isNotEmpty(),
+                needsCheck = mask == null && statIdx.isNotEmpty(),
                 owned = o,
                 mover = mover,
+                probs = probs,
             )
         }
 
@@ -442,7 +465,7 @@ object BreedPlanner {
             val names = missing.joinToString(" y ") { dex.moveName(it) }
             val teach = PlanStep(StepKind.TEACH, "Enséñale $names a tu ${o.label}", lines, mon = o.mon.id,
                 access = if (reachable(order)) null else Zones.accessLabel(order), buildId = o.buildId, moves = missing)
-            return Parent(base.label, base.slot, base.steps + teach, base.seconds, order, base.mask, base.natOk, base.needsCheck, o, mover = true)
+            return Parent(base.label, base.slot, base.steps + teach, base.seconds, order, base.mask, base.natOk, base.needsCheck, o, mover = true, probs = base.probs)
         }
 
         /** El padre de otra especie (o de la familia) que sabe todos los movimientos huevo. */
@@ -594,26 +617,166 @@ object BreedPlanner {
             )
         }
 
+        /** Lo que se sabe de los stats que valen de un padre: la probabilidad de cada máscara. */
+        fun maskDist(par: Parent, p: IvProblem): DoubleArray {
+            val out = DoubleArray(p.masks)
+            if (par.mask != null) {
+                out[par.mask] = 1.0
+                return out
+            }
+            val qs = par.probs ?: p.q
+            for (mask in 0 until p.masks) {
+                var pr = 1.0
+                for (j in 0 until p.k) pr *= if ((mask shr j) and 1 == 1) qs[j] else 1 - qs[j]
+                out[mask] = pr
+            }
+            return out
+        }
+
+        /**
+         * El juez de las crías (0.18.2: "botón de cría nueva y que me diga si descartarla o no"): con los padres de la
+         * mejor forma, lo que se sabe de ellos y la cría (sexo, naturaleza, habilidad y qué stats valen), qué hacer.
+         * Lo que no se sabe de los padres se promedia; lo que no se sabe de la cría, se dice: "si vale su PS...".
+         */
+        inner class Judge(val c: Combo, val solver: IvSolver) : ChildJudge {
+            private val p = solver.p
+            private val l = solver.layer(c.f.slot, c.m.slot)
+            private val egg = eggMon!!
+            private val pf = maskDist(c.f, p)
+            private val pm = maskDist(c.m, p)
+            private val nats: List<Pair<Int, Double>> = if (!p.trackNature) listOf(0 to 1.0) else (0..3).map { nat ->
+                val nf = (nat shr 1) and 1
+                val nm = nat and 1
+                nat to (if (nf == 1) c.f.natOk else 1 - c.f.natOk) * (if (nm == 1) c.m.natOk else 1 - c.m.natOk)
+            }.filter { it.second > 0 }
+
+            /** Lo mejor con una cría: -1 dejarla, 0 en lugar de F, 1 en lugar de M; y lo que queda antes y después. */
+            private fun best(g: Int, cm: Int, cn: Int): Triple<Int, Double, Double> {
+                var stay = 0.0
+                var f = 0.0
+                var m = 0.0
+                var fOk = true
+                var mOk = true
+                for ((nat, pn) in nats) for (a in 0 until p.masks) {
+                    if (pf[a] <= 0) continue
+                    for (b in 0 until p.masks) {
+                        if (pm[b] <= 0) continue
+                        val w = pn * pf[a] * pm[b]
+                        val v = solver.actionValues(l, a, b, nat, g, cm, cn)
+                        stay += w * minOf(v[0], 1e15)
+                        if (v[1] >= Double.MAX_VALUE / 2) fOk = false else f += w * v[1]
+                        if (v[2] >= Double.MAX_VALUE / 2) mOk = false else m += w * v[2]
+                    }
+                }
+                return when {
+                    fOk && f < stay - 1e-6 && (!mOk || f <= m) -> Triple(0, stay, f)
+                    mOk && m < stay - 1e-6 -> Triple(1, stay, m)
+                    else -> Triple(-1, stay, stay)
+                }
+            }
+
+            private fun who(slot: Int): String {
+                val par = if (slot == 0) c.f else c.m
+                val role = slotName(slot, c)
+                return par.owned?.let { "$role (tu ${it.label})" } ?: role
+            }
+
+            override fun verdict(child: NewChild): ChildVerdict {
+                val g = when {
+                    genderless -> 2
+                    egg.genderRate == 0 -> 1
+                    egg.genderRate == 8 -> 0
+                    child.gender == 'F' -> 0
+                    child.gender == 'M' -> 1
+                    else -> return ChildVerdict(VerdictKind.NEED_INFO, "¿Es macho o hembra?",
+                        listOf("Según el sexo, puede ocupar el sitio de la madre o el del padre."))
+                }
+                if (target.natures.isNotEmpty() && child.nature == null) {
+                    return ChildVerdict(VerdictKind.NEED_INFO, "¿Qué naturaleza tiene?", listOf("Cuenta: buscas ${joinNatures()}."))
+                }
+                if (target.ability != null && child.ability == null && abilityChance() < 1) {
+                    return ChildVerdict(VerdictKind.NEED_INFO, "¿Qué habilidad tiene?", listOf("Buscas ${dex.abilityName(target.ability)}."))
+                }
+                val natGood = target.natures.isEmpty() || (child.nature != null && child.nature in target.natures)
+                val cn = if (natGood) 1 else 0
+                val genderOk = when (target.gender) {
+                    'F' -> g == 0
+                    'M' -> g == 1
+                    else -> true
+                }
+                val abilityOk = target.ability == null || abilityChance() >= 1 || child.ability == target.ability
+                var good = 0
+                val unknown = ArrayList<Int>()
+                statIdx.forEachIndexed { j, s ->
+                    when (child.good[s]) {
+                        true -> good = good or (1 shl j)
+                        false -> {}
+                        null -> unknown += j
+                    }
+                }
+                // Cada caso de lo que no se sabe (máscara de los no sabidos que valen) → qué hacer: 2 es la buena.
+                val cases = HashMap<Int, Triple<Int, Double, Double>>()
+                for (sub in 0 until (1 shl unknown.size)) {
+                    var cm = good
+                    unknown.forEachIndexed { i, j -> if ((sub shr i) and 1 == 1) cm = cm or (1 shl j) }
+                    cases[sub] = if (cm == p.full && natGood && genderOk && abilityOk) Triple(2, 0.0, 0.0) else best(g, cm, cn)
+                }
+                val la = if (g == 0) "la" else "lo"
+                fun actionText(a: Int): String = when (a) {
+                    2 -> "¡es la buena!"
+                    0 -> "quédate$la en lugar de ${who(0)}"
+                    1 -> "quédate$la en lugar de ${who(1)}"
+                    else -> "descárta$la"
+                }
+                fun replaced(a: Int): Pair<Long?, String?> = when (a) {
+                    0 -> c.f.owned?.buildId to c.f.owned?.let { "tu ${it.label}" }
+                    1 -> c.m.owned?.buildId to c.m.owned?.let { "tu ${it.label}" }
+                    else -> null to null
+                }
+                val distinct = cases.values.map { it.first }.distinct()
+                if (distinct.size == 1) {
+                    val (a, before, after) = cases.values.first()
+                    val (id, name) = replaced(a)
+                    return when (a) {
+                        2 -> ChildVerdict(VerdictKind.FINAL, "¡Es la buena!", listOf("Cumple todo lo que pides: apúnta$la y el plan acaba aquí."))
+                        -1 -> ChildVerdict(VerdictKind.DISCARD, "Descárta$la",
+                            listOf("No mejora a ninguno de los dos padres: con ell${if (g == 0) "a" else "o"} no acabarías antes."))
+                        else -> ChildVerdict(VerdictKind.KEEP, actionText(a).replaceFirstChar { it.uppercase() },
+                            listOf("Lo que queda, de ≈ ${fmtSeconds(before)} a ≈ ${fmtSeconds(after)}."), id, name)
+                    }
+                }
+                // Depende de lo que no se sabe: qué mirar y qué hacer en cada caso.
+                val names = unknown.map { STAT_NAMES[statIdx[it]] }
+                val lines = ArrayList<String>()
+                for (a in listOf(2, 0, 1)) {
+                    val subs = cases.filter { it.value.first == a }.keys
+                    if (subs.isEmpty()) continue
+                    val minimal = subs.filter { x -> subs.none { y -> y != x && (y and x) == y } }.sortedBy { Integer.bitCount(it) }
+                    val conds = minimal.take(3).joinToString(", o ") { sub ->
+                        val good = unknown.indices.filter { (sub shr it) and 1 == 1 }.map { names[it] }
+                        when (good.size) {
+                            0 -> "aunque no valga ninguno"
+                            1 -> "si vale ${good[0]}"
+                            else -> "si valen " + good.dropLast(1).joinToString(", ") + " y " + good.last()
+                        }
+                    }
+                    lines += conds.replaceFirstChar { it.uppercase() } + ": " + actionText(a) + (if (a == 2) "" else ".")
+                }
+                if (-1 in distinct) lines += "Si no: descárta$la."
+                val keeps = distinct.filter { it == 0 || it == 1 }
+                val (id, name) = if (keeps.size == 1) replaced(keeps[0]) else null to null
+                val each = unknown.map { "${STAT_NAMES[statIdx[it]]} ${target.ivs[statIdx[it]].label}" }
+                val what = if (each.size == 1) "Mira su ${each[0]}" else "Mira sus IV: " + each.dropLast(1).joinToString(", ") + " y " + each.last()
+                return ChildVerdict(VerdictKind.DEPENDS, what, lines, id, name)
+            }
+        }
+
         /** El tiempo esperado de la cría desde estos padres (de media sobre sus IV si no se saben). */
         fun expected(solver: IvSolver, f: Parent, m: Parent): Double {
             val l = solver.layer(f.slot, m.slot)
-            val k = solver.p.k
-            val masks = 1 shl k
-            fun maskProbs(p: Parent): DoubleArray {
-                val out = DoubleArray(masks)
-                if (p.mask != null) {
-                    out[p.mask] = 1.0
-                    return out
-                }
-                for (mask in 0 until masks) {
-                    var pr = 1.0
-                    for (j in 0 until k) pr *= if ((mask shr j) and 1 == 1) solver.p.q[j] else 1 - solver.p.q[j]
-                    out[mask] = pr
-                }
-                return out
-            }
-            val pf = maskProbs(f)
-            val pm = maskProbs(m)
+            val masks = solver.p.masks
+            val pf = maskDist(f, solver.p)
+            val pm = maskDist(m, solver.p)
             val nats = if (solver.p.trackNature) listOf(0, 1, 2, 3) else listOf(0)
             var sum = 0.0
             for (nat in nats) {
@@ -682,8 +845,11 @@ object BreedPlanner {
             }
             val costs = if (best != null && !input.quick) costsOf(best) else emptyList()
             judgeNote()
+            val c = bestCombo
+            val sv = bestSolver
+            val judge = if (best?.breed != null && best.label == bestLabel && c != null && sv != null) Judge(c, sv) else null
             return BreedPlan(target, best, sorted.filter { it !== best }.take(6), costs, evolveSteps() + later, problems, notes, eggMoves.toList(),
-                asks.toList(), tooLate + if (best?.breed != null) unused else emptyList())
+                asks.toList(), tooLate + if (best?.breed != null) unused else emptyList(), judge)
         }
 
         /**
@@ -765,7 +931,7 @@ object BreedPlanner {
                     (target.natures.isEmpty() || o.nature in target.natures) &&
                     // Una habilidad que no sabemos no cumple la que pides.
                     (slot == null || (o.ability != null && o.mon.abilities.filter { !it.hidden }.indexOfFirst { it.id == o.ability } == slot)) &&
-                    (statIdx.isEmpty() || (o.ivs != null && statIdx.all { target.ivs[it].accepts(o.ivs[it]) })) &&
+                    (statIdx.isEmpty() || goodProbs(o)?.all { it >= 1.0 } == true) &&
                     o.moves.containsAll(eggMoves) &&
                     // Lo demás que pides: lo sabe o aún se lo puedes enseñar (si solo lo aprende Tympole, un
                     // Seismitoad ya no: hay que criar).
@@ -810,6 +976,9 @@ object BreedPlanner {
 
         /** Las parejas posibles y su tiempo, con y sin Piedra Eterna. */
         var bestCombo: Combo? = null
+        /** El cálculo de la mejor forma de criar y su etiqueta (para juzgar las crías: 0.18.2). */
+        var bestSolver: IvSolver? = null
+        var bestLabel: String? = null
 
         inner class Combo(val f: Parent, val m: Parent, val everstone: Boolean, val everSteps: List<PlanStep>, val everSecs: Double, val everOrder: Int)
 
@@ -913,6 +1082,7 @@ object BreedPlanner {
             val first = ranked.first().first
             bestCombo = first
             explainUnused(ranked, first, famIds, motherIds, ::ownedGender)
+            bestSolver = solver(first.everstone, fbOwned)
             if (!fbOwned) {
                 val fbCatch = hatchCatch()
                 if (fbCatch != null) {
@@ -921,9 +1091,11 @@ object BreedPlanner {
                         // Las demás, sin él: que se vea en qué se diferencian de la buena.
                         for (i in out.indices) out[i] = out[i].copy(label = out[i].label + ", sin Cuerpo Llama")
                         out.add(0, withFb)
+                        bestSolver = solver(first.everstone, true)
                     }
                 }
             }
+            bestLabel = out.first().label
             return out
         }
 
@@ -1055,7 +1227,7 @@ object BreedPlanner {
                 if (alt != null) {
                     val why = listOfNotNull(
                         if (target.natures.isNotEmpty() && o.nature != null && o.nature !in target.natures) "no es ${joinNatures()}" else null,
-                        if (o.ivs == null && statIdx.isNotEmpty()) "no sé sus IV" else null,
+                        if (maskOfProbs(goodProbs(o)) == null && statIdx.isNotEmpty()) "no sé sus IV" else null,
                     )
                     val diff = alt.second - bestTotal
                     val with = if (g == 'F') "ella" else "él"
@@ -1091,7 +1263,7 @@ object BreedPlanner {
                 if (runs >= 40) {
                     val rnd = Random(17)
                     val sim = solver.simulate(c.f.slot, c.m.slot, {
-                        Triple(c.f.mask ?: randomMask(p, rnd), c.m.mask ?: randomMask(p, rnd), randomNat(p, c.f, c.m, rnd))
+                        Triple(c.f.mask ?: randomMask(p, rnd, c.f.probs), c.m.mask ?: randomMask(p, rnd, c.m.probs), randomNat(p, c.f, c.m, rnd))
                     }, runs, rnd)
                     p50 = sim.secondsAt(0.5)
                     p90 = sim.secondsAt(0.9)
@@ -1162,9 +1334,23 @@ object BreedPlanner {
                 par.natOk >= 1 -> joinNatures() to true
                 else -> "Naturaleza: al azar" to null
             }
-            val ivs = statIdx.map { s ->
-                val v = o?.ivs?.get(s)
-                BreedIv(STAT_NAMES[s], v, v != null && target.ivs[s].accepts(v))
+            val ranges = o?.let(::rangesOf)
+            val probs = o?.let(::goodProbs)
+            val ivs = statIdx.mapIndexed { j, s ->
+                val r = ranges?.get(s)
+                val text = when {
+                    r == null || (r.first <= 0 && r.last >= 31) -> "?"
+                    r.first == r.last -> "${r.first}"
+                    r.last >= 31 -> "≥${r.first}"
+                    r.first <= 0 -> "≤${r.last}"
+                    else -> "${r.first}-${r.last}"
+                }
+                val pj = probs?.get(j)
+                BreedIv(STAT_NAMES[s], text, when (pj) {
+                    1.0 -> true
+                    0.0 -> false
+                    else -> null
+                })
             }
             val (item, why) = when (slot) {
                 choice.everSlot -> "Piedra Eterna" to "Su naturaleza pasa a la cría (el ${pctText(rules0().everstoneChance * 100)})."
@@ -1173,7 +1359,7 @@ object BreedPlanner {
             }
             val brings = buildList {
                 if (par.mover && eggMoves.isNotEmpty()) add("Pasa $eggMoveNames a todas las crías.")
-                if (o != null && o.ivs == null && statIdx.isNotEmpty()) add("No sé sus IV: ponlos en Tus Pokémon.")
+                if (o != null && par.mask == null && statIdx.isNotEmpty()) add("No sé sus IV: ponlos en Tus Pokémon.")
                 if (o == null && statIdx.isNotEmpty()) add("Sus IV, al azar: míralos al conseguirlo.")
                 if (o?.otherOt == true) add("De otro entrenador: más huevos.")
             }
@@ -1182,9 +1368,10 @@ object BreedPlanner {
 
         fun rules0() = rules
 
-        fun randomMask(p: IvProblem, rnd: Random): Int {
+        fun randomMask(p: IvProblem, rnd: Random, probs: DoubleArray? = null): Int {
+            val qs = probs ?: p.q
             var mask = 0
-            for (j in 0 until p.k) if (rnd.nextDouble() < p.q[j]) mask = mask or (1 shl j)
+            for (j in 0 until p.k) if (rnd.nextDouble() < qs[j]) mask = mask or (1 shl j)
             return mask
         }
 
@@ -1376,9 +1563,14 @@ object BreedPlanner {
                 val s = IvSolver(problem, egg.number)
                 // Los padres, con sus stats en la nueva lista.
                 val keep = problem.stats.map { statIdx.indexOf(it) }
-                fun remap(p: Parent) = if (p.mask == null) p else Parent(p.label, p.slot, p.steps, p.seconds, p.order,
-                    keep.withIndex().fold(0) { acc, (j, old) -> if ((p.mask shr old) and 1 == 1) acc or (1 shl j) else acc },
-                    p.natOk, p.needsCheck, p.owned, p.mover)
+                fun remap(p: Parent) = when {
+                    p.mask != null -> Parent(p.label, p.slot, p.steps, p.seconds, p.order,
+                        keep.withIndex().fold(0) { acc, (j, old) -> if ((p.mask shr old) and 1 == 1) acc or (1 shl j) else acc },
+                        p.natOk, p.needsCheck, p.owned, p.mover)
+                    p.probs != null -> Parent(p.label, p.slot, p.steps, p.seconds, p.order, null, p.natOk, p.needsCheck, p.owned, p.mover,
+                        DoubleArray(keep.size) { j -> p.probs[keep[j]] })
+                    else -> p
+                }
                 return base + expected(s, remap(c.f), remap(c.m))
             }
             if (statIdx.size >= 1) {

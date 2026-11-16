@@ -99,6 +99,11 @@ data class OwnedMon(
     val moves: Set<Int>,
     /** De otro entrenador (otro ID: de un intercambio o traído de otro juego). */
     val otherOt: Boolean,
+    /**
+     * Sin [ivs] exactos, lo que se sabe de cada uno (0.18.2: de una cría, "vale" o "no vale" lo que pides): entre
+     * qué valores está; 0..31 si no se sabe.
+     */
+    val ivRanges: List<IntRange>? = null,
 )
 
 /** Los objetos que cuentan para la cría (claves de objeto). */
@@ -191,7 +196,34 @@ data class BreedParent(
     val brings: List<String>,
 )
 
-data class BreedIv(val stat: String, val value: Int?, val good: Boolean)
+/** Un IV de lo que pides en la ficha: "31", "≥ 30", "?"; [good] null si no se sabe si vale. */
+data class BreedIv(val stat: String, val text: String, val good: Boolean?)
+
+/** Una cría recién nacida, como la apuntas (0.18.2: "Cría nueva"): por stat que pides, vale, no vale o null. */
+data class NewChild(
+    val gender: Char?,
+    val nature: Nature?,
+    val ability: Int?,
+    val good: Map<Int, Boolean>,
+)
+
+/** Qué hacer con una cría. */
+enum class VerdictKind { FINAL, KEEP, DISCARD, DEPENDS, NEED_INFO }
+
+/** Lo que dice el plan de una cría: qué hacer, por qué y, si se queda en lugar de uno tuyo, cuál. */
+data class ChildVerdict(
+    val kind: VerdictKind,
+    val title: String,
+    val lines: List<String> = emptyList(),
+    /** El tuyo al que sustituye (su build), si es tuyo. */
+    val replaces: Long? = null,
+    val replacedName: String? = null,
+)
+
+/** El juez de las crías del plan: con los padres de la cría de ahora (0.18.2). */
+fun interface ChildJudge {
+    fun verdict(child: NewChild): ChildVerdict
+}
 
 /** Una forma de conseguirlo, con sus pasos y su tiempo esperado. */
 data class PlanOption(
@@ -241,6 +273,8 @@ data class BreedPlan(
     val asks: List<PlanAsk> = emptyList(),
     /** Lo tuyo que el plan no usa, y por qué. */
     val unused: List<String> = emptyList(),
+    /** Para "Cría nueva": qué hacer con cada cría (si el plan es criar). */
+    val judge: ChildJudge? = null,
 ) {
     val feasible: Boolean get() = best != null
 }

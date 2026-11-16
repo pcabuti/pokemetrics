@@ -178,6 +178,24 @@ banco de ideas.
   aporta: los movimientos huevo), las cifras de los huevos (%, pasos, tiempo),
   las notas (dónde va la piedra si aún no se sabe, qué falta saber) y qué
   crías quedarse.
+  CRÍA NUEVA (suyo, 0.18.2: "Añade botón de «cría nueva» y que me diga si
+  descartarla o no. Si la descarto, que no me la meta en «Mis Pokémon""):
+  en el paso de la cría, "Cría nueva" (`NewChildDialog`, el formulario
+  aparte en `NewChildForm` para las capturas): sexo, naturaleza (si pides),
+  habilidad (si pides) y, por stat que pides, "? / Vale / No vale"; debajo,
+  lo que dice el plan al momento (`BreedPlan.judge`: `ChildJudge`, el
+  `Judge` del planner con los padres de la mejor forma y su cálculo):
+  "¡Es la buena!", "Quédatela en lugar de la madre (tu Palpitoad)" (con lo
+  que queda antes y después), "Descártala" o, con "?", "Mira su PS (≥ 30)"
+  y qué hacer en cada caso ("Si vale AtE: quédatela...; si no:
+  descártala"). Lo que no se sabe de los padres se promedia
+  (`IvSolver.actionValues`). "Descartar" no apunta nada; "Quedármela"
+  la pone en Tus Pokémon (`vm.addChild`) con lo marcado como lo que se sabe
+  de sus IV (`Build.ivLow/ivHigh`: "vale" es el rango que pides; "no vale",
+  lo de fuera; en el plan, `OwnedMon.ivRanges` → probabilidad de que valga
+  cada stat, `goodProbs`, `Parent.probs`) y, si sustituye a uno tuyo y lo
+  pides, ese sale de Tus Pokémon. En su página ("Para criar"), "De cuando
+  nació: PS ≥ 30 · Df 31".
   LA CRÍA DE IVs (`model/IvBreeder.kt`): proceso de decisión de Markov
   resuelto exacto: estado = qué stats valen en cada padre (bits) + naturaleza
   buena de cada uno (con piedra) + si cada padre ya es una cría (capas: la
@@ -287,9 +305,14 @@ banco de ideas.
   "mío" es un build con `mine`: la misma página) y las zonas, para no pasar de
   5 secciones.
   - MIS POKÉMON Y CONTADOR DE EVs (suyo, 0.16.0: "zona de mis Pokémon y
-    contador de EV"): arriba "Tus Pokémon" (añadir buscando; cada uno con
-    mote, sus EVs en seis columnitas hasta 252, el total y dónde entrena) y
-    debajo "Builds" (como siempre). ⋮: duplicar, pasar a builds / "es mío",
+    contador de EV"): arriba "Tus Pokémon" y debajo "Builds". EN FILAS (suyo,
+    0.18.2: "con 5 Pokémon ya me ocupa dos pantallas de móvil, imposible
+    tener todo ahí"): cada sección es una tarjeta con su número ("Tus Pokémon
+    · 6") y una fila por Pokémon (`MineRow`, `BuildRow`, `RowShell`): icono,
+    mote y sexo, lo que lleva en una línea y, los tuyos, sus EVs en una barra
+    de colores (`EvStrip`, sobre 510 o sobre su objetivo) con "64/510" o
+    "faltan N"; los builds, sus ataques en una línea. El buscador para
+    añadir, solo al tocar "Añadir"/"Nuevo" (o si no hay ninguno). ⋮: duplicar, pasar a builds / "es mío",
     borrar con deshacer. En su página (`build/{id}`, la del build), la tarjeta
     "EVs" (`ui/game/EvTrainingCard.kt`): los seis con la raya de 252; "Dónde
     entrena" (una zona: sus Pokémon salen como botones con "+2 At" ya con su
@@ -1022,6 +1045,12 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.18.2** (`versionCode` 39; ARREGLO). Su lista (en castellano):
+  "Cría nueva" que diga si descartarla o no, sin meterla en Mis Pokémon al
+  descartarla (ver "CRÍA NUEVA"), y Mis Pokémon que quepa (ver "EN
+  FILAS"). De Claude: "Mira su PS" con qué hacer en cada caso, lo que queda
+  antes y después, quitar al padre sustituido, lo marcado de la cría como
+  lo que se sabe de sus IV, las filas de los builds. Espera que la pruebe.
 - Versión **0.18.1** (`versionCode` 38; se publicó antes como 37 y se rehízo
   tras mirar las capturas: las preguntas antes del plan, "Cauta (no vale)",
   lo que no usa el plan solo con lo que tardarías de más; ARREGLO). Su lista (en castellano):
@@ -1426,3 +1455,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.18.1 — el plan de cría pregunta lo que falta de lo tuyo (sexo,
   habilidad) y lo usa mejor (padre al que enseñar, lo que no usa y por qué);
   el objeto recio siempre dicho; la cría en dos fichas, una por padre.
+- 0.18.2 — "Cría nueva": apuntas lo que ves al nacer y el plan dice si
+  quedártela (en lugar de quién), si es la buena o qué mirar; Mis Pokémon en
+  filas compactas.

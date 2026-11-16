@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +41,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -91,7 +93,6 @@ import com.pokemetrics.app.model.ZoneState
 import com.pokemetrics.app.model.ZoneView
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.ui.DexViewModel
-import com.pokemetrics.app.ui.builds.BuildCard
 import com.pokemetrics.app.ui.builds.MonSearch
 import com.pokemetrics.app.ui.builds.summary
 import com.pokemetrics.app.ui.components.MedalTrack
@@ -102,6 +103,7 @@ import com.pokemetrics.app.ui.components.SectionTopBar
 import com.pokemetrics.app.ui.components.rememberTopSearch
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.Segmented
+import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.theme.evColor
 import com.pokemetrics.app.ui.theme.tabular
 import kotlinx.coroutines.launch
@@ -522,50 +524,67 @@ private fun MineList(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Suyo, 0.18.2: "con 5 Pokémon ya me ocupa dos pantallas, imposible tener todo ahí": una lista de
+        // filas compactas (una por Pokémon, con sus EVs en una barra) y el buscador para añadir, solo al pedirlo.
         item(key = "tuyos") {
+            var adding by rememberSaveable { mutableStateOf(false) }
             Section(
-                "Tus Pokémon",
+                if (mine.isEmpty()) "Tus Pokémon" else "Tus Pokémon · ${mine.size}",
                 subtitle = "Los de tu partida, con la cuenta de sus EVs",
+                action = { if (mine.isNotEmpty()) TitleAction(if (adding) "Cerrar" else "Añadir") { adding = !adding } },
             ) {
-                Spacer(Modifier.height(8.dp))
-                MonSearch(mons, placeholder = "Añadir uno tuyo: nombre o número") { m -> onOpen(vm.newMine(m.id)) }
+                if (adding || mine.isEmpty()) {
+                    MonSearch(mons, placeholder = "Añadir uno tuyo: nombre o número") { m ->
+                        adding = false
+                        onOpen(vm.newMine(m.id))
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                if (mine.isEmpty()) Hint("Aún no has añadido ninguno.")
+                mine.forEachIndexed { i, b ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    MineRow(
+                        b = b,
+                        dex = d,
+                        mon = byId[b.mon],
+                        contextName = contextName,
+                        onOpen = { onOpen(b.id) },
+                        onDuplicate = { vm.duplicateBuild(b.id) },
+                        onToBuild = { vm.setMine(b.id, false) },
+                        onDelete = { delete(b) },
+                    )
+                }
             }
-        }
-        if (mine.isEmpty()) {
-            item(key = "sin-tuyos") { Hint("Aún no has añadido ninguno.") }
-        }
-        items(mine, key = { it.id }) { b ->
-            MineCard(
-                b = b,
-                dex = d,
-                mon = byId[b.mon],
-                contextName = contextName,
-                onOpen = { onOpen(b.id) },
-                onDuplicate = { vm.duplicateBuild(b.id) },
-                onToBuild = { vm.setMine(b.id, false) },
-                onDelete = { delete(b) },
-            )
         }
         item(key = "builds") {
-            Section("Builds", subtitle = "Para planear: ataques, stats y cobertura") {
-                Spacer(Modifier.height(8.dp))
-                MonSearch(mons, placeholder = "Nuevo build: nombre o número") { m -> onOpen(vm.newBuild(m.id)) }
+            var adding by rememberSaveable { mutableStateOf(false) }
+            Section(
+                if (plans.isEmpty()) "Builds" else "Builds · ${plans.size}",
+                subtitle = "Para planear: ataques, stats y cobertura",
+                action = { if (plans.isNotEmpty()) TitleAction(if (adding) "Cerrar" else "Nuevo") { adding = !adding } },
+            ) {
+                if (adding || plans.isEmpty()) {
+                    MonSearch(mons, placeholder = "Nuevo build: nombre o número") { m ->
+                        adding = false
+                        onOpen(vm.newBuild(m.id))
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                if (plans.isEmpty()) Hint("Aún no tienes ninguno.")
+                plans.forEachIndexed { i, b ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    BuildRow(
+                        b = b,
+                        dex = d,
+                        mon = byId[b.mon],
+                        contextName = contextName,
+                        onOpen = { onOpen(b.id) },
+                        onDuplicate = { vm.duplicateBuild(b.id) },
+                        onDelete = { delete(b) },
+                        onMakeMine = { vm.setMine(b.id, true) },
+                    )
+                }
             }
-        }
-        if (plans.isEmpty()) {
-            item(key = "sin-builds") { Hint("Aún no tienes ninguno.") }
-        }
-        items(plans, key = { it.id }) { b ->
-            BuildCard(
-                b = b,
-                dex = d,
-                mon = byId[b.mon],
-                contextName = contextName,
-                onOpen = { onOpen(b.id) },
-                onDuplicate = { vm.duplicateBuild(b.id) },
-                onDelete = { delete(b) },
-                onMakeMine = { vm.setMine(b.id, true) },
-            )
         }
     }
 }
@@ -581,11 +600,11 @@ private fun Hint(text: String) {
 }
 
 /**
- * Uno tuyo en la lista: su mote (o nombre), lo que lleva, y sus EVs en seis
- * columnitas (cada una con su barra hasta 252) con el total y dónde entrena.
+ * Uno tuyo en la lista, en una fila (0.18.2): icono, mote (o nombre) y sexo, lo que lleva y sus EVs en una barra de
+ * colores (cada stat del suyo, sobre 510 o sobre su objetivo) con el total o lo que falta.
  */
 @Composable
-private fun MineCard(
+private fun MineRow(
     b: Build,
     dex: Dex,
     mon: Mon?,
@@ -595,73 +614,134 @@ private fun MineCard(
     onToBuild: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
-    Surface(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onOpen),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PokeImage(Sprites.icon(b.mon, mon?.gen ?: 5), Modifier.size(44.dp).alpha(if (mon == null) 0.4f else 1f))
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    val name = mon?.displayName ?: dex.byId[b.mon]?.n ?: "?"
-                    Text(
-                        b.nick?.let { "$it ($name)" } ?: name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (mon == null) "No está en $contextName" else summary(b, dex, mon) + if (b.pokerus) " · Pokérus" else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (mon == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Más") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Duplicar") }, onClick = {
-                            menu = false
-                            onDuplicate()
-                        })
-                        DropdownMenuItem(text = { Text("Pasar a builds") }, onClick = {
-                            menu = false
-                            onToBuild()
-                        })
-                        DropdownMenuItem(text = { Text("Borrar") }, onClick = {
-                            menu = false
-                            onDelete()
-                        })
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            EvColumns(b.evs, Modifier.padding(end = 8.dp), b.evGoal)
-            Spacer(Modifier.height(6.dp))
+    RowShell(b, dex, mon, onOpen, menu = listOf("Duplicar" to onDuplicate, "Pasar a builds" to onToBuild, "Borrar" to onDelete)) {
+        Text(
+            if (mon == null) "No está en $contextName" else summary(b, dex, mon) + if (b.pokerus) " · Pokérus" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (mon == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            EvStrip(b.evs, b.evGoal, Modifier.weight(1f).height(6.dp))
+            Spacer(Modifier.width(8.dp))
             val goal = b.evGoal
             Text(
-                listOfNotNull(
-                    "${b.evTotal} de ${Build.MAX_EV_TOTAL} EVs",
-                    goal?.let {
-                        when {
-                            EvTraining.done(b.evs, it) -> "objetivo cumplido"
-                            EvTraining.extra(b.evs, it).any { x -> x > 0 } -> "le sobran EVs"
-                            else -> "faltan ${EvTraining.missing(b.evs, it).sum()}"
-                        }
-                    },
-                    ZoneRef.decode(b.trainZone)?.let { "entrena en ${it.title}" },
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
+                when {
+                    goal == null -> "${b.evTotal}/${Build.MAX_EV_TOTAL}"
+                    EvTraining.done(b.evs, goal) -> "✓ objetivo"
+                    EvTraining.extra(b.evs, goal).any { it > 0 } -> "le sobran"
+                    else -> "faltan ${EvTraining.missing(b.evs, goal).sum()}"
+                },
+                style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Un build en la lista, en una fila: icono, nombre, lo que lleva y sus cuatro ataques en una línea. */
+@Composable
+private fun BuildRow(
+    b: Build,
+    dex: Dex,
+    mon: Mon?,
+    contextName: String,
+    onOpen: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onMakeMine: () -> Unit,
+) {
+    RowShell(b, dex, mon, onOpen, menu = listOf("Duplicar" to onDuplicate, "Es mío: llevar sus EVs" to onMakeMine, "Borrar" to onDelete)) {
+        Text(
+            if (mon == null) "No está en $contextName" else summary(b, dex, mon),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (mon == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val moves = b.moves.filterNotNull()
+        Text(
+            if (moves.isEmpty()) "Sin ataques" else moves.joinToString(" · ") { dex.moveName(it) },
+            Modifier.padding(top = 2.dp),
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Lo común de las filas: icono, nombre (y mote, sexo), lo de debajo y el menú ⋮. */
+@Composable
+private fun RowShell(
+    b: Build,
+    dex: Dex,
+    mon: Mon?,
+    onOpen: () -> Unit,
+    menu: List<Pair<String, () -> Unit>>,
+    content: @Composable () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PokeImage(Sprites.icon(b.mon, mon?.gen ?: 5), Modifier.size(40.dp).alpha(if (mon == null) 0.4f else 1f))
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            val name = mon?.displayName ?: dex.byId[b.mon]?.n ?: "?"
+            val sex = when (b.gender) {
+                'M' -> " ♂"
+                'F' -> " ♀"
+                else -> ""
+            }
+            Text(
+                (b.nick?.let { "$it ($name)" } ?: name) + sex,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            content()
+        }
+        Box {
+            IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Más") }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                menu.forEach { (label, action) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                        open = false
+                        action()
+                    })
+                }
+            }
+        }
+    }
+}
+
+/** Los EVs en una barra: cada stat con su color, sobre 510 (o sobre su objetivo); lo que sobra, en rojo. */
+@Composable
+private fun EvStrip(evs: List<Int>, goal: List<Int>?, modifier: Modifier) {
+    val total = goal?.sum()?.takeIf { it > 0 } ?: Build.MAX_EV_TOTAL
+    Row(
+        modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        evs.forEachIndexed { i, v ->
+            if (v > 0) {
+                Box(
+                    Modifier
+                        .weight(v.toFloat())
+                        .fillMaxHeight()
+                        .background(if (goal != null && v > goal[i]) MaterialTheme.colorScheme.error else evColor(i)),
+                )
+            }
+        }
+        val rest = total - evs.sum()
+        if (rest > 0) Spacer(Modifier.weight(rest.toFloat()))
     }
 }
 

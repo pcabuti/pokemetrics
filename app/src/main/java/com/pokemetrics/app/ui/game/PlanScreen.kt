@@ -65,6 +65,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.model.AskAnswer
 import com.pokemetrics.app.model.BreedDetail
+import com.pokemetrics.app.model.ChildJudge
+import com.pokemetrics.app.model.ChildVerdict
+import com.pokemetrics.app.model.NewChild
+import com.pokemetrics.app.model.VerdictKind
 import com.pokemetrics.app.model.BreedItems
 import com.pokemetrics.app.model.BreedIv
 import com.pokemetrics.app.model.BreedParent
@@ -143,6 +147,8 @@ fun PlanScreen(
     val learnerRoutes by vm.learnerRoutes.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<AddPrefill?>(null) }
+    // "Cría nueva" (0.18.2): la especie que nace.
+    var judging by remember { mutableStateOf<Int?>(null) }
 
     DisposableEffect(id) {
         vm.openPlan(id)
@@ -260,12 +266,13 @@ fun PlanScreen(
                         option = best,
                         onZone = s.zone?.let { z -> { onOpenZone(z) } },
                         onMon = s.mon?.let { m -> { onOpenMon(m) } },
-                        onDone = doneAction(s, target, mon, plan) { prefill -> adding = prefill }
+                        onDone = (if (s.kind == StepKind.BREED && plan?.judge != null) ({ judging = s.mon ?: mon?.id }) else null)
+                            ?: doneAction(s, target, mon, plan) { prefill -> adding = prefill }
                             ?: if (s.kind == StepKind.ITEM && game != null) ({ vm.toggleBreedItem(game, BreedItems.EVERSTONE) }) else null
                             ?: teachDone(s, vm),
                         doneLabel = when (s.kind) {
                             StepKind.ITEM -> "Ya la tengo"
-                            StepKind.BREED -> "Apuntar una cría buena"
+                            StepKind.BREED -> if (plan?.judge != null) "Cría nueva" else "Apuntar una cría buena"
                             StepKind.TEACH -> "Ya lo sabe"
                             else -> "Ya lo tengo"
                         },
@@ -292,6 +299,35 @@ fun PlanScreen(
         }
     }
 
+    val judge = plan?.judge
+    val childMon = judging?.let { c -> mons.firstOrNull { it.id == c } }
+    if (judge != null && childMon != null) {
+        NewChildDialog(
+            child = childMon,
+            target = target,
+            judge = judge,
+            onDismiss = { judging = null },
+            onKeep = { c, removeOld, verdict ->
+                val g = when (childMon.genderRate) {
+                    0 -> 'M'
+                    8 -> 'F'
+                    -1 -> null
+                    else -> c.gender
+                }
+                vm.addChild(
+                    mon = childMon.id,
+                    gender = g,
+                    nature = c.nature,
+                    ability = c.ability ?: childMon.abilities.filter { !it.hidden }.map { it.id }.distinct().singleOrNull(),
+                    ranges = childRanges(c, target),
+                    moves = plan?.eggMoves.orEmpty(),
+                    removeId = if (removeOld) verdict.replaces else null,
+                )
+                judging = null
+            },
+        )
+    }
+
     adding?.let { pre ->
         AddMineDialog(
             prefill = pre,
@@ -303,6 +339,116 @@ fun PlanScreen(
                 adding = null
             },
         )
+    }
+}
+
+/** Lo marcado de una cría como lo que se sabe de sus IV: "vale" es el rango que pides; "no vale", lo de fuera. */
+internal fun childRanges(c: NewChild, target: BreedTarget): Map<Int, IntRange> = c.good.mapValues { (s, ok) ->
+    val r = target.ivs[s]
+    when {
+        ok -> r.min..r.max
+        r.min <= 0 -> (r.max + 1)..31
+        else -> 0..(r.min - 1)
+    }
+}
+
+/**
+ * "Cría nueva" (suyo, 0.18.2: "añade botón de cría nueva y que me diga si descartarla o no; si la descarto, que no
+ * me la meta en Mis Pokémon"): apuntas lo que ves al nacer y el plan dice qué hacer. Descartar no apunta nada;
+ * quedártela la pone en Tus Pokémon (y, si sustituye a uno tuyo y lo pides, ese sale).
+ */
+@Composable
+internal fun NewChildDialog(
+    child: Mon,
+    target: BreedTarget,
+    judge: ChildJudge,
+    onDismiss: () -> Unit,
+    onKeep: (NewChild, Boolean, ChildVerdict) -> Unit,
+) {
+    var value by remember { mutableStateOf(NewChild(null, null, null, emptyMap())) }
+    var removeOld by remember { mutableStateOf(false) }
+    val verdict = remember(value) { judge.verdict(value) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cría nueva") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                NewChildForm(value, child, target, verdict, removeOld, { value = it }, { removeOld = it })
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = verdict.kind != VerdictKind.NEED_INFO,
+                onClick = { onKeep(value, removeOld, verdict) },
+            ) { Text(if (verdict.kind == VerdictKind.FINAL) "Apuntarla" else "Quedármela") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Descartar") } },
+    )
+}
+
+/** El formulario de [NewChildDialog] y lo que dice el plan, aparte para verlo en las capturas. */
+@Composable
+internal fun NewChildForm(
+    value: NewChild,
+    child: Mon,
+    target: BreedTarget,
+    verdict: ChildVerdict,
+    removeOld: Boolean,
+    onChange: (NewChild) -> Unit,
+    onRemoveOld: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PokeImage(Sprites.icon(child.id, child.gen), Modifier.size(40.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Un ${child.name} recién nacido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    }
+    if (child.genderRate in 1..7) {
+        FieldLabel("Sexo")
+        Segmented(listOf<Pair<Char?, String>>('M' to "Macho", 'F' to "Hembra"), value.gender, Modifier.fillMaxWidth()) {
+            onChange(value.copy(gender = it))
+        }
+    }
+    if (target.natures.isNotEmpty()) {
+        FieldLabel("Naturaleza", hint = value.nature?.label ?: "Toca la suya.")
+        NatureGrid(value.nature) { n -> onChange(value.copy(nature = if (value.nature == n) null else n)) }
+    }
+    val abilities = child.abilities.filter { !it.hidden }.distinctBy { it.id }
+    if (target.ability != null && abilities.size > 1) {
+        FieldLabel("Habilidad")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            abilities.forEach { a -> Pill(a.name, value.ability == a.id) { onChange(value.copy(ability = if (value.ability == a.id) null else a.id)) } }
+        }
+    }
+    val wanted = target.ivs.indices.filter { !target.ivs[it].any }
+    if (wanted.isNotEmpty()) {
+        FieldLabel("Sus IV", hint = "Lo que sepas; con «?», te digo cuál mirar.")
+        wanted.forEach { s ->
+            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${STATS[s]} ${target.ivs[s].label}", Modifier.width(76.dp), style = MaterialTheme.typography.bodyMedium)
+                Segmented(listOf<Pair<Boolean?, String>>(null to "?", true to "Vale", false to "No vale"), value.good[s], Modifier.weight(1f)) { ok ->
+                    onChange(value.copy(good = if (ok == null) value.good - s else value.good + (s to ok)))
+                }
+            }
+        }
+    }
+    // Lo que dice el plan.
+    val (bg, fg) = when (verdict.kind) {
+        VerdictKind.FINAL -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
+        VerdictKind.KEEP -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        VerdictKind.DISCARD -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    Surface(Modifier.fillMaxWidth().padding(top = 14.dp), shape = RoundedCornerShape(12.dp), color = bg) {
+        Column(Modifier.padding(12.dp)) {
+            Text(verdict.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fg)
+            verdict.lines.forEach { Text(it, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium, color = fg) }
+        }
+    }
+    if (verdict.replaces != null && verdict.replacedName != null && verdict.kind == VerdictKind.KEEP) {
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Quitar a ${verdict.replacedName} de Tus Pokémon", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = removeOld, onCheckedChange = onRemoveOld)
+        }
     }
 }
 

@@ -732,6 +732,32 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         return id
     }
 
+    /**
+     * Una cría que te quedas (0.18.2, "Cría nueva"): a Tus Pokémon, con lo que se sabe de sus IV de lo que pide el
+     * plan (entre qué valores) y los movimientos huevo; si sustituye a uno tuyo y lo pides, ese sale de Tus Pokémon.
+     */
+    fun addChild(
+        mon: Int,
+        gender: Char?,
+        nature: Nature?,
+        ability: Int?,
+        ranges: Map<Int, IntRange>,
+        moves: List<Int>,
+        removeId: Long?,
+    ): Long {
+        val id = addMine(mon, gender, nature, ability, null, moves, false)
+        if (ranges.isNotEmpty()) {
+            updateBuild(id) {
+                it.copy(
+                    ivLow = (0 until 6).map { s -> ranges[s]?.first ?: 0 },
+                    ivHigh = (0 until 6).map { s -> ranges[s]?.last ?: Build.MAX_IV },
+                )
+            }
+        }
+        removeId?.let { deleteBuild(it) }
+        return id
+    }
+
     /** El plan que se mira (el de su página). */
     private val _openPlan = MutableStateFlow<Long?>(null)
 
@@ -803,6 +829,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
                 ivs = if (b.ivsKnown) b.ivs else null,
                 moves = b.moves.filterNotNull().toSet(),
                 otherOt = b.otherOt,
+                ivRanges = if (!b.ivsKnown && b.ivLow != null && b.ivHigh != null) (0 until 6).map { b.ivLow[it]..b.ivHigh[it] } else null,
             )
         }
         return BreedPlanner.plan(

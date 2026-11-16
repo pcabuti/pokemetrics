@@ -97,6 +97,12 @@ data class Build(
     /** De otro entrenador (otro ID): con él salen más huevos (0.17.0). */
     val otherOt: Boolean = false,
     /**
+     * Sin sus IV de verdad, entre qué valores está cada uno (0.18.2: de una cría, lo que se marcó al nacer: "vale"
+     * o "no vale" lo que pide el plan); null: nada.
+     */
+    val ivLow: List<Int>? = null,
+    val ivHigh: List<Int>? = null,
+    /**
      * Por hueco, el caso elegido de un ataque de potencia variable (0.17.2: el
      * peso del rival en Hierba Lazo, atacar segundo con Vendetta...); null: el
      * de primeras.

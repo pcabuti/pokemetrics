@@ -376,6 +376,28 @@ private fun BreedingCard(build: Build, mon: Mon, update: ((Build) -> Build) -> U
             }
             Switch(checked = build.ivsKnown, onCheckedChange = { on -> update { it.copy(ivsKnown = on) } })
         }
+        // De una cría (0.18.2): lo que se marcó al nacer ("vale" / "no vale" lo que pedía el plan).
+        val lo = build.ivLow
+        val hi = build.ivHigh
+        if (!build.ivsKnown && lo != null && hi != null) {
+            val names = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
+            val known = (0 until 6).filter { lo[it] > 0 || hi[it] < Build.MAX_IV }.joinToString(" · ") { s ->
+                names[s] + " " + when {
+                    lo[s] == hi[s] -> "${lo[s]}"
+                    hi[s] >= Build.MAX_IV -> "≥ ${lo[s]}"
+                    lo[s] <= 0 -> "≤ ${hi[s]}"
+                    else -> "${lo[s]}-${hi[s]}"
+                }
+            }
+            if (known.isNotEmpty()) {
+                Text(
+                    "De cuando nació: $known. El plan cuenta con ello hasta que pongas los de verdad.",
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("De otro entrenador", style = MaterialTheme.typography.bodyLarge)
