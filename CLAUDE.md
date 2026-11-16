@@ -985,8 +985,9 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.18.0** (`versionCode` 35; MENOR: la barra de arriba nueva y
-  Ajustes). Su petición (en castellano): el buscador como botón que cambia la
+- Versión **0.18.0** (`versionCode` 36; se publicó antes como 35 y se rehízo
+  tras mirar las capturas: la rueda de Ajustes en línea, más ligera; las
+  opciones de juego en una línea; MENOR: la barra de arriba nueva y Ajustes). Su petición (en castellano): el buscador como botón que cambia la
   barra, siempre limpio, y que vuelva la barra normal al buscar o salir; una
   sección de Ajustes para lo que se toca poco (el juego, el inicial); una
   limpieza de toda la interfaz (ver "LA BARRA DE ARRIBA Y EL BUSCADOR" y

@@ -168,13 +168,13 @@ internal fun ContextPicker(dex: Dex, ctx: GameContext, onChange: (GameContext) -
     dex.games.forEach { (key, game) ->
         ContextOption(
             title = game.n,
-            subtitle = "Generación ${game.gen}, con dónde y cuándo se consigue cada uno",
+            subtitle = "Gen ${game.gen} · dónde y cuándo sale cada uno",
             selected = ctx.game == key,
         ) { onChange(ctx.copy(game = key)) }
     }
     ContextOption(
         title = "Ningún juego en concreto",
-        subtitle = "Solo una generación: cómo eran entonces los Pokémon",
+        subtitle = "Una generación: cómo eran entonces los Pokémon",
         selected = ctx.game == null,
     ) { onChange(ctx.copy(game = null)) }
 
