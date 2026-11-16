@@ -64,7 +64,7 @@ fun SettingsScreen(vm: DexViewModel, onBack: () -> Unit, onColumns: () -> Unit) 
     val version by vm.version.collectAsStateWithLifecycle()
     var showImages by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val version = remember {
+    val appVersion = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
     }
     Scaffold(
@@ -132,7 +132,7 @@ fun SettingsScreen(vm: DexViewModel, onBack: () -> Unit, onColumns: () -> Unit) 
             }
             item(key = "version") {
                 Text(
-                    "Pokemetrics" + (version?.let { " $it" } ?: ""),
+                    "Pokemetrics" + (appVersion?.let { " $it" } ?: ""),
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp),
