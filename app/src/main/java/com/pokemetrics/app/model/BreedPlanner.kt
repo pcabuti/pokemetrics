@@ -681,6 +681,32 @@ object BreedPlanner {
                 return par.owned?.let { "$role (tu ${it.label})" } ?: role
             }
 
+            /**
+             * Por qué no se queda: si en el sitio que podría ocupar está el único que da un stat que ella no tiene,
+             * se dice ("tu Palpitoad es la única con AtE: sin ella, se perdería").
+             */
+            private fun discardWhy(g: Int, cm: Int, allKnown: Boolean): String {
+                val slot = when (g) {
+                    0 -> 0
+                    1 -> 1
+                    else -> 0
+                }
+                val par = if (slot == 0) c.f else c.m
+                val other = if (slot == 0) c.m else c.f
+                val pm = par.mask
+                val om = other.mask
+                if (allKnown && pm != null && om != null) {
+                    val lost = pm and cm.inv() and om.inv() and p.full
+                    if (lost != 0) {
+                        val names = (0 until p.k).filter { (lost shr it) and 1 == 1 }.map { STAT_NAMES[statIdx[it]] }
+                        val who = par.owned?.let { "tu ${it.label}" } ?: slotName(slot, c)
+                        val una = if (slot == 0) "la única" else "el único"
+                        return "${who.replaceFirstChar { it.uppercase() }} es $una con ${names.joinToString(" y ")} bueno: si ${if (g == 0) "la" else "lo"} cambias por esta cría, se pierde."
+                    }
+                }
+                return "No mejora a ninguno de los dos padres: con ell${if (g == 0) "a" else "o"} no acabarías antes."
+            }
+
             override fun verdict(child: NewChild): ChildVerdict {
                 val g = when {
                     genderless -> 2
@@ -739,8 +765,7 @@ object BreedPlanner {
                     val (id, name) = replaced(a)
                     return when (a) {
                         2 -> ChildVerdict(VerdictKind.FINAL, "¡Es la buena!", listOf("Cumple todo lo que pides: apúnta$la y el plan acaba aquí."))
-                        -1 -> ChildVerdict(VerdictKind.DISCARD, "Descárta$la",
-                            listOf("No mejora a ninguno de los dos padres: con ell${if (g == 0) "a" else "o"} no acabarías antes."))
+                        -1 -> ChildVerdict(VerdictKind.DISCARD, "Descárta$la", listOf(discardWhy(g, good, unknown.isEmpty())))
                         else -> ChildVerdict(VerdictKind.KEEP, actionText(a).replaceFirstChar { it.uppercase() },
                             listOf("Lo que queda, de ≈ ${fmtSeconds(before)} a ≈ ${fmtSeconds(after)}."), id, name)
                     }
