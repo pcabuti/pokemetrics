@@ -782,7 +782,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         val game = gameKey?.let { a.dex.games[it] }
         if (gameKey == null || game == null || a.mons.isEmpty()) {
             return BreedPlan(spec.target, null, emptyList(), emptyList(), emptyList(),
-                listOf("El plan es de un juego: elige Pokémon Blanco o Pokémon Perla arriba."), emptyList())
+                listOf("El plan es de un juego: elige Pokémon Blanco o Pokémon Perla en Ajustes."), emptyList())
         }
         val byId = a.mons.associateBy { it.id }
         val owned = a.builds.filter { it.mine }.mapNotNull { b ->

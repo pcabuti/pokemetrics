@@ -11,7 +11,7 @@ banco de ideas.
   Paquete `com.pokemetrics.app` (no puede cambiar nunca: sería otra app).
 - Acotada a la **generación 5** (los juegos que tiene: Verde Hoja, Zafiro,
   Perla, SoulSilver y Blanco). 649 especies + 24 formas con stats propios.
-- **Contexto** (arriba en la lista): un JUEGO (Pokémon Blanco o Pokémon Perla)
+- **Contexto** (en Ajustes, desde la 0.18.0): un JUEGO (Pokémon Blanco o Pokémon Perla)
   o NINGUNO, y entonces una GENERACIÓN (1-5). Todo se resuelve en ese
   contexto: tipos, stats (Gen 1: un solo Especial), habilidades (desde la 3;
   ocultas desde la 5), tabla de tipos (la 1 es distinta; hasta la 5, Acero
@@ -46,26 +46,51 @@ banco de ideas.
   por ella (otra vez, al revés); si se ordena por algo que no está, su columna
   sale al final, de paso (cabecera en cursiva). Cosas pequeñas sin miedo:
   "tengo buena vista".
-- LOS BUSCADORES DE ARRIBA (suyo, 0.16.4: "no se guarda el texto en las
-  barras de búsqueda. Al dar enter se borra... si me salgo sin enter, se borra
-  igual. Y nunca se levanta el teclado de antemano"): `SearchField` en
-  `ui/components/TopBits.kt` guarda el texto en el propio campo, al momento, y
-  lo manda fuera; lo de fuera (el ViewModel, un fotograma tarde) solo manda
-  cuando cambia por otro lado (Quitar todos, "Ver en la lista"...): si el
-  campo enseña lo que vuelve del ViewModel, el teclado (sobre todo el de
-  Samsung) ve su texto deshecho y lo borra al acabar la palabra. Al abrirlo
-  vacío con la lupa, el teclado sale solo (un fotograma y 80 ms después);
-  volviendo con texto, no. Atrás con el teclado fuera solo lo esconde
-  (`SearchBackHandler`); sin teclado, cierra la búsqueda (y la quita). Los
-  cuatro: Pokémon, Movimientos, Habilidades y Zonas. TOCARLO LO LIMPIA (suyo,
-  0.16.5, aclarando lo de la 0.16.4: "siempre que doy a buscar, sale limpio...
-  me da igual si se va o no el texto, lo que al clicar se tiene que limpiar"):
-  al irse el teclado el campo suelta el foco (`isImeVisible`), y el siguiente
-  toque, si hay texto, lo borra. SIN TECLADO SE VE VACÍO (suyo, 0.17.3: "borra
-  siempre la visualización del texto de las barras de búsqueda... tú buscas o
-  no, pero nunca se ve si hay algo escrito al cerrar el teclado"): lo buscado
-  sigue filtrando (la lista dice cuántos salen), pero el campo solo enseña el
-  texto con el foco (`value = if (focused) field else ""`); la ✕, igual.
+- LA BARRA DE ARRIBA Y EL BUSCADOR (suyo, 0.18.0, tras tres rondas de
+  arreglos del campo de búsqueda: "Plantéalo diferente, ponme un botón arriba
+  que es el buscador, al pulsar la barra de arriba se cambia a modo buscador,
+  siempre limpio. Tanto si buscas como si sales, se quita la barra buscador y
+  vuelve la barra normal"): `SectionTopBar` en `ui/components/TopBits.kt`, la
+  misma en las cinco secciones: el nombre de la sección y debajo cuántos salen
+  y en qué juego (en color si hay algo filtrado); a la derecha la lupa, lo
+  suyo (ordenar, filtros, Borrar) y ⚙ Ajustes. La lupa (`TopSearch`,
+  `rememberTopSearch`) vuelve la barra entera un campo VACÍO (lo buscado antes
+  se quita) con el teclado fuera (un fotograma y 80 ms después); lo escrito
+  filtra al momento. BUSCAR (la lupa del teclado, o arrastrar la lista: un
+  `DragInteraction.Start` de su `interactionSource`, no `isScrollInProgress`,
+  que también salta con los `scrollToItem`): vuelve la barra normal y lo
+  buscado se queda como la primera ficha de los filtros («pika», con lupa:
+  `SearchChip`; tocarla lo quita; "Quitar todos" también). SALIR (la flecha,
+  atrás o esconder el teclado: `isImeVisible` de visto a no visto): vuelve la
+  barra sin nada buscado. El texto vive solo en el campo y de ahí sale (de
+  fuera nunca vuelve: el teclado de Samsung borraba lo que veía deshecho, la
+  0.16.4). Los cuatro buscadores: Pokémon, Movimientos, Habilidades y Zonas
+  (en Partida, solo en su pestaña: al cambiar de pestaña se va). Tipos no
+  tiene lupa. Historia de antes (0.16.4-0.17.3, sustituida): el campo fijo
+  arriba que guardaba el texto, se limpiaba al tocarlo y sin teclado se veía
+  vacío.
+- AJUSTES (suyo, 0.18.0: "Crea una sección de ajustes, donde poder mover
+  cosas para descargar de botones las pantallas. Por ejemplo seleccionar el
+  juego en el que estoy, o el inicial, es algo que hago una vez cada mucho...
+  no hace falta que media barra de arriba esté reservada por un botón que no
+  voy a usar casi nunca. Muévelo a ajustes si fuera. Pues intenta darle una
+  limpieza de cara a toda la app"): `settings` (`ui/settings/SettingsScreen.kt`),
+  con el ⚙ de arriba de cada sección; se abre encima, sin la barra de abajo.
+  "Tu partida" (`ContextPicker`): el juego o "Ningún juego en concreto" con su
+  generación, el inicial y el fósil; de Claude, sin juego, "Movimientos y MT
+  de" (el juego de referencia de la generación, `vm.setVersion`; sigue
+  pudiéndose cambiar en las fichas) y, con juego, "Tus medallas" (las mismas
+  que las de las zonas). "La lista de Pokémon": Columnas. "Imágenes": las
+  imágenes sin conexión. Abajo, la versión. Fuera de las barras: el título que
+  abría el juego (en la lista, Movimientos, Habilidades y Partida; el
+  subtítulo de Tipos) y el ⋮ de la lista (Columnas e imágenes: las columnas
+  siguen también en el icono de la cabecera de la tabla). Los textos que
+  decían "elige el juego arriba" dicen ahora "en Ajustes". LA LIMPIEZA (de
+  Claude, lo que pedía "limpiar un poco la interfaz"): en las zonas, las
+  medallas en una línea que se abre (`BadgesLine`: "Tus medallas: 5 de 8");
+  subtítulos cortos en Partida (Tus Pokémon, Builds, Planes de cría; lo de
+  "también desde un build" solo sin planes); en las fichas, "6 de 649" sin
+  "desliza para pasar"; en Tipos, la ayuda de la rejilla en una línea.
 - FASES Y POKÉDEX REGIONAL (suyo, 0.16.5: "¿«durante la aventura» y «tras la
   historia» son el mismo invertido?... ¿en qué se diferencia «en la Pokédex
   regional» de «durante la aventura»?... acláralos en la app"): cada Pokémon
@@ -139,6 +164,8 @@ banco de ideas.
   zona y sus selectores) se abren encima, sin la barra. Herramientas nuevas: o
   una pestaña dentro de la suya (Tipos tendrá más; Partida también), o una
   sección nueva abajo (con 5 ya no caben más nombres: 6 no entran en 411 dp).
+  Cada una con la misma barra de arriba (`SectionTopBar`, con ⚙ Ajustes: ver
+  "LA BARRA DE ARRIBA Y EL BUSCADOR"); lo que se toca poco, a Ajustes.
 - MOVIMIENTOS Y HABILIDADES (suyo, 0.5.0: "Vamos a añadir la totalidad de las
   habilidades (hasta gen 5), y la totalidad de los movimientos hasta gen 5
   también. Que tengan su propia página"): los 559 movimientos y las 164
@@ -520,7 +547,7 @@ banco de ideas.
   familia, formas), sprite del juego de la generación (Amarillo, Cristal,
   Rubí/Zafiro, Diamante/Perla, Negro/Blanco; 56-96 px, ampliado píxel a píxel),
   animado de Negro/Blanco (GIF) y arte oficial 475 px; variocolor desde la
-  Gen 2. "Imágenes sin conexión" (⋮ de la lista) baja de una vez las del
+  Gen 2. "Imágenes sin conexión" (en Ajustes) baja de una vez las del
   contexto.
 
 ## El usuario y cómo trabajar con él
@@ -899,8 +926,8 @@ banco de ideas.
 - `ui/list/`: la lista (`ListScreen`: barra, resumen y fichas de filtros),
   `Table` (la tabla: cabeceras que ordenan, filas, una celda por tipo de dato;
   el deslizamiento lateral es UN `ScrollState` para todas las filas, movido por
-  un `scrollable` sobre toda la tabla), `Sheets` (ordenar; elegir juego o
-  generación, inicial y fósil), `ImagesDialog`.
+  un `scrollable` sobre toda la tabla), `Sheets` (ordenar), `ImagesDialog` (se abre
+  desde Ajustes).
 - `ui/columns/`: el editor de columnas: juegos de un toque, el orden (se
   arrastra por ≡; hecho a mano, filas de alto fijo) y el catálogo por grupos.
 - `ui/filters/`: los filtros, en secciones plegadas (`FilterGroup` en
@@ -928,8 +955,8 @@ banco de ideas.
   `defense`, `defenseMode`).
 - `ui/components/`: piezas comunes (tipos, fases, secciones con acción en el
   título, fichas; `PokeImage`: una imagen de una lista de direcciones, píxel a
-  píxel; `FastScroller`: la barra rápida, hecha a mano; `TopBits`: título de
-  contexto y buscador; `MoveBits`: icono de categoría dibujado, `TypeTag`;
+  píxel; `FastScroller`: la barra rápida, hecha a mano; `TopBits`: la barra de
+  las secciones con su buscador y la ficha de lo buscado; `MoveBits`: icono de categoría dibujado, `TypeTag`;
   `Cards`: tarjeta partida para listas largas en LazyColumn y `MonRow`).
   `ui/theme/`: colores y tema.
 - `ui/game/`: la sección Partida (`GameScreen`: las pestañas, `ZonesList`,
@@ -947,6 +974,8 @@ banco de ideas.
   `BreedPlanner.plan`); en el ViewModel, `plans`, `breedItems`, `breedTimes`,
   `planResult` (el plan abierto, en segundo plano) y `addMine`.
   `ui/game/PlanScreen.kt` (la página y `AddMineDialog`).
+- `ui/settings/SettingsScreen.kt`: Ajustes (`ContextPicker`: juego o
+  generación, inicial y fósil).
 - `ui/builds/`: `BuildsScreen` (solo `BuildCard`), `BuildScreen` (la página: tabla de
   ataques, stats, `NatureGrid`, velocidad, cobertura con su estadística, "Le paran"), `BuildPickers`
   (elegir movimiento, objeto y Pokémon), `BuildBits` (`MonSearch`,
@@ -956,6 +985,15 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.18.0** (`versionCode` 35; MENOR: la barra de arriba nueva y
+  Ajustes). Su petición (en castellano): el buscador como botón que cambia la
+  barra, siempre limpio, y que vuelva la barra normal al buscar o salir; una
+  sección de Ajustes para lo que se toca poco (el juego, el inicial); una
+  limpieza de toda la interfaz (ver "LA BARRA DE ARRIBA Y EL BUSCADOR" y
+  "AJUSTES"). De Claude: lo buscado como ficha bajo la barra, arrastrar la
+  lista también busca, las medallas y el juego de las MT en Ajustes, las
+  medallas de las zonas en una línea, subtítulos más cortos. Espera que la
+  pruebe.
 - Versión **0.17.3** (`versionCode` 34; ARREGLO). Su petición (en
   castellano): que el texto de los buscadores no se vea al cerrar el teclado
   (ver "LOS BUSCADORES DE ARRIBA"). De Claude: lo buscado sigue filtrando
@@ -1174,6 +1212,11 @@ banco de ideas.
 
 Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 
+- AJUSTES, lo que podría ir ahí: el modo claro u oscuro a mano; qué imagen se
+  ve en las fichas (sprite, animado o arte) para todos; los tiempos de la cría
+  (`BreedTimes`) por defecto; copia de seguridad de Tus Pokémon, builds y
+  planes (exportar e importar en un fichero).
+
 - CRÍA, lo que falta (de la 0.17.0): varios movimientos huevo de padres
   distintos (cadenas combinadas; ahora: un padre que los sepa todos, o uno
   con una cadena de una cría); Poder Oculto de un tipo como objetivo (sus IV
@@ -1330,3 +1373,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   cobertura con dos bolas de tipo.
 - 0.17.3 — los buscadores, sin teclado, se ven vacíos (lo buscado sigue
   filtrando).
+- 0.18.0 — la barra de arriba nueva en las cinco secciones: la lupa la vuelve
+  un buscador limpio y lo buscado queda en una ficha; Ajustes (el juego o la
+  generación, el inicial y el fósil, las medallas, las columnas, las
+  imágenes); una limpieza de textos y de las medallas de las zonas.

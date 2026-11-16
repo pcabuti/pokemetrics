@@ -79,7 +79,7 @@ import com.pokemetrics.app.ui.components.TypeBadges
 import com.pokemetrics.app.ui.components.TypeIcon
 import com.pokemetrics.app.ui.components.Segmented
 import com.pokemetrics.app.ui.components.typeLink
-import com.pokemetrics.app.ui.list.ContextSheet
+import com.pokemetrics.app.ui.components.SectionTopBar
 import com.pokemetrics.app.ui.theme.onTypeColor
 import com.pokemetrics.app.ui.theme.tabular
 import com.pokemetrics.app.ui.theme.typeColor
@@ -94,7 +94,7 @@ import com.pokemetrics.app.ui.theme.typeColor
  *   suya lo cambia) y cómo era en la otra tabla de tipos ([DefenseContent]).
  */
 @Composable
-fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<String>) -> Unit) {
+fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<String>) -> Unit, onSettings: () -> Unit = {}) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
@@ -108,45 +108,21 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<Str
     val allCombos by vm.coverageAllCombos.collectAsStateWithLifecycle()
     val defense by vm.defense.collectAsStateWithLifecycle()
     val defenseMode by vm.defenseMode.collectAsStateWithLifecycle()
-    var showContext by remember { mutableStateOf(false) }
     val d = dex
 
     Scaffold(
         topBar = {
             Column {
-                TopAppBar(
-                    title = {
-                        Column(
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = d != null) { showContext = true }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                        ) {
-                            Text("Tipos", style = MaterialTheme.typography.titleLarge)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    if (d != null) "Calculadora de tipos · tabla de la Gen ${ctx.effectiveGen(d)}" else "Calculadora de tipos",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Icon(
-                                    Icons.Filled.ArrowDropDown,
-                                    contentDescription = "Cambiar de generación",
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        if (!defenseMode && (selected.isNotEmpty() || excluded.isNotEmpty())) {
-                            TextButton(onClick = { vm.clearCoverage() }) { Text("Borrar") }
-                        }
-                        if (defenseMode && defense.isNotEmpty()) TextButton(onClick = { vm.setDefense(emptyList()) }) { Text("Borrar") }
-                    },
-                )
+                SectionTopBar(
+                    title = "Tipos",
+                    subtitle = if (d != null) "Tabla de la Gen ${ctx.effectiveGen(d)}" else null,
+                    onSettings = onSettings,
+                ) {
+                    if (!defenseMode && (selected.isNotEmpty() || excluded.isNotEmpty())) {
+                        TextButton(onClick = { vm.clearCoverage() }) { Text("Borrar") }
+                    }
+                    if (defenseMode && defense.isNotEmpty()) TextButton(onClick = { vm.setDefense(emptyList()) }) { Text("Borrar") }
+                }
                 Segmented(
                     listOf(false to "Cobertura", true to "Defensa"),
                     defenseMode,
@@ -266,10 +242,6 @@ fun TypesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onShowInList: (List<Str
             }
         }
     }
-
-    if (showContext && d != null) {
-        ContextSheet(dex = d, ctx = ctx, onChange = vm::setContext, onDismiss = { showContext = false })
-    }
 }
 
 
@@ -316,7 +288,7 @@ private fun AttackersCard(
         },
     ) {
         Text(
-            "Un toque: lo tienes. Otro: tachado, no te lo recomienda. Otro: nada.",
+            "Un toque: lo tienes · otro: tachado, no te lo recomienda",
             Modifier.padding(top = 2.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

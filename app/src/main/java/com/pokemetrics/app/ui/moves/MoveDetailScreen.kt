@@ -143,7 +143,7 @@ fun MoveDetailScreen(
                         Text(d?.moveName(currentId) ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (ids.size > 1) {
                             Text(
-                                "${pager.currentPage + 1} de ${ids.size} · desliza para pasar",
+                                "${pager.currentPage + 1} de ${ids.size}",
                                 style = MaterialTheme.typography.labelMedium.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

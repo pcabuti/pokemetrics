@@ -4,6 +4,7 @@ package com.pokemetrics.app.ui.moves
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,16 +88,15 @@ import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.CategoryIcon
-import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.FastScroller
 import com.pokemetrics.app.ui.components.RemovableChip
-import com.pokemetrics.app.ui.components.SearchBackHandler
-import com.pokemetrics.app.ui.components.SearchField
+import com.pokemetrics.app.ui.components.SearchChip
+import com.pokemetrics.app.ui.components.SectionTopBar
+import com.pokemetrics.app.ui.components.rememberTopSearch
 import com.pokemetrics.app.ui.components.TypeTag
 import com.pokemetrics.app.ui.components.hitColor
 import com.pokemetrics.app.ui.components.numberOrDash
 import com.pokemetrics.app.ui.components.priorityText
-import com.pokemetrics.app.ui.list.ContextSheet
 import com.pokemetrics.app.ui.theme.phaseColor
 import com.pokemetrics.app.ui.theme.tabular
 import kotlinx.coroutines.delay
@@ -111,7 +111,7 @@ import kotlinx.coroutines.flow.first
  * pantalla, y los puestos en una línea, que se quitan tocándolos).
  */
 @Composable
-fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
+fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, onSettings: () -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val query by vm.moveQuery.collectAsStateWithLifecycle()
@@ -122,22 +122,14 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) 
     val lastMove by vm.lastMove.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
 
-    var searching by rememberSaveable { mutableStateOf(query.search.isNotEmpty()) }
-    var showContext by remember { mutableStateOf(false) }
+    val search = rememberTopSearch { s -> vm.updateMoveQuery { it.copy(search = s) } }
     val d = dex
     val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
     val hasGame = ctx.game != null
     val learnerName = query.learner?.let { l -> mons.firstOrNull { it.id == l.mon }?.displayName }
     val chips = if (d != null) query.activeFilters(d, gen, hasGame, learnerName) else emptyList()
     val listState = rememberLazyListState()
-    val keyboard = LocalSoftwareKeyboardController.current
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-
-    fun closeSearch() {
-        searching = false
-        vm.updateMoveQuery { it.copy(search = "") }
-    }
-    SearchBackHandler(searching) { closeSearch() }
 
     // Al cambiar el orden, los filtros o la búsqueda, arriba del todo (al volver de una ficha, no).
     val listKey = "$query|$ctx|$version"
@@ -161,53 +153,35 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) 
         delay(1200)
         vm.clearLastMove()
     }
+    // Desplazarse por lo que sale mientras se busca es buscar: vuelve la barra y lo buscado se queda.
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }.collect { if (it) keyboard?.hide() }
+        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start && search.open) search.commit() }
     }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = {
-                    if (searching) {
-                        SearchField(query.search, placeholder = "Nombre del movimiento", onDone = { keyboard?.hide() }) { s ->
-                            vm.updateMoveQuery { it.copy(search = s) }
-                        }
-                    } else {
-                        val filtered = results.size != all.size
-                        ContextTitle(
-                            label = "Movimientos",
-                            count = if (d == null || all.isEmpty()) null else buildString {
-                                append(if (filtered) "${results.size} de ${all.size}" else "${all.size}")
-                                append(" · ").append(ctx.label(d))
-                                // Sin juego, de qué juego son las MT de la tabla.
-                                if (ctx.game == null) version?.let { d.version(it) }?.let { append(" · MT de ").append(it.short) }
-                            },
-                            filtered = filtered,
-                        ) { showContext = true }
-                    }
+            val filtered = results.size != all.size
+            SectionTopBar(
+                title = "Movimientos",
+                subtitle = if (d == null || all.isEmpty()) null else buildString {
+                    append(if (filtered) "${results.size} de ${all.size}" else "${all.size}")
+                    append(" · ").append(ctx.label(d))
+                    // Sin juego, de qué juego son las MT de la tabla.
+                    if (ctx.game == null) version?.let { d.version(it) }?.let { append(" · MT de ").append(it.short) }
                 },
-                navigationIcon = {
-                    if (searching) {
-                        IconButton(onClick = { closeSearch() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar la búsqueda")
-                        }
-                    }
-                },
-                actions = {
-                    if (!searching) {
-                        IconButton(onClick = { searching = true }) { Icon(Icons.Filled.Search, contentDescription = "Buscar") }
-                    }
-                    IconButton(onClick = onFilters) {
-                        BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
-                            Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+                highlight = filtered,
+                search = search,
+                searchHint = "Nombre del movimiento",
+                onSettings = onSettings,
                 scrollBehavior = scrollBehavior,
-            )
+            ) {
+                IconButton(onClick = onFilters) {
+                    BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
+                        Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
+                    }
+                }
+            }
         },
     ) { padding ->
         Column(
@@ -220,11 +194,14 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) 
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 return@Column
             }
-            if (chips.isNotEmpty()) {
+            val searched = query.search.takeIf { it.isNotBlank() && !search.open }
+            if (chips.isNotEmpty() || searched != null) {
                 MoveChipsBar(
                     chips = chips,
+                    searched = searched,
+                    onClearSearch = { vm.updateMoveQuery { it.copy(search = "") } },
                     onRemove = { f -> vm.updateMoveQuery(f.remove) },
-                    onClearAll = { vm.updateMoveQuery { it.cleared() } },
+                    onClearAll = { vm.updateMoveQuery { it.cleared().copy(search = "") } },
                 )
             }
             val against = remember(query.against, gen, d) { query.againstTypes(d, gen) }
@@ -254,22 +231,20 @@ fun MovesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) 
                 empty = {
                     EmptyMoves(chips.isNotEmpty() || query.search.isNotEmpty()) {
                         vm.updateMoveQuery { it.cleared().copy(search = "") }
-                        if (searching) closeSearch()
+                        search.cancel()
                     }
                 },
             )
         }
     }
-
-    if (showContext && d != null) {
-        ContextSheet(dex = d, ctx = ctx, onChange = vm::setContext, onDismiss = { showContext = false })
-    }
 }
 
-/** Los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay alguno. */
+/** Lo buscado y los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay algo. */
 @Composable
 private fun MoveChipsBar(
     chips: List<MoveFilterChip>,
+    searched: String?,
+    onClearSearch: () -> Unit,
     onRemove: (MoveFilterChip) -> Unit,
     onClearAll: () -> Unit,
 ) {
@@ -281,8 +256,9 @@ private fun MoveChipsBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (searched != null) item(key = "busqueda") { SearchChip(searched, onClearSearch) }
         items(chips, key = { it.label }) { f -> RemovableChip(f.label) { onRemove(f) } }
-        if (chips.size >= 2) {
+        if (chips.size + (if (searched != null) 1 else 0) >= 2) {
             item { TextButton(onClick = onClearAll) { Text("Quitar todos") } }
         }
     }

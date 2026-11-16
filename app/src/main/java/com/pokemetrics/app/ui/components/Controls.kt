@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -427,16 +428,20 @@ fun MedalTrack(selected: Int?, finished: Int, modifier: Modifier = Modifier, onS
 
 /** Un filtro puesto: tocarlo lo quita (la ✕ lo dice). */
 @Composable
-fun RemovableChip(text: String, modifier: Modifier = Modifier, onRemove: () -> Unit) {
+fun RemovableChip(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onRemove: () -> Unit) {
     Row(
         modifier
             .height(PillHeight)
             .clip(RoundedCornerShape(PillHeight / 2))
             .background(MaterialTheme.colorScheme.primaryContainer)
             .clickable(onClick = onRemove)
-            .padding(start = 12.dp, end = 8.dp),
+            .padding(start = if (icon != null) 8.dp else 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Spacer(Modifier.width(4.dp))
+        }
         Text(
             text,
             style = MaterialTheme.typography.labelLarge,

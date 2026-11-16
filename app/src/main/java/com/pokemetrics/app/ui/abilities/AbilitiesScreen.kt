@@ -4,6 +4,7 @@ package com.pokemetrics.app.ui.abilities
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,12 +64,11 @@ import com.pokemetrics.app.model.AbilityFilterChip
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.ui.DexViewModel
-import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.FastScroller
 import com.pokemetrics.app.ui.components.RemovableChip
-import com.pokemetrics.app.ui.components.SearchBackHandler
-import com.pokemetrics.app.ui.components.SearchField
-import com.pokemetrics.app.ui.list.ContextSheet
+import com.pokemetrics.app.ui.components.SearchChip
+import com.pokemetrics.app.ui.components.SectionTopBar
+import com.pokemetrics.app.ui.components.rememberTopSearch
 import com.pokemetrics.app.ui.theme.tabular
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -79,7 +79,7 @@ import kotlinx.coroutines.flow.first
  * Se filtran como los movimientos (0.8.0): los puestos, en fichas arriba.
  */
 @Composable
-fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit) {
+fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, onSettings: () -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
@@ -88,22 +88,15 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Un
     val lastAbility by vm.lastAbility.collectAsStateWithLifecycle()
     val query by vm.abilityQuery.collectAsStateWithLifecycle()
     val index by vm.abilityIndex.collectAsStateWithLifecycle()
-    var searching by rememberSaveable { mutableStateOf(search.isNotEmpty()) }
-    var showContext by remember { mutableStateOf(false) }
+    val topSearch = rememberTopSearch(vm::setAbilitySearch)
     val d = dex
     val listState = rememberLazyListState()
-    val keyboard = LocalSoftwareKeyboardController.current
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val total = if (d != null) d.abilitiesIn(ctx.effectiveGen(d)).size else 0
     val gen = if (d != null) ctx.effectiveGen(d) else 5
     val chips = if (d != null) query.activeFilters(d, gen, ctx.game != null) else emptyList()
 
-    fun closeSearch() {
-        searching = false
-        vm.setAbilitySearch("")
-    }
-    SearchBackHandler(searching) { closeSearch() }
     LaunchedEffect(search) { listState.scrollToItem(0) }
     LaunchedEffect(lastAbility, results) {
         val id = lastAbility ?: return@LaunchedEffect
@@ -117,50 +110,34 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Un
         delay(1200)
         vm.clearLastAbility()
     }
+    // Desplazarse por lo que sale mientras se busca es buscar: vuelve la barra y lo buscado se queda.
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }.collect { if (it) keyboard?.hide() }
+        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start && topSearch.open) topSearch.commit() }
     }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = {
-                    if (searching) {
-                        SearchField(search, placeholder = "Nombre de la habilidad", onDone = { keyboard?.hide() }, onChange = vm::setAbilitySearch)
-                    } else {
-                        ContextTitle(
-                            label = "Habilidades",
-                            count = if (d == null) null else buildString {
-                                if (total > 0) append(if (results.size != total) "${results.size} de $total" else "$total").append(" · ")
-                                append(ctx.label(d))
-                            },
-                            filtered = results.size != total,
-                        ) { showContext = true }
-                    }
+            SectionTopBar(
+                title = "Habilidades",
+                subtitle = if (d == null) null else buildString {
+                    if (total > 0) append(if (results.size != total) "${results.size} de $total" else "$total").append(" · ")
+                    append(ctx.label(d))
                 },
-                navigationIcon = {
-                    if (searching) {
-                        IconButton(onClick = { closeSearch() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar la búsqueda")
-                        }
-                    }
-                },
-                actions = {
-                    if (!searching && total > 0) {
-                        IconButton(onClick = { searching = true }) { Icon(Icons.Filled.Search, contentDescription = "Buscar") }
-                    }
-                    if (total > 0) {
-                        IconButton(onClick = onFilters) {
-                            BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
-                                Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
-                            }
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+                highlight = results.size != total,
+                search = if (total > 0) topSearch else null,
+                searchHint = "Nombre de la habilidad",
+                onSettings = onSettings,
                 scrollBehavior = scrollBehavior,
-            )
+            ) {
+                if (total > 0) {
+                    IconButton(onClick = onFilters) {
+                        BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
+                            Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
+                        }
+                    }
+                }
+            }
         },
     ) { padding ->
         Column(
@@ -168,22 +145,32 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Un
                 .padding(padding)
                 .fillMaxSize(),
         ) {
-            if (chips.isNotEmpty() && total > 0) {
+            val searched = search.takeIf { it.isNotBlank() && !topSearch.open }
+            if ((chips.isNotEmpty() || searched != null) && total > 0) {
                 AbilityChipsBar(
                     chips = chips,
+                    searched = searched,
+                    onClearSearch = { vm.setAbilitySearch("") },
                     onRemove = { f -> vm.updateAbilityQuery(f.remove) },
-                    onClearAll = { vm.updateAbilityQuery { it.cleared() } },
+                    onClearAll = {
+                        vm.updateAbilityQuery { it.cleared() }
+                        vm.setAbilitySearch("")
+                    },
                 )
             }
             Box(Modifier.fillMaxSize()) {
                 when {
                     d == null || mons.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    total == 0 -> NoAbilities(ctx) { showContext = true }
+                    total == 0 -> NoAbilities(ctx, onSettings)
                     results.isEmpty() && chips.isNotEmpty() -> Message("Ninguna habilidad cumple todo.", "Quitar los filtros", Icons.Filled.SearchOff) {
+                        topSearch.cancel()
                         vm.updateAbilityQuery { it.cleared() }
                         vm.setAbilitySearch("")
                     }
-                    results.isEmpty() -> Message("Ninguna habilidad se llama así.", "Borrar la búsqueda", Icons.Filled.SearchOff) { vm.setAbilitySearch("") }
+                    results.isEmpty() -> Message("Ninguna habilidad se llama así.", "Borrar la búsqueda", Icons.Filled.SearchOff) {
+                        topSearch.cancel()
+                        vm.setAbilitySearch("")
+                    }
                     else -> {
                         LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                             itemsIndexed(results, key = { _, a -> a.id }) { i, a ->
@@ -236,15 +223,14 @@ fun AbilitiesScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Un
             }
         }
     }
-    if (showContext && d != null) {
-        ContextSheet(dex = d, ctx = ctx, onChange = vm::setContext, onDismiss = { showContext = false })
-    }
 }
 
-/** Los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay alguno. */
+/** Lo buscado y los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay algo. */
 @Composable
 private fun AbilityChipsBar(
     chips: List<AbilityFilterChip>,
+    searched: String?,
+    onClearSearch: () -> Unit,
     onRemove: (AbilityFilterChip) -> Unit,
     onClearAll: () -> Unit,
 ) {
@@ -256,8 +242,9 @@ private fun AbilityChipsBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (searched != null) item(key = "busqueda") { SearchChip(searched, onClearSearch) }
         items(chips, key = { it.label }) { f -> RemovableChip(f.label) { onRemove(f) } }
-        if (chips.size >= 2) {
+        if (chips.size + (if (searched != null) 1 else 0) >= 2) {
             item { TextButton(onClick = onClearAll) { Text("Quitar todos") } }
         }
     }
@@ -267,7 +254,7 @@ private fun AbilityChipsBar(
 private fun NoAbilities(ctx: GameContext, onChange: () -> Unit) {
     Message(
         "En la Gen ${ctx.gen} no hay habilidades: llegaron en la Gen 3 (Rubí y Zafiro).",
-        "Cambiar de generación",
+        "Cambiar de generación en Ajustes",
         Icons.Filled.Psychology,
         onChange,
     )

@@ -84,6 +84,7 @@ import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
+import com.pokemetrics.app.ui.settings.SettingsScreen
 import com.pokemetrics.app.ui.moves.HowLinks
 import com.pokemetrics.app.ui.moves.MoveDetailScreen
 import com.pokemetrics.app.ui.moves.MoveFiltersScreen
@@ -204,6 +205,7 @@ fun AppNavHost() {
                     onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
                     onFilters = { if (entry.isActive()) nav.navigate("filters") },
                     onColumns = { if (entry.isActive()) nav.navigate("columns") },
+                    onSettings = { if (entry.isActive()) nav.navigate("settings") },
                 )
             }
             composable(Section.MOVES.route) { entry ->
@@ -217,6 +219,7 @@ fun AppNavHost() {
                         }
                     },
                     onFilters = { if (entry.isActive()) nav.navigate("moveFilters") },
+                    onSettings = { if (entry.isActive()) nav.navigate("settings") },
                 )
             }
             composable(Section.ABILITIES.route) { entry ->
@@ -224,6 +227,7 @@ fun AppNavHost() {
                     vm = vm,
                     onOpen = { id -> if (entry.isActive()) nav.navigate("ability/$id") },
                     onFilters = { if (entry.isActive()) nav.navigate("abilityFilters") },
+                    onSettings = { if (entry.isActive()) nav.navigate("settings") },
                 )
             }
             composable(Section.TYPES.route) { entry ->
@@ -232,6 +236,7 @@ fun AppNavHost() {
                     onOpen = { id -> if (entry.isActive()) nav.navigate("detail/$id") },
                     // Justo esos tipos: todos los marcados y ni uno más.
                     onShowInList = { keys -> if (entry.isActive()) showTypes(keys, exact = true) },
+                    onSettings = { if (entry.isActive()) nav.navigate("settings") },
                 )
             }
             composable(Section.GAME.route) { entry ->
@@ -241,6 +246,7 @@ fun AppNavHost() {
                     onOpenZone = { i -> if (entry.isActive()) nav.navigate("zone/$i") },
                     onZoneFilters = { if (entry.isActive()) nav.navigate("zoneFilters") },
                     onOpenPlan = { id -> if (entry.isActive()) nav.navigate("plan/$id") },
+                    onSettings = { if (entry.isActive()) nav.navigate("settings") },
                 )
             }
             composable("plan/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -342,6 +348,13 @@ fun AppNavHost() {
                             toSection(Section.TYPES)
                         }
                     },
+                )
+            }
+            composable("settings") { entry ->
+                SettingsScreen(
+                    vm = vm,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onColumns = { if (entry.isActive()) nav.navigate("columns") },
                 )
             }
             composable("columns") { entry ->

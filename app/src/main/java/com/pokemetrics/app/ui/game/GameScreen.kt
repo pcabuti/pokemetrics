@@ -2,6 +2,7 @@
 
 package com.pokemetrics.app.ui.game
 
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,13 +20,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
@@ -47,18 +53,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,15 +94,14 @@ import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.builds.BuildCard
 import com.pokemetrics.app.ui.builds.MonSearch
 import com.pokemetrics.app.ui.builds.summary
-import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.MedalTrack
 import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.RemovableChip
-import com.pokemetrics.app.ui.components.SearchBackHandler
-import com.pokemetrics.app.ui.components.SearchField
+import com.pokemetrics.app.ui.components.SearchChip
+import com.pokemetrics.app.ui.components.SectionTopBar
+import com.pokemetrics.app.ui.components.rememberTopSearch
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.Segmented
-import com.pokemetrics.app.ui.list.ContextSheet
 import com.pokemetrics.app.ui.theme.evColor
 import com.pokemetrics.app.ui.theme.tabular
 import kotlinx.coroutines.launch
@@ -116,6 +126,7 @@ fun GameScreen(
     onOpenZone: (Int) -> Unit,
     onZoneFilters: () -> Unit,
     onOpenPlan: (Long) -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
@@ -123,60 +134,44 @@ fun GameScreen(
     val zones by vm.zones.collectAsStateWithLifecycle()
     val query by vm.zoneQuery.collectAsStateWithLifecycle()
     val tab by vm.gameTab.collectAsStateWithLifecycle()
-    var searching by rememberSaveable { mutableStateOf(query.text.isNotEmpty()) }
-    var showContext by remember { mutableStateOf(false) }
+    val search = rememberTopSearch { t -> vm.updateZoneQuery { it.copy(text = t) } }
     val snackbar = remember { SnackbarHostState() }
-    val keyboard = LocalSoftwareKeyboardController.current
+    val zonesState = rememberLazyListState()
     val d = dex
     val byId = remember(mons) { mons.associateBy { it.id } }
     val z = zones
     val chips = if (z != null) query.activeFilters(z.isWhite) { id -> byId[id]?.displayName ?: "?" } else emptyList()
     val zoneTab = tab == GameTab.ZONES
 
-    fun closeSearch() {
-        searching = false
-        vm.updateZoneQuery { it.copy(text = "") }
+    // La búsqueda es de las zonas: al cambiar de pestaña se va.
+    LaunchedEffect(zoneTab) { if (!zoneTab) search.cancel() }
+    // Desplazarse por lo que sale mientras se busca es buscar: vuelve la barra y lo buscado se queda.
+    LaunchedEffect(zonesState) {
+        zonesState.interactionSource.interactions.collect { if (it is DragInteraction.Start && search.open) search.commit() }
     }
-    SearchBackHandler(zoneTab && searching) { closeSearch() }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    if (zoneTab && searching) {
-                        SearchField(query.text, placeholder = "Sitio o Pokémon", onDone = { keyboard?.hide() }) { t ->
-                            vm.updateZoneQuery { it.copy(text = t) }
-                        }
-                    } else {
-                        ContextTitle(
-                            label = "Partida",
-                            count = when {
-                                d == null -> null
-                                zoneTab && z != null -> "${z.results.size} de ${z.total} zonas · ${ctx.label(d)}"
-                                else -> ctx.label(d)
-                            },
-                            filtered = zoneTab && z != null && z.results.size != z.total,
-                        ) { showContext = true }
-                    }
+            SectionTopBar(
+                title = "Partida",
+                subtitle = when {
+                    d == null -> null
+                    zoneTab && z != null -> "${z.results.size} de ${z.total} zonas · ${ctx.label(d)}"
+                    else -> ctx.label(d)
                 },
-                navigationIcon = {
-                    if (zoneTab && searching) {
-                        IconButton(onClick = { closeSearch() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar la búsqueda")
+                highlight = zoneTab && z != null && z.results.size != z.total,
+                search = if (zoneTab && z != null) search else null,
+                searchHint = "Sitio o Pokémon",
+                onSettings = onSettings,
+            ) {
+                if (zoneTab && z != null) {
+                    IconButton(onClick = onZoneFilters) {
+                        BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
+                            Icon(Icons.Filled.FilterList, contentDescription = "Filtros de las zonas")
                         }
                     }
-                },
-                actions = {
-                    if (zoneTab && z != null) {
-                        if (!searching) IconButton(onClick = { searching = true }) { Icon(Icons.Filled.Search, contentDescription = "Buscar") }
-                        IconButton(onClick = onZoneFilters) {
-                            BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
-                                Icon(Icons.Filled.FilterList, contentDescription = "Filtros de las zonas")
-                            }
-                        }
-                    }
-                },
-            )
+                }
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -212,14 +207,13 @@ fun GameScreen(
                         onBadges = { vm.setBadges(z.game, it) },
                         onRemoveChip = { f -> vm.updateZoneQuery(f.remove) },
                         onOpen = { v -> onOpenZone(v.index) },
+                        searched = query.text.takeIf { it.isNotBlank() && !search.open },
+                        onClearSearch = { vm.updateZoneQuery { it.copy(text = "") } },
+                        listState = zonesState,
                     )
                 }
             }
         }
-    }
-
-    if (showContext && d != null) {
-        ContextSheet(dex = d, ctx = ctx, onChange = vm::setContext, onDismiss = { showContext = false })
     }
 }
 
@@ -241,17 +235,22 @@ internal fun ZonesList(
     onRemoveChip: (ZoneFilterChip) -> Unit,
     onOpen: (ZoneView) -> Unit,
     header: (LazyListScope.() -> Unit)? = null,
+    searched: String? = null,
+    onClearSearch: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         header?.invoke(this)
-        item(key = "medallas") { BadgesCard(gameName, state.progress, onBadges) }
-        if (chips.isNotEmpty()) {
+        item(key = "medallas") { BadgesLine(gameName, state.progress, onBadges) }
+        if (chips.isNotEmpty() || searched != null) {
             item(key = "fichas") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (searched != null) item(key = "busqueda") { SearchChip(searched, onClearSearch) }
                     items(chips, key = { it.label }) { f -> RemovableChip(f.label) { onRemoveChip(f) } }
                 }
             }
@@ -267,7 +266,7 @@ internal fun ZonesList(
         if (state.results.isEmpty()) {
             item(key = "nada") {
                 Text(
-                    if (chips.isNotEmpty() || query.text.isNotBlank()) "Ninguna zona cumple todo: prueba a quitar algún filtro."
+                    if (chips.isNotEmpty() || query.text.isNotBlank()) "Ninguna zona cumple todo: prueba a quitar algún filtro o la búsqueda."
                     else "Aún no llegas a ninguna zona.",
                     Modifier.padding(horizontal = 8.dp, vertical = 24.dp),
                     style = MaterialTheme.typography.bodyLarge,
@@ -295,28 +294,75 @@ private fun momentText(state: ZoneState, q: ZoneQuery): String = if (state.isWhi
         ?: "A cualquier hora (si cambia por la mañana, de día o de noche, cada una aparte)"
 }
 
-/** Tus medallas en la partida: hasta dónde llegas (sin decir, se ve todo). */
+/**
+ * Tus medallas en la partida (hasta dónde llegas; sin decir, se ve todo), en
+ * una línea: se cambian una vez cada mucho, así que la tira sale al tocarla
+ * (0.18.0). Son las mismas que las de Ajustes.
+ */
 @Composable
-private fun BadgesCard(gameName: String, progress: Int?, onChange: (Int?) -> Unit) {
+private fun BadgesLine(gameName: String, progress: Int?, onChange: (Int?) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Text("Tus medallas en $gameName", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            MedalTrack(progress, Progress.FINISHED, onSelect = onChange)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                when (progress) {
-                    null -> "Sin decir: salen todas, también las de después de la historia. Toca las que tienes."
-                    Progress.FINISHED -> "Historia acabada: todas (con la Pokédex Nacional, lo que cambia con ella)."
-                    else -> "${Progress.label(progress)}: solo los sitios a los que ya llegas (con lo que hace falta: Surf, cañas...)."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { open = !open }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.MilitaryTech,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    buildAnnotatedString {
+                        append("Tus medallas: ")
+                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                            append(
+                                when (progress) {
+                                    null -> "sin decir"
+                                    0 -> "ninguna"
+                                    Progress.FINISHED -> "historia acabada"
+                                    else -> "$progress de 8"
+                                },
+                            )
+                        }
+                        if (progress == null) append(" · salen todas")
+                    },
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (open) "Plegar" else "Cambiar las medallas",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (open) {
+                Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                    MedalTrack(progress, Progress.FINISHED, onSelect = onChange)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        when (progress) {
+                            null -> "En $gameName, sin decir: salen todas, también las de después de la historia. Toca las que tienes."
+                            Progress.FINISHED -> "Historia acabada: todas (con la Pokédex Nacional, lo que cambia con ella)."
+                            else -> "Solo los sitios a los que ya llegas (con lo que hace falta: Surf, cañas...)."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -372,7 +418,7 @@ private fun PlansList(
         item(key = "nuevo") {
             Section(
                 "Planes de cría",
-                subtitle = "Dime el Pokémon exacto que quieres (IV, naturaleza, habilidad, movimientos) y te doy la forma más rápida de conseguirlo, paso a paso",
+                subtitle = "El Pokémon exacto que quieres y la forma más rápida de tenerlo",
             ) {
                 planGameNote(ctx, d)?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -380,16 +426,10 @@ private fun PlansList(
                 }
                 Spacer(Modifier.height(4.dp))
                 MonSearch(mons, placeholder = "Nuevo plan: nombre o número") { m -> onOpen(vm.newPlan(m.id)) }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "También desde un build: en su página, ⋮ → Plan para conseguirlo.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         if (plans.isEmpty()) {
-            item(key = "sin-planes") { Hint("Aún no tienes ninguno.") }
+            item(key = "sin-planes") { Hint("Aún no tienes ninguno. También se empieza desde un build: ⋮ → Plan para conseguirlo.") }
         }
         items(plans, key = { it.id }) { p ->
             val mon = byId[p.target.mon]
@@ -485,7 +525,7 @@ private fun MineList(
         item(key = "tuyos") {
             Section(
                 "Tus Pokémon",
-                subtitle = "Los de tu partida, con la cuenta de sus EVs: en su página, tocas a quien derrotas y se suman",
+                subtitle = "Los de tu partida, con la cuenta de sus EVs",
             ) {
                 Spacer(Modifier.height(8.dp))
                 MonSearch(mons, placeholder = "Añadir uno tuyo: nombre o número") { m -> onOpen(vm.newMine(m.id)) }
@@ -507,13 +547,13 @@ private fun MineList(
             )
         }
         item(key = "builds") {
-            Section("Builds", subtitle = "Para planear: movimientos, objeto, habilidad, nivel, naturaleza, IV y EV") {
+            Section("Builds", subtitle = "Para planear: ataques, stats y cobertura") {
                 Spacer(Modifier.height(8.dp))
                 MonSearch(mons, placeholder = "Nuevo build: nombre o número") { m -> onOpen(vm.newBuild(m.id)) }
             }
         }
         if (plans.isEmpty()) {
-            item(key = "sin-builds") { Hint("Aún no tienes ninguno. Cada build se guarda solo, con todo lo que le pongas.") }
+            item(key = "sin-builds") { Hint("Aún no tienes ninguno.") }
         }
         items(plans, key = { it.id }) { b ->
             BuildCard(

@@ -88,6 +88,7 @@ import com.pokemetrics.app.ui.columns.ColumnsScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListScreen
+import com.pokemetrics.app.ui.settings.SettingsScreen
 import com.pokemetrics.app.ui.moves.MoveDetailScreen
 import com.pokemetrics.app.ui.moves.MoveFiltersScreen
 import com.pokemetrics.app.ui.moves.MovesScreen
@@ -163,7 +164,7 @@ class CapturasTest {
     @Test
     fun lista() {
         val vm = vm()
-        screen { ListScreen(vm, {}, {}, {}) }
+        screen { ListScreen(vm, {}, {}, {}, {}) }
         shot("01-lista-claro")
     }
 
@@ -171,7 +172,7 @@ class CapturasTest {
     @Config(qualifiers = DARK)
     fun listaOscuro() {
         val vm = vm()
-        screen { ListScreen(vm, {}, {}, {}) }
+        screen { ListScreen(vm, {}, {}, {}, {}) }
         shot("02-lista-oscuro")
     }
 
@@ -179,7 +180,7 @@ class CapturasTest {
     @Config(qualifiers = DARK, fontScale = 1.3f)
     fun listaLetraGrande() {
         val vm = vm()
-        screen { ListScreen(vm, {}, {}, {}) }
+        screen { ListScreen(vm, {}, {}, {}, {}) }
         shot("03-lista-letra-grande")
     }
 
@@ -188,7 +189,7 @@ class CapturasTest {
     fun listaConFiltros() {
         val vm = vm()
         withFilters(vm)
-        screen { ListScreen(vm, {}, {}, {}) }
+        screen { ListScreen(vm, {}, {}, {}, {}) }
         shot("04-lista-con-filtros")
     }
 
@@ -358,7 +359,7 @@ class CapturasTest {
     @Config(qualifiers = DARK)
     fun movimientos() {
         val vm = vm()
-        screen { MovesScreen(vm, {}, {}) }
+        screen { MovesScreen(vm, {}, {}, {}) }
         shot("50-movimientos")
     }
 
@@ -366,7 +367,7 @@ class CapturasTest {
     @Config(fontScale = 1.3f)
     fun movimientosLetraGrande() {
         val vm = vm()
-        screen { MovesScreen(vm, {}, {}) }
+        screen { MovesScreen(vm, {}, {}, {}) }
         shot("51-movimientos-letra-grande")
     }
 
@@ -377,7 +378,7 @@ class CapturasTest {
             it.copy(types = Pick.of("fire", "water"), categories = Pick.of(MoveCategory.SPECIAL), sort = MoveSort.POWER, descending = true)
         }
         shadowOf(Looper.getMainLooper()).idle()
-        screen { MovesScreen(vm, {}, {}) }
+        screen { MovesScreen(vm, {}, {}, {}) }
         shot("52-movimientos-filtrados")
     }
 
@@ -412,7 +413,7 @@ class CapturasTest {
     @Config(qualifiers = DARK)
     fun habilidades() {
         val vm = vm()
-        screen { AbilitiesScreen(vm, {}, {}) }
+        screen { AbilitiesScreen(vm, {}, {}, {}) }
         shot("60-habilidades")
     }
 
@@ -439,7 +440,7 @@ class CapturasTest {
         val vm = vm()
         vm.setContext(GameContext(game = null, gen = 2))
         shadowOf(Looper.getMainLooper()).idle()
-        screen { AbilitiesScreen(vm, {}, {}) }
+        screen { AbilitiesScreen(vm, {}, {}, {}) }
         shot("63-habilidades-gen2")
     }
 
@@ -557,7 +558,7 @@ class CapturasTest {
         val vm = vm()
         vm.updateMoveQuery { it.copy(learner = LearnerFilter(445, ways = Pick(setOf(MonLearnWay.EGG), setOf(MonLearnWay.LEVEL)))) }
         shadowOf(Looper.getMainLooper()).idle()
-        screen { MovesScreen(vm, {}, {}) }
+        screen { MovesScreen(vm, {}, {}, {}) }
         shot("58b-movimientos-de-garchomp")
     }
 
@@ -593,7 +594,7 @@ class CapturasTest {
         withMoveFilters(vm)
         vm.updateMoveQuery { it.copy(powerCases = Pick(), statDirs = Pick(), stats = Pick(), effects = Pick(), sort = MoveSort.EFFECT, descending = true) }
         shadowOf(Looper.getMainLooper()).idle()
-        screen { MovesScreen(vm, {}, {}) }
+        screen { MovesScreen(vm, {}, {}, {}) }
         shot("58-movimientos-eficacia")
     }
 
@@ -604,7 +605,7 @@ class CapturasTest {
         withMoveFilters(vm)
         vm.updateMoveQuery { it.copy(powerCases = Pick(), statDirs = Pick(), stats = Pick(), effects = Pick(), sort = MoveSort.ACCESS) }
         shadowOf(Looper.getMainLooper()).idle()
-        screen { MovesScreen(vm, {}, {}) }
+        screen { MovesScreen(vm, {}, {}, {}) }
         shot("59-movimientos-eficacia-letra-grande")
     }
 
@@ -697,7 +698,7 @@ class CapturasTest {
     fun habilidadesFiltradas() {
         val vm = vm()
         withAbilityFilters(vm)
-        screen { AbilitiesScreen(vm, {}, {}) }
+        screen { AbilitiesScreen(vm, {}, {}, {}) }
         shot("66-habilidades-filtradas")
     }
 
@@ -780,7 +781,7 @@ class CapturasTest {
         val vm = vm()
         vm.updateMoveQuery { it.copy(learner = LearnerFilter(518, ways = Pick.of(MonLearnWay.EGG))) }
         waitRoutes(vm, 518)
-        screen { MovesScreen(vm, {}, {}) }
+        screen { MovesScreen(vm, {}, {}, {}) }
         shot("73-movimientos-huevo-musharna")
     }
 
@@ -790,7 +791,7 @@ class CapturasTest {
         val vm = vm()
         vm.updateMoveQuery { it.copy(learner = LearnerFilter(598), sort = MoveSort.HOW) }
         waitRoutes(vm, 598)
-        screen { MovesScreen(vm, {}, {}) }
+        screen { MovesScreen(vm, {}, {}, {}) }
         shot("74-movimientos-ferrothorn-letra-grande")
     }
 
@@ -1113,24 +1114,69 @@ class CapturasTest {
 
     @Test
     fun listaBuscando() {
-        // Al dar a buscar, la lista se queda filtrada; el campo, sin teclado, se ve vacío (suyo, 0.17.3:
-        // "nunca se ve si hay algo escrito al cerrar el teclado").
+        // Suyo, 0.18.0: la lupa cambia la barra por el buscador, "siempre limpio"; "tanto si buscas como
+        // si sales, se quita la barra buscador y vuelve la barra normal".
         val vm = vm()
-        screen { ListScreen(vm, {}, {}, {}) }
+        vm.updateQuery { it.copy(search = "char") }
+        screen { ListScreen(vm, {}, {}, {}, {}) }
         compose.onNodeWithContentDescription("Buscar").performClick()
         compose.waitForIdle()
+        check(vm.query.value.search == "") { "Al abrir el buscador, lo de antes se quita: '${vm.query.value.search}'" }
         compose.onNode(hasSetTextAction()).performTextInput("pika")
+        compose.waitForIdle()
+        check(vm.query.value.search == "pika") { "Escribir filtra al momento: '${vm.query.value.search}'" }
+        shot("144-lista-buscador-abierto")
+        // Buscar (la lupa del teclado): vuelve la barra; lo buscado se queda, en una ficha que lo quita.
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.waitForIdle()
-        check(vm.query.value.search == "pika") { "La búsqueda tendría que seguir puesta: '${vm.query.value.search}'" }
-        compose.onNodeWithText("pika").assertDoesNotExist()
-        shot("144-lista-buscando")
-        // Suyo, 0.16.5: "al clicar se tiene que limpiar": tocarlo otra vez lo deja vacío para buscar otra cosa.
-        compose.onNode(hasSetTextAction()).performClick()
+        check(vm.query.value.search == "pika") { "Lo buscado se queda: '${vm.query.value.search}'" }
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("«pika»").assertExists()
+        shot("145-lista-buscado")
+        // Otra vez la lupa: limpio. Y la flecha sale sin nada buscado.
+        compose.onNodeWithContentDescription("Buscar").performClick()
         compose.waitForIdle()
-        check(vm.query.value.search == "") { "Tocar el campo tendría que limpiarlo: '${vm.query.value.search}'" }
-        compose.onNodeWithText("pika").assertDoesNotExist()
-        shot("145-lista-buscar-otra-vez")
+        check(vm.query.value.search == "") { "Otra vez la lupa: limpio: '${vm.query.value.search}'" }
+        compose.onNode(hasSetTextAction()).performTextInput("bulba")
+        compose.onNodeWithContentDescription("Salir sin buscar").performClick()
+        compose.waitForIdle()
+        check(vm.query.value.search == "") { "Salir no busca: '${vm.query.value.search}'" }
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Ajustes").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun ajustesBlanco() {
+        // Suyo, 0.18.0: el juego y el inicial, "algo que hago una vez cada mucho", en Ajustes.
+        val vm = vm()
+        vm.setBadges("white", 3)
+        screen { SettingsScreen(vm, {}, {}) }
+        shot("158-ajustes-blanco")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun ajustesSinJuego() {
+        val vm = vm()
+        vm.setContext(GameContext(game = null, gen = 3))
+        screen { SettingsScreen(vm, {}, {}) }
+        shot("159-ajustes-sin-juego-gen-3")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun zonasBuscadasYMedallas() {
+        // Las medallas de las zonas, en una línea que se abre; lo buscado, en una ficha.
+        val vm = vm()
+        vm.setBadges("white", 5)
+        vm.setGameTab(GameTab.ZONES)
+        vm.updateZoneQuery { it.copy(text = "Ruta") }
+        waitZones(vm)
+        screen { GameScreen(vm, {}, {}, {}) }
+        compose.onNodeWithText("«Ruta»").assertExists()
+        compose.onNodeWithText("Tus medallas", substring = true).performClick()
+        shot("160-zonas-buscadas-medallas-abiertas")
     }
 
     @Test
@@ -1138,7 +1184,7 @@ class CapturasTest {
         // Lo que sale al tocar "Bicho/Eléctrico" en la cobertura del build (lo mismo que hace AppNavHost.showTypes).
         val vm = vm()
         vm.updateQuery { q -> Query(sort = q.sort, descending = q.descending, types = Pick(setOf("bug", "electric")), typesAll = true, typeCount = 2) }
-        screen { ListScreen(vm, {}, {}, {}) }
+        screen { ListScreen(vm, {}, {}, {}, {}) }
         shot("143-lista-bicho-electrico")
     }
 
@@ -1285,7 +1331,7 @@ class CapturasTest {
     fun perlaLista() {
         val vm = vm()
         pearl(vm)
-        screen { ListScreen(vm, {}, {}, {}) }
+        screen { ListScreen(vm, {}, {}, {}, {}) }
         shot("110-perla-lista")
     }
 

@@ -169,7 +169,7 @@ internal fun EvTrainingCard(
             )
         } else if (ref.game != ctx.game) {
             Text(
-                "${zone.title} es de ${dex.games[ref.game]?.n ?: ref.game}: cambia el juego arriba para ver sus Pokémon.",
+                "${zone.title} es de ${dex.games[ref.game]?.n ?: ref.game}: cambia el juego en Ajustes para ver sus Pokémon.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )

@@ -2,6 +2,7 @@
 
 package com.pokemetrics.app.ui.list
 
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -91,16 +92,16 @@ import com.pokemetrics.app.model.ShownColumn
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.ui.DexViewModel
-import com.pokemetrics.app.ui.components.ContextTitle
 import com.pokemetrics.app.ui.components.FastScroller
-import com.pokemetrics.app.ui.components.SearchBackHandler
-import com.pokemetrics.app.ui.components.SearchField
+import com.pokemetrics.app.ui.components.SearchChip
+import com.pokemetrics.app.ui.components.SectionTopBar
+import com.pokemetrics.app.ui.components.rememberTopSearch
 import com.pokemetrics.app.ui.components.RemovableChip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 @Composable
-fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, onColumns: () -> Unit) {
+fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, onColumns: () -> Unit, onSettings: () -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
@@ -109,27 +110,17 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
     val layout by vm.layout.collectAsStateWithLifecycle()
     val lastOpened by vm.lastOpened.collectAsStateWithLifecycle()
 
-    var searching by rememberSaveable { mutableStateOf(query.search.isNotEmpty()) }
     var showSort by remember { mutableStateOf(false) }
-    var showContext by remember { mutableStateOf(false) }
-    var showMenu by remember { mutableStateOf(false) }
-    var showImages by remember { mutableStateOf(false) }
+    val search = rememberTopSearch { s -> vm.updateQuery { it.copy(search = s) } }
 
     val d = dex
     val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
     val hasGame = ctx.game != null
     val chips = if (d != null) query.activeFilters(d, gen, hasGame) else emptyList()
     val listState = rememberLazyListState()
-    val keyboard = LocalSoftwareKeyboardController.current
     // La barra de arriba se esconde al bajar por la lista y vuelve al subir:
     // más sitio para la tabla (su cabecera se queda siempre).
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-
-    fun closeSearch() {
-        searching = false
-        vm.updateQuery { it.copy(search = "") }
-    }
-    SearchBackHandler(searching) { closeSearch() }
 
     // Al cambiar el orden, los filtros o la búsqueda, la lista vuelve arriba
     // (pero no al volver de una ficha: ahí sigue donde estaba).
@@ -158,76 +149,34 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
         vm.clearLastOpened()
     }
 
-    // Al desplazarse por la lista mientras se busca, el teclado se aparta.
+    // Desplazarse por lo que sale mientras se busca es buscar: vuelve la barra y lo buscado se queda.
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }.collect { if (it) keyboard?.hide() }
+        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start && search.open) search.commit() }
     }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = {
-                    if (searching) {
-                        SearchField(query.search, onDone = { keyboard?.hide() }) { s -> vm.updateQuery { it.copy(search = s) } }
-                    } else {
-                        val total = if (query.showForms) mons.size else mons.count { !it.isForm }
-                        ContextTitle(
-                            label = if (d != null) ctx.label(d) else "Pokemetrics",
-                            count = if (mons.isEmpty()) null else if (results.size == total) "$total Pokémon" else "${results.size} de $total",
-                            filtered = results.size != total,
-                        ) { showContext = true }
-                    }
-                },
-                navigationIcon = {
-                    if (searching) {
-                        IconButton(onClick = { closeSearch() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar la búsqueda")
-                        }
-                    }
-                },
-                actions = {
-                    if (!searching) {
-                        IconButton(onClick = { searching = true }) {
-                            Icon(Icons.Filled.Search, contentDescription = "Buscar")
-                        }
-                    }
-                    IconButton(onClick = { showSort = true }) {
-                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Ordenar")
-                    }
-                    IconButton(onClick = onFilters) {
-                        BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
-                            Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
-                        }
-                    }
-                    if (!searching) {
-                        Box {
-                            IconButton(onClick = { showMenu = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Más")
-                            }
-                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("Columnas de la lista") },
-                                    onClick = {
-                                        showMenu = false
-                                        onColumns()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Imágenes sin conexión") },
-                                    onClick = {
-                                        showMenu = false
-                                        showImages = true
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
-                // Del mismo color que la cabecera de la tabla, aunque haya lista por debajo.
-                colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+            val total = if (query.showForms) mons.size else mons.count { !it.isForm }
+            val where = d?.let { ctx.label(it) }
+            val count = if (mons.isEmpty()) null else if (results.size == total) "$total" else "${results.size} de $total"
+            SectionTopBar(
+                title = "Pokémon",
+                subtitle = listOfNotNull(count, where).joinToString(" · ").ifEmpty { null },
+                highlight = mons.isNotEmpty() && results.size != total,
+                search = search,
+                onSettings = onSettings,
                 scrollBehavior = scrollBehavior,
-            )
+            ) {
+                IconButton(onClick = { showSort = true }) {
+                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Ordenar")
+                }
+                IconButton(onClick = onFilters) {
+                    BadgedBox(badge = { if (chips.isNotEmpty()) Badge { Text(chips.size.toString()) } }) {
+                        Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
+                    }
+                }
+            }
         },
     ) { padding ->
         Column(
@@ -238,11 +187,15 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
             if (d == null || mons.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
-                if (chips.isNotEmpty()) {
+                // Los filtros puestos y lo buscado (mientras se escribe, no: ya se ve arriba).
+                val searched = query.search.takeIf { it.isNotBlank() && !search.open }
+                if (chips.isNotEmpty() || searched != null) {
                     FilterChipsBar(
                         chips = chips,
+                        searched = searched,
+                        onClearSearch = { vm.updateQuery { it.copy(search = "") } },
                         onRemove = { f -> vm.updateQuery(f.remove) },
-                        onClearAll = { vm.updateQuery { it.cleared() } },
+                        onClearAll = { vm.updateQuery { it.cleared().copy(search = "") } },
                     )
                 }
                 Table(
@@ -259,8 +212,8 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
                     onSort = vm::sortBy,
                     onEditColumns = onColumns,
                     onClearFilters = {
-                        vm.updateQuery { it.cleared() }
-                        if (searching) closeSearch()
+                        vm.updateQuery { it.cleared().copy(search = "") }
+                        search.cancel()
                     },
                     onOpen = onOpen,
                 )
@@ -277,25 +230,14 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
             onDismiss = { showSort = false },
         )
     }
-    if (showContext && d != null) {
-        ContextSheet(dex = d, ctx = ctx, onChange = vm::setContext, onDismiss = { showContext = false })
-    }
-    if (showImages && d != null) {
-        val download by vm.download.collectAsStateWithLifecycle()
-        ImagesDialog(
-            contextLabel = ctx.label(d),
-            state = download,
-            onDownload = vm::downloadImages,
-            onCancel = vm::cancelDownload,
-            onDismiss = { showImages = false },
-        )
-    }
 }
 
-/** Los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay alguno. */
+/** Lo buscado y los filtros puestos, en una línea (tocar uno lo quita). Solo sale si hay algo. */
 @Composable
 private fun FilterChipsBar(
     chips: List<ActiveFilter>,
+    searched: String?,
+    onClearSearch: () -> Unit,
     onRemove: (ActiveFilter) -> Unit,
     onClearAll: () -> Unit,
 ) {
@@ -307,8 +249,9 @@ private fun FilterChipsBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (searched != null) item(key = "busqueda") { SearchChip(searched, onClearSearch) }
         items(chips, key = { it.label }) { f -> RemovableChip(f.label) { onRemove(f) } }
-        if (chips.size >= 2) {
+        if (chips.size + (if (searched != null) 1 else 0) >= 2) {
             item { TextButton(onClick = onClearAll) { Text("Quitar todos") } }
         }
     }

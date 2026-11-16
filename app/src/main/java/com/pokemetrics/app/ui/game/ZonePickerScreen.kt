@@ -88,7 +88,7 @@ fun ZonePickerScreen(vm: DexViewModel, buildId: Long, onBack: () -> Unit, onFilt
             when {
                 d == null || mons.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 z == null -> Text(
-                    "Las zonas son de un juego: elige Pokémon Blanco o Perla arriba, en la lista.",
+                    "Las zonas son de un juego: elige Pokémon Blanco o Perla en Ajustes.",
                     Modifier.padding(24.dp),
                     style = MaterialTheme.typography.bodyLarge,
                 )
@@ -105,6 +105,8 @@ fun ZonePickerScreen(vm: DexViewModel, buildId: Long, onBack: () -> Unit, onFilt
                         vm.setTrainZone(buildId, ZoneRef(z.game, v.zone.title, v.method.key))
                         onBack()
                     },
+                    searched = query.text.takeIf { it.isNotBlank() },
+                    onClearSearch = { vm.updateZoneQuery { it.copy(text = "") } },
                 )
             }
         }

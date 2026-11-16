@@ -57,7 +57,6 @@ import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.TypeIcon
-import com.pokemetrics.app.ui.list.ContextSheet
 import kotlinx.coroutines.launch
 
 /**

@@ -548,7 +548,7 @@ private fun HaveCard(
 ) {
     Section("Lo que tienes", subtitle = "Lo cuenta todo: tus medallas, tus objetos y Tus Pokémon (con su sexo, naturaleza e IV)") {
         if (game == null) {
-            Text("Elige un juego arriba (Blanco o Perla).", style = MaterialTheme.typography.bodyMedium)
+            Text("Elige un juego (Blanco o Perla) en Ajustes.", style = MaterialTheme.typography.bodyMedium)
             return@Section
         }
         FieldLabel("Tus medallas en $gameName")
@@ -1103,4 +1103,4 @@ internal fun planSummary(t: BreedTarget, dex: Dex): String = buildList {
 
 /** Que los juegos sin plan lo digan (con juego del contexto). */
 internal fun planGameNote(ctx: GameContext, dex: Dex): String? =
-    if (ctx.game == null) "Los planes son de un juego: elige Pokémon Blanco o Pokémon Perla arriba (ahora miras ${ctx.label(dex)})." else null
+    if (ctx.game == null) "Los planes son de un juego: elige Pokémon Blanco o Pokémon Perla en Ajustes (ahora miras ${ctx.label(dex)})." else null

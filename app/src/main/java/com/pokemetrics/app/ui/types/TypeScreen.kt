@@ -116,7 +116,7 @@ fun TypeScreen(
                 item {
                     Section("No existe en la Gen $gen") {
                         Text(
-                            "${type.name} llegó en la Gen 2 (Oro y Plata). Cambia de generación arriba, en la lista, para verlo.",
+                            "${type.name} llegó en la Gen 2 (Oro y Plata). Cambia de generación en Ajustes para verlo.",
                             Modifier.padding(top = 8.dp),
                             style = MaterialTheme.typography.bodyMedium,
                         )
