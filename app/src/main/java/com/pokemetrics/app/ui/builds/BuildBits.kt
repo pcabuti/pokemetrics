@@ -161,7 +161,6 @@ internal fun MonPickRow(m: Mon, onClick: () -> Unit) {
  * con teclado numérico. Lo que se sale de [range] se queda en el borde; al
  * dejarlo vacío y salir, vuelve a lo que había.
  */
-@Composable
 /** Como [NumberField], pero puede quedar vacío ("?": no se sabe). */
 @Composable
 internal fun OptionalNumberField(value: Int?, range: IntRange, modifier: Modifier = Modifier, onChange: (Int?) -> Unit) {
