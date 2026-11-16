@@ -1054,7 +1054,9 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.18.2** (`versionCode` 39; ARREGLO). Su lista (en castellano):
+- Versión **0.18.2** (`versionCode` 40; se publicó antes como 39 y se rehízo
+  tras mirar las capturas: en las filas, uno tuyo sin habilidad dicha no
+  enseña la primera; ARREGLO). Su lista (en castellano):
   "Cría nueva" que diga si descartarla o no, sin meterla en Mis Pokémon al
   descartarla (ver "CRÍA NUEVA"), y Mis Pokémon que quepa (ver "EN
   FILAS"). A media ronda, los objetos de la cría mal repartidos (ver

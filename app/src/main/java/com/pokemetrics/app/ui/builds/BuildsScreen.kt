@@ -160,7 +160,9 @@ internal fun summary(b: Build, dex: Dex, mon: Mon): String = buildList {
     add("Nv. ${b.level}")
     if (mon.gen >= 3) b.nature?.let { add(it.label) }
     if (mon.gen >= 3) {
-        val ability = mon.abilities.firstOrNull { it.id == b.ability } ?: mon.abilities.firstOrNull { !it.hidden }
+        // De uno tuyo sin decir cuál, ninguna (no es la primera: 0.17.1); de un build, la primera.
+        val unknown = b.mine && b.ability == null && mon.abilities.filter { !it.hidden }.map { it.id }.distinct().size > 1
+        val ability = mon.abilities.firstOrNull { it.id == b.ability } ?: if (unknown) null else mon.abilities.firstOrNull { !it.hidden }
         ability?.let { add(it.name) }
     }
     b.item?.let { k -> dex.item(k)?.takeIf { mon.gen in it.gens }?.let { add(it.n) } }
