@@ -373,7 +373,18 @@ data class ListLayout(
     /** Un juego de un toque: sus columnas y, detrás, tus fórmulas que ya estaban. */
     fun withPreset(p: List<ListColumn>): ListLayout = copy(columns = p + columns.filterIsInstance<FormulaRef>())
 
-    fun toggle(c: ColumnRef): ListLayout = copy(columns = if (c in columns) columns - c else columns + c)
+    /**
+     * Pone o quita una columna. Las de la app van al final; tus fórmulas,
+     * delante (tras los tipos): son lo que acabas de pedir, a la vista sin
+     * deslizar (luego se mueven en Columnas).
+     */
+    fun toggle(c: ColumnRef): ListLayout = copy(
+        columns = when {
+            c in columns -> columns - c
+            c is FormulaRef -> columns.toMutableList().apply { add(indexOf(ListColumn.TYPES) + 1, c) }
+            else -> columns + c
+        },
+    )
 
     /** Sin la columna de una fórmula (al borrarla). */
     fun withoutFormula(id: Int): ListLayout = copy(columns = columns - FormulaRef(id))

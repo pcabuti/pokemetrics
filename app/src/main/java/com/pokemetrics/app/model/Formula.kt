@@ -619,14 +619,17 @@ class FormulaBook private constructor(
             val infos = formulas.mapNotNull { f ->
                 val c = Formula.ok(f.text) ?: return@mapNotNull null
                 val values = mons.mapNotNull { c.value(it) }
+                // De cuánto a cuánto, entre las especies (como en el editor y en los puestos);
+                // lo que dé una forma por fuera cabe igual: la punta de la barra es "sin límite".
+                val species = mons.filter { !it.isForm }.mapNotNull { c.value(it) }.sortedDescending()
                 f.id to FormulaInfo(
                     formula = f,
                     compiled = c,
-                    lo = values.minOrNull(),
-                    hi = values.maxOrNull(),
+                    lo = species.lastOrNull(),
+                    hi = species.firstOrNull(),
                     integers = values.all { abs(it - Math.round(it)) < 1e-9 },
                     chars = values.maxOfOrNull { Formula.format(it).length } ?: 1,
-                    ranking = mons.filter { !it.isForm }.mapNotNull { c.value(it) }.sortedDescending().toDoubleArray(),
+                    ranking = species.toDoubleArray(),
                 )
             }.toMap()
             return FormulaBook(formulas, infos)

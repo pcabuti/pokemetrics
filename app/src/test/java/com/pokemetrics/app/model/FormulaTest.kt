@@ -132,8 +132,10 @@ class FormulaTest {
         val info = book.info(1)!!
         assertTrue(info.integers)
         assertEquals(0, info.decimals)
-        assertEquals(white.minOf { it.attack + it.speed }.toDouble(), info.lo!!, 0.0)
-        assertEquals(white.maxOf { it.attack + it.speed }.toDouble(), info.hi!!, 0.0)
+        // De cuánto a cuánto, entre las especies (sin formas: Deoxys Ataque no cuenta).
+        val species = white.filter { !it.isForm }
+        assertEquals(species.minOf { it.attack + it.speed }.toDouble(), info.lo!!, 0.0)
+        assertEquals(species.maxOf { it.attack + it.speed }.toDouble(), info.hi!!, 0.0)
         assertFalse(book.info(2)!!.integers)
         assertTrue(book.info(2)!!.decimals > 0)
         assertEquals("232", book.column(1)!!.cell(mon("Garchomp"), TestDex.dex).text)
@@ -201,6 +203,13 @@ class FormulaTest {
         // Ordenar por una que ya está: no se repite.
         assertEquals(2, layout.shown(5, true, SortKey.ByFormula(1), book).size)
         assertEquals(listOf(ListColumn.HP, FormulaRef(7)), layout.withoutFormula(1).columns)
+        // Una fórmula se pone delante, tras los tipos (a la vista); sin tipos, la primera.
+        assertEquals(
+            listOf(ListColumn.TYPES, FormulaRef(2), ListColumn.HP),
+            ListLayout(columns = listOf(ListColumn.TYPES, ListColumn.HP)).toggle(FormulaRef(2)).columns,
+        )
+        assertEquals(listOf(FormulaRef(2), ListColumn.HP), ListLayout(columns = listOf(ListColumn.HP)).toggle(FormulaRef(2)).columns)
+        assertEquals(listOf(ListColumn.HP, ListColumn.SPEED), ListLayout(columns = listOf(ListColumn.HP)).toggle(ListColumn.SPEED).columns)
         // Un juego de un toque deja tus fórmulas detrás.
         val preset = layout.withPreset(ColumnPreset.TRAINING.columns)
         assertEquals(ColumnPreset.TRAINING.columns, preset.fixed)

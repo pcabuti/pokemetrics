@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -91,6 +92,9 @@ import com.pokemetrics.app.ui.theme.tabular
 // matemática para ordenar... cosas más guays"): la lista de las tuyas y el
 // editor, con el teclado de stats, lo que falla en palabras al momento, lo que
 // da con los Pokémon de aquí y cómo usarla en la lista (columna, orden, filtro).
+
+/** El verde de "se entiende" (el rojo de la app sería un fallo). */
+private val OkGreen = Color(0xFF3A9F55)
 
 /** Tus fórmulas: tocar una la abre; "Nueva fórmula" crea otra. */
 @Composable
@@ -317,10 +321,14 @@ fun FormulaScreen(vm: DexViewModel, id: Int?, onBack: () -> Unit, onOpenMon: (In
                         val lo = stats.lo
                         val hi = stats.hi
                         Text(
-                            if (lo != null && hi != null) "✓ Con los Pokémon de aquí da de ${Formula.format(lo)} a ${Formula.format(hi)}."
-                            else "✓ Se entiende, pero aquí no da nada con ninguno.",
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = OkGreen, fontWeight = FontWeight.Bold)) { append("✓ ") }
+                                append(
+                                    if (lo != null && hi != null) "Con los Pokémon de aquí da de ${Formula.format(lo)} a ${Formula.format(hi)}."
+                                    else "Se entiende, pero aquí no da nada con ninguno.",
+                                )
+                            },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     else -> Text(
@@ -589,7 +597,7 @@ private fun HelpLine(key: String, text: String) {
     Row(Modifier.fillMaxWidth()) {
         Text(
             key,
-            Modifier.width(96.dp),
+            Modifier.width(118.dp),
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             fontWeight = FontWeight.Bold,
         )

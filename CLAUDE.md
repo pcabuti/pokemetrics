@@ -46,6 +46,47 @@ banco de ideas.
   por ella (otra vez, al revés); si se ordena por algo que no está, su columna
   sale al final, de paso (cabecera en cursiva). Cosas pequeñas sin miedo:
   "tengo buena vista".
+- TUS FÓRMULAS (suyo, 0.19.0: "alguna forma de poder filtrar stats de forma
+  más inteligente. Rollo, combinar varios stats, y que lleguen mínimo a
+  tanto, o ordenar por suma de stats, o incluso que yo pueda poner una
+  fórmula matemática para ordenar... cosas más guays"): `model/Formula.kt`.
+  Una fórmula (`StatFormula`: número, nombre corto = cabecera de su columna,
+  texto) es una cuenta con los datos de cada Pokémon: variables
+  (`FormulaVar`: PS, At, Df, AtE, DfE, Vel, Total —en la Gen 1, AtE y DfE
+  son el Especial y Total lo cuenta una vez— y Peso, Altura, Captura,
+  Debilidades, Resistencias, EVs, Etapa, Gen; sin mayúsculas ni acentos y
+  con nombres largos: "ataque especial"), + − × ÷ ^, paréntesis,
+  comparaciones (dan 1 o 0: "(At ≥ 100) + (Vel ≥ 100)" cuenta cuántos
+  llegan), decimales con coma o punto y funciones (`FormulaFn`: máx, mín,
+  suma, media, raíz, abs, redondear, si). Lo que no se puede (dividir entre
+  0, los EVs antes de la Gen 3) no da nada ("—", al final al ordenar, fuera
+  al filtrar). Los fallos, en palabras y señalados (`FormulaError`: "No sé
+  qué es «Velo». ¿Querías decir «Vel»?", "Falta una operación entre «2» y
+  «At»", "Falta cerrar este paréntesis"...). Se usa: para ORDENAR
+  (`Query.sortFormula`, que manda sobre `sort`; `SortKey`), como COLUMNA
+  (`ListLayout.columns` es de `ColumnRef`: `ListColumn` o `FormulaRef`;
+  `TableCol` es lo que dibuja la tabla, `FormulaColumn` la de una fórmula;
+  al ponerla, tras los tipos, a la vista) y para FILTRAR
+  (`Query.formulaRanges`: `ValueRange` con mínimo y/o máximo). `FormulaBook`
+  (en el ViewModel, `formulaBook`): las fórmulas leídas y medidas con los
+  Pokémon del contexto (de cuánto a cuánto entre las especies, si son
+  enteros, el puesto de cada valor). Se crean y cambian en su editor
+  (`formula/{id}`, -1 nueva; `ui/formulas/FormulaScreens.kt`): el texto con
+  un teclado de stats, cuentas, funciones y otros datos (`FormulaKeys`), lo
+  que falla al momento, "Qué es cada cosa", ejemplos de un toque
+  (`FormulaExample`), el nombre; "Con los Pokémon de aquí" (`FormulaStats`:
+  histograma con lo que entra en el filtro en color, mínimo, mediana y
+  máximo, los 5 que más y los 5 que menos) y "En la lista" (como columna,
+  ordenar por ella y en qué sentido, "Que dé" desde/hasta con la barra y
+  las cifras, "Salen N de M"). Todo se guarda al salir (con un fallo,
+  pregunta). Desde: Ajustes ("Tus fórmulas", `formulas`), la hoja de ordenar
+  (primero, con el lápiz y "Nueva fórmula"), los filtros (Stats base → Tus
+  fórmulas: cada una como los rangos de los stats, con lápiz) y Columnas
+  ("Tus fórmulas"). De Claude: en la ficha del Pokémon, bajo el Total, lo
+  que da en cada una y su puesto ("232 · puesto 18 de 649"); la barra
+  rápida dice su valor; los números de las fórmulas no se repiten nunca
+  (`KEY_FORMULA_LAST`); al borrar una, se van su columna, su filtro y el
+  orden por ella.
 - LA BARRA DE ARRIBA Y EL BUSCADOR (suyo, 0.18.0, tras tres rondas de
   arreglos del campo de búsqueda: "Plantéalo diferente, ponme un botón arriba
   que es el buscador, al pulsar la barra de arriba se cambia a modo buscador,
@@ -1129,6 +1170,14 @@ banco de ideas.
   `BreedPlanner.plan`); en el ViewModel, `plans`, `breedItems`, `breedTimes`,
   `planResult` (el plan abierto, en segundo plano) y `addMine`.
   `ui/game/PlanScreen.kt` (la página y `AddMineDialog`).
+- Fórmulas (0.19.0): `model/Formula.kt` (`StatFormula`, `FormulaVar`,
+  `FormulaFn`, `Formula.compile`/`format`, `CompiledFormula`,
+  `FormulaError`, `FormulaBook`, `FormulaInfo`, `FormulaColumn`,
+  `ValueRange`, `FormulaStats`, `FormulaExample`); en `model/Columns.kt`,
+  `SortKey`, `ColumnRef`, `FormulaRef`, `TableCol`. `ui/formulas/`:
+  `FormulaScreens.kt` (la lista y el editor) y `FormulaBits.kt`
+  (`FormulaRangeControl`, `DecimalField`, `FormulaHistogram`,
+  `FormulaKeys`).
 - `ui/settings/SettingsScreen.kt`: Ajustes (`ContextPicker`: juego o
   generación, inicial y fósil).
 - `model/Battle.kt` (0.18.3): `Weather`, `BattleCond`, `Stages`, `BattleSetup`.
@@ -1142,6 +1191,16 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.19.0** (`versionCode` 49; se publicó antes como 48 y se rehízo
+  tras mirar las capturas: el ✓ en verde, no en rojo de fallo; la fórmula
+  nueva como columna tras los tipos, a la vista; de cuánto a cuánto, entre
+  las especies en todas partes; MENOR: tus fórmulas). Su petición (en
+  castellano): filtrar stats de forma más inteligente, combinar varios con
+  un mínimo, ordenar por una suma o por una fórmula suya (ver "TUS
+  FÓRMULAS"). De Claude: el teclado de stats, los fallos en palabras con
+  "¿querías decir...?", la vista previa con histograma y los que más y
+  menos, "Salen N de M", los ejemplos, las comparaciones y "si", y el puesto
+  en la ficha de cada Pokémon. Espera que la pruebe.
 - Versión **0.18.6** (`versionCode` 47; se publicó antes como 46 y se rehízo
   tras mirar las capturas: "Se puede entrenar" solo en Perla; ARREGLO). Su queja (en castellano):
   "Solo el golpe" y su inverso no daban el total; "un filtro y su inverso
@@ -1422,6 +1481,11 @@ banco de ideas.
 
 Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 
+- FÓRMULAS, lo que falta: usarlas también en los movimientos (potencia ×
+  precisión, PP...) y en los builds (stats de verdad a nivel 50 con sus IV y
+  EV: "Vel con Pañuelo"); variables de lo que aprende ("sabe Terremoto") y
+  de los tipos (cuántos le hacen ×2 de un tipo); ordenar por dos (empates);
+  compartir una fórmula en un texto; "puesto" también en la lista.
 - AJUSTES, lo que podría ir ahí: el modo claro u oscuro a mano; qué imagen se
   ve en las fichas (sprite, animado o arte) para todos; los tiempos de la cría
   (`BreedTimes`) por defecto; copia de seguridad de Tus Pokémon, builds y
@@ -1618,3 +1682,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.18.6 — todo filtro y su contrario dan el total (tachado es todo lo demás);
   en las zonas, "Se puede entrenar" aparte de los EVs; una prueba que lo
   comprueba con todos los filtros.
+- 0.19.0 — tus fórmulas: cuentas con los stats (At + Vel, máx(At, AtE) +
+  Vel...) para ordenar la lista, como columna y para filtrar (que lleguen a
+  tanto); editor con teclado de stats, fallos en palabras y vista previa;
+  en la ficha, lo que da cada una y el puesto.
