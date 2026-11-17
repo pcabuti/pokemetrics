@@ -286,3 +286,34 @@ class FormulaRankTest {
         assertEquals(species.count { it.speed > slowest } + 1, info.rank(slowest).first)
     }
 }
+
+/** La habilidad pedida en los filtros: también la oculta, solo la normal o solo la oculta (0.19.0). */
+class AbilityWayTest {
+    @Test
+    fun hiddenOrNot() {
+        val white = TestDex.white()
+        val roughSkin = TestDex.dex.abilitiesIn(5).first { it.n == "Piel Tosca" }.id
+        fun names(way: AbilityWay, no: Boolean = false) = Query(
+            abilities = if (no) Pick(no = setOf(roughSkin)) else Pick(setOf(roughSkin)),
+            abilityWay = way,
+        ).apply(white).map { it.name }.toSet()
+        // Garchomp la tiene oculta; Sharpedo, normal.
+        assertTrue(setOf("Garchomp", "Sharpedo").all { it in names(AbilityWay.ANY) })
+        assertTrue("Sharpedo" in names(AbilityWay.NORMAL) && "Garchomp" !in names(AbilityWay.NORMAL))
+        assertTrue("Garchomp" in names(AbilityWay.HIDDEN) && "Sharpedo" !in names(AbilityWay.HIDDEN))
+        // Tachada "solo como oculta": Sharpedo entra (no la tiene oculta), Garchomp no.
+        assertTrue("Sharpedo" in names(AbilityWay.HIDDEN, no = true) && "Garchomp" !in names(AbilityWay.HIDDEN, no = true))
+        // En la Gen 4 no hay ocultas: no filtra.
+        val g4 = TestDex.gen(4)
+        assertEquals(
+            Query(abilities = Pick(setOf(roughSkin))).apply(g4).map { it.id },
+            Query(abilities = Pick(setOf(roughSkin)), abilityWay = AbilityWay.HIDDEN).apply(g4).map { it.id },
+        )
+        // La ficha y su guardado.
+        val q = Query(abilities = Pick(setOf(roughSkin)), abilityWay = AbilityWay.HIDDEN)
+        assertTrue("Habilidad: solo como oculta" in q.activeFilters(TestDex.dex, 5, true).map { it.label })
+        assertTrue(q.activeFilters(TestDex.dex, 4, true).none { it.label.startsWith("Habilidad:") })
+        assertEquals(AbilityWay.HIDDEN, StateCodec.decodeQuery(StateCodec.encode(q)).abilityWay)
+        assertEquals(AbilityWay.ANY, FilterGroup.ABILITIES.clear(q).abilityWay)
+    }
+}

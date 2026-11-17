@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.data.GameJson
+import com.pokemetrics.app.model.AbilityWay
 import com.pokemetrics.app.model.AttackStyle
 import com.pokemetrics.app.model.Bounds
 import com.pokemetrics.app.model.Category
@@ -198,7 +199,7 @@ fun FiltersScreen(vm: DexViewModel, onFormula: (Int?) -> Unit = {}, onBack: () -
                         FilterGroup.STATS -> StatFilters(gen, mons, query, book, onFormula, update)
                         FilterGroup.DEFENSE -> DefenseFilters(d, gen, mons, query, update)
                         FilterGroup.EVOLUTION -> EvolutionFilters(query, update)
-                        FilterGroup.ABILITIES -> AbilityFilters(d, mons, query, update)
+                        FilterGroup.ABILITIES -> AbilityFilters(d, gen, game?.n, mons, query, update)
                         FilterGroup.MOVES -> MoveFilters(d, gen, hasGame, query, update)
                         FilterGroup.TRAINING -> TrainingFilters(d, gen, mons, query, update)
                         FilterGroup.BREEDING -> BreedingFilters(d, mons, query, update)
@@ -514,19 +515,32 @@ private fun EvolutionFilters(q: Query, update: Update) {
 }
 
 @Composable
-private fun AbilityFilters(d: Dex, mons: List<Mon>, q: Query, update: Update) {
+private fun AbilityFilters(d: Dex, gen: Int, gameName: String?, mons: List<Mon>, q: Query, update: Update) {
     val all = remember(mons) {
         mons.flatMap { it.abilities }.distinctBy { it.id }.map { it.id to it.name }
     }
     PickSearch(
         title = "Con alguna de estas",
-        hint = "También cuenta la oculta. Las tachadas: que no la tenga.",
+        hint = if (gen >= 5) "Las tachadas: que no la tenga. La oculta cuenta según lo de abajo." else "Las tachadas: que no la tenga.",
         placeholder = "Buscar una habilidad",
         pick = q.abilities,
         all = all,
         nameOf = { d.abilityName(it) },
         empty = "Ninguna se llama así.",
     ) { p -> update { it.copy(abilities = p(it.abilities)) } }
+    // Suyo, 0.19.0: "debo poder poner si permito o no oculta o solo oculta". Las ocultas, desde la Gen 5.
+    if (gen >= 5) {
+        FieldLabel(
+            "La oculta",
+            hint = "Cómo tiene que tenerla (y, las tachadas, cómo no)." +
+                if (gameName != null) " En $gameName, la oculta solo llega del Dream World o de eventos." else "",
+        )
+        Segmented(
+            AbilityWay.entries.map { it to it.label },
+            q.abilityWay,
+            Modifier.fillMaxWidth(),
+        ) { w -> update { it.copy(abilityWay = w) } }
+    }
 }
 
 /** Los que aprenden todos los movimientos pedidos y ninguno de los excluidos. */

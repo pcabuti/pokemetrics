@@ -80,6 +80,16 @@ class FilterComplementTest {
                 addAll(pick("color", dex.species.values.map { it.col }.distinct(), { it }) { q, p -> q.copy(colors = p) })
             }
             check("Pokémon, $where", Query(), options) { q -> mons.count { q.matches(it) } }
+            // Con la oculta, sin ella o solo ella (0.19.0): lo pedido y lo tachado, con las mismas.
+            if (gen >= 5) {
+                for (way in AbilityWay.entries) {
+                    check(
+                        "Pokémon, $where, habilidad ${way.name}",
+                        Query(abilityWay = way),
+                        pick("habilidad", dex.abilitiesIn(5).map { it.id }.take(60), { "$it" }) { q, p -> q.copy(abilities = p) },
+                    ) { q -> mons.count { q.matches(it) } }
+                }
+            }
             check("Pokémon con formas, $where", Query(showForms = true), options) { q -> mons.count { q.matches(it) } }
         }
     }

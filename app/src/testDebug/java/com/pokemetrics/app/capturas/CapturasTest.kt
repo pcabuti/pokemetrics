@@ -59,6 +59,7 @@ import com.pokemetrics.app.model.Hit
 import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.ListColumn
+import com.pokemetrics.app.model.AbilityWay
 import com.pokemetrics.app.model.FormulaExample
 import com.pokemetrics.app.model.FormulaRef
 import com.pokemetrics.app.model.SortKey
@@ -2069,6 +2070,17 @@ class CapturasTest {
         vm.updateQuery { it.sortedBy(SortKey.ByFormula(ratio), true) }
         screen { ListScreen(vm, {}, {}, {}, {}) }
         shot("179-lista-formula-decimales-letra-grande")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun filtrosHabilidadOculta() {
+        val vm = vm()
+        val roughSkin = vm.dex.value!!.abilitiesIn(5).first { it.n == "Piel Tosca" }.id
+        vm.updateQuery { it.copy(abilities = Pick(setOf(roughSkin)), abilityWay = AbilityWay.HIDDEN) }
+        screen { FiltersScreen(vm) {} }
+        compose.onNodeWithText("Habilidades").performClick()
+        shot("181-filtros-habilidad-oculta")
     }
 
     private companion object {

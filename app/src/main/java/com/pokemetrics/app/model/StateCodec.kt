@@ -91,6 +91,7 @@ object StateCodec {
         pickStrings("immuneTo", q.immuneTo)
         tri("x4", q.x4)
         pickInts("abilities", q.abilities)
+        put("abilityWay", q.abilityWay.name)
         pickInts("moves", q.moves)
         put("movesInGame", q.movesInGame)
         pickStrings("eggGroups", q.eggGroups)
@@ -161,6 +162,7 @@ object StateCodec {
             immuneTo = o.pickStrings("immuneTo"),
             x4 = o.tri("x4") ?: if (o.bool("hasX4") == true) true else null,
             abilities = o.pickInts("abilities"),
+            abilityWay = o.enumOf("abilityWay", AbilityWay.ANY),
             moves = o.pickInts("moves"),
             movesInGame = o.bool("movesInGame"),
             eggGroups = o.pickStrings("eggGroups"),

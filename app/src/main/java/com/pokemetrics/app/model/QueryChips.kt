@@ -116,6 +116,10 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean, book: FormulaBook 
         chips(FilterGroup.ABILITIES, abilities, { dex.abilityName(it) }, "Habilidad ", "Sin ", order = compareBy { dex.abilityName(it) }) { q, f ->
             q.copy(abilities = f(q.abilities))
         }
+        // Solo si filtra algo: con habilidades elegidas y en la Gen 5 (antes no hay ocultas).
+        if (gen >= 5 && abilities.isNotEmpty) {
+            abilityWay.chip?.let { add(FilterGroup.ABILITIES, it) { q -> q.copy(abilityWay = AbilityWay.ANY) } }
+        }
     }
     chips(FilterGroup.MOVES, moves, { dex.moveName(it) }, "Aprende ", "No aprende ", "y", compareBy { dex.moveName(it) }) { q, f ->
         q.copy(moves = f(q.moves))
@@ -181,7 +185,7 @@ enum class FilterGroup(val label: String) {
             STATS -> q.copy(ranges = ranges, styles = Pick(), formulaRanges = emptyMap())
             DEFENSE -> q.copy(ranges = ranges, weakTo = Pick(), resists = Pick(), immuneTo = Pick(), x4 = null)
             EVOLUTION -> q.copy(stages = Pick(), evoStates = Pick(), evolvesBy = Pick(), reachedBy = Pick())
-            ABILITIES -> q.copy(abilities = Pick())
+            ABILITIES -> q.copy(abilities = Pick(), abilityWay = AbilityWay.ANY)
             MOVES -> q.copy(moves = Pick(), movesInGame = null)
             BODY -> q.copy(ranges = ranges)
             ORIGIN -> q.copy(showForms = false, gens = Pick(), categories = Pick(), colors = Pick())

@@ -354,6 +354,15 @@ banco de ideas.
   tiene (como normal / oculta, de qué tipos, cuántos, de una sola familia),
   Qué hace (30 opciones curadas en tres grupos: qué hace, clima, cuándo
   actúa; al marcar, la lista de las que entran) y Generación.
+- LA OCULTA EN EL FILTRO DE HABILIDADES DE LOS POKÉMON (suyo, 0.19.0, pedido
+  mientras se hacía: "al seleccionar que aprenda una habilidad como filtro
+  en pokémons, debo poder poner si permito o no oculta o solo oculta"):
+  bajo "Con alguna de estas", "La oculta": Normal u oculta / Solo normal /
+  Solo oculta (`Query.abilityWay`, `AbilityWay`). Vale para las pedidas y
+  las tachadas (con las mismas: un filtro y su contrario siguen dando el
+  total). Solo en la Gen 5 (antes no hay ocultas: ni sale ni filtra); su
+  ficha, solo con alguna habilidad elegida. En Blanco, la nota de que la
+  oculta solo llega del Dream World o de eventos.
 - CÓMO FUNCIONA CADA HABILIDAD (suyo, 0.15.0: "A las habilidades les pasa lo
   mismo que les pasaba a la descripción del efecto de los movimientos. Es muy
   escueto y falta información. Asegúrate que todos los números salen... Todo
@@ -1191,13 +1200,14 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.19.0** (`versionCode` 49; se publicó antes como 48 y se rehízo
-  tras mirar las capturas: el ✓ en verde, no en rojo de fallo; la fórmula
-  nueva como columna tras los tipos, a la vista; de cuánto a cuánto, entre
-  las especies en todas partes; MENOR: tus fórmulas). Su petición (en
-  castellano): filtrar stats de forma más inteligente, combinar varios con
-  un mínimo, ordenar por una suma o por una fórmula suya (ver "TUS
-  FÓRMULAS"). De Claude: el teclado de stats, los fallos en palabras con
+- Versión **0.19.0** (`versionCode` 50; se publicó antes como 48 y 49 y se
+  rehízo tras mirar las capturas —el ✓ en verde, no en rojo de fallo; la
+  fórmula nueva como columna tras los tipos, a la vista; de cuánto a cuánto,
+  entre las especies en todas partes— y al añadir lo de la oculta; MENOR:
+  tus fórmulas). Su petición (en castellano): filtrar stats de forma más
+  inteligente, combinar varios con un mínimo, ordenar por una suma o por
+  una fórmula suya (ver "TUS FÓRMULAS"); a media ronda, la oculta en el
+  filtro de habilidades (ver "LA OCULTA EN EL FILTRO..."). De Claude: el teclado de stats, los fallos en palabras con
   "¿querías decir...?", la vista previa con histograma y los que más y
   menos, "Salen N de M", los ejemplos, las comparaciones y "si", y el puesto
   en la ficha de cada Pokémon. Espera que la pruebe.
@@ -1685,4 +1695,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - 0.19.0 — tus fórmulas: cuentas con los stats (At + Vel, máx(At, AtE) +
   Vel...) para ordenar la lista, como columna y para filtrar (que lleguen a
   tanto); editor con teclado de stats, fallos en palabras y vista previa;
-  en la ficha, lo que da cada una y el puesto.
+  en la ficha, lo que da cada una y el puesto. La habilidad pedida en los
+  filtros: con la oculta, solo normal o solo oculta.

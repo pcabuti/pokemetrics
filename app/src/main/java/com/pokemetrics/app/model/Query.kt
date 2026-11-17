@@ -19,6 +19,17 @@ enum class AttackStyle(val label: String, val short: String) {
     MIXED("Mixtos (se llevan 10 o menos)", "mixto"),
 }
 
+/**
+ * Cómo tiene que tener la habilidad pedida (suyo, 0.19.0: "debo poder poner
+ * si permito o no oculta o solo oculta"). Las ocultas existen desde la Gen 5:
+ * antes, esto no filtra.
+ */
+enum class AbilityWay(val label: String, val chip: String?) {
+    ANY("Normal u oculta", null),
+    NORMAL("Solo normal", "Habilidad: solo como normal"),
+    HIDDEN("Solo oculta", "Habilidad: solo como oculta"),
+}
+
 enum class GenderKind(val label: String) {
     BOTH("Macho y hembra"),
     MALE_ONLY("Solo macho"),
@@ -245,6 +256,8 @@ data class Query(
     val x4: Boolean? = null,
     // Habilidades
     val abilities: Pick<Int> = Pick(),
+    /** Cómo cuentan las pedidas y las tachadas: también la oculta, solo la normal o solo la oculta (Gen 5). */
+    val abilityWay: AbilityWay = AbilityWay.ANY,
     // Movimientos: aprende todos los pedidos y ninguno de los excluidos (en el juego, o en algún juego de la generación)
     val moves: Pick<Int> = Pick(),
     // Con juego: los pedidos, sin intercambios (todos se tienen con lo del juego); tachado, alguno solo intercambiando
@@ -354,7 +367,18 @@ data class Query(
         // Lo que no existe en la generación (habilidades hasta la 2, cría en la 1,
         // EVs de ahora hasta la 2) ni se enseña ni filtra; donde se puede poner,
         // un filtro y su contrario dan siempre el total (0.18.6).
-        if (gen >= 3 && !abilities.admitsAny(m.abilities.map { it.id })) return false
+        if (gen >= 3 && abilities.isNotEmpty) {
+            // Lo pedido y lo tachado, con las mismas: así un filtro y su contrario siguen dando el total.
+            val way = if (gen >= 5) abilityWay else AbilityWay.ANY
+            val ids = m.abilities.filter {
+                when (way) {
+                    AbilityWay.ANY -> true
+                    AbilityWay.NORMAL -> !it.hidden
+                    AbilityWay.HIDDEN -> it.hidden
+                }
+            }.map { it.id }
+            if (!abilities.admitsAny(ids)) return false
+        }
         if (moves.isNotEmpty && learn != null && !moves.admitsAll(learn.movesOf(m))) return false
         if (movesInGame != null && moves.yes.isNotEmpty() && inGame != null) {
             if (inGame.movesOf(m).containsAll(moves.yes) != movesInGame) return false
