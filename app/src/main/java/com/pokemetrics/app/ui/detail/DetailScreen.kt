@@ -62,6 +62,8 @@ import com.pokemetrics.app.model.Availability
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Mon
+import com.pokemetrics.app.model.Formula
+import com.pokemetrics.app.model.FormulaBook
 import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.PokeType
 import com.pokemetrics.app.model.Progress
@@ -114,6 +116,7 @@ fun DetailScreen(
     val learnsets by vm.learnsets.collectAsStateWithLifecycle()
     val version by vm.version.collectAsStateWithLifecycle()
     val routes by vm.learnerRoutes.collectAsStateWithLifecycle()
+    val book by vm.formulaBook.collectAsStateWithLifecycle()
     val d = dex
     val byId = remember(mons) { mons.associateBy { it.id } }
     val bySpecies = remember(mons) { mons.filter { !it.isForm }.associateBy { it.number } }
@@ -227,7 +230,7 @@ private fun DetailPage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Header(m) }
-        item { StatsCard(m) }
+        item { StatsCard(m, book) }
         if (changesAcrossGenerations(m)) item { ChangesCard(m, d) }
         item { MatchupCard(m) }
         if (m.gen >= 3 && m.abilities.isNotEmpty()) item { AbilitiesCard(m, d, onOpenAbility) }
@@ -400,7 +403,7 @@ private fun ShinyToggle(on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatsCard(m: Mon) {
+private fun StatsCard(m: Mon, book: FormulaBook) {
     Section("Stats base", subtitle = if (m.gen == 1) "En la Gen 1 hay un solo Especial (ataque y defensa)" else null) {
         val names = statLongNames(m.gen)
         statIndexes(m.gen).forEachIndexed { i, s -> StatBar(names[i], m.stats[s]) }
@@ -414,6 +417,43 @@ private fun StatsCard(m: Mon) {
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.End,
             )
+        }
+        // Tus fórmulas (0.19.0): lo que da y en qué puesto queda entre los de aquí.
+        val mine = book.formulas.mapNotNull { f -> book.info(f.id)?.let { info -> info.compiled.value(m)?.let { info to it } } }
+        if (mine.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            Text(
+                "Tus fórmulas",
+                Modifier.padding(bottom = 2.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            mine.forEach { (info, v) ->
+                val (place, of) = info.rank(v)
+                Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        info.formula.name,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        Formula.format(v),
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "puesto $place de $of",
+                        Modifier
+                            .padding(start = 10.dp)
+                            .width(112.dp),
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                    )
+                }
+            }
         }
     }
 }

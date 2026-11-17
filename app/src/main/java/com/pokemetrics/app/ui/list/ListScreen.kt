@@ -90,6 +90,8 @@ import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.model.ShownColumn
+import com.pokemetrics.app.model.FormulaBook
+import com.pokemetrics.app.model.SortKey
 import com.pokemetrics.app.model.StateCodec
 import com.pokemetrics.app.model.activeFilters
 import com.pokemetrics.app.model.cleared
@@ -103,7 +105,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 @Composable
-fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, onColumns: () -> Unit, onSettings: () -> Unit) {
+fun ListScreen(
+    vm: DexViewModel,
+    onOpen: (Int) -> Unit,
+    onFilters: () -> Unit,
+    onColumns: () -> Unit,
+    onSettings: () -> Unit,
+    /** Abrir una de tus fórmulas para cambiarla (null: una nueva). */
+    onFormula: (Int?) -> Unit = {},
+) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
@@ -111,6 +121,7 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
     val results by vm.results.collectAsStateWithLifecycle()
     val layout by vm.layout.collectAsStateWithLifecycle()
     val lastOpened by vm.lastOpened.collectAsStateWithLifecycle()
+    val book by vm.formulaBook.collectAsStateWithLifecycle()
 
     var showSort by remember { mutableStateOf(false) }
     val search = rememberTopSearch { s -> vm.updateQuery { it.copy(search = s) } }
@@ -118,12 +129,12 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
     val d = dex
     val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
     val hasGame = ctx.game != null
-    val chips = if (d != null) query.activeFilters(d, gen, hasGame) else emptyList()
+    val chips = if (d != null) query.activeFilters(d, gen, hasGame, book) else emptyList()
     val listState = rememberLazyListState()
 
     // Al cambiar el orden, los filtros o la búsqueda, la lista vuelve arriba
     // (pero no al volver de una ficha: ahí sigue donde estaba).
-    val listKey = "${query.sort}|${query.descending}|${query.search}|${chips.joinToString { it.label }}|$ctx"
+    val listKey = "${query.sortKey}|${query.descending}|${query.search}|${chips.joinToString { it.label }}|$ctx"
     var lastKey by rememberSaveable { mutableStateOf(listKey) }
     LaunchedEffect(listKey) {
         if (listKey != lastKey) {
@@ -198,15 +209,16 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
                 Table(
                     dex = d,
                     results = results,
-                    shown = layout.shown(gen, hasGame, query.sort),
+                    shown = layout.shown(gen, hasGame, query.sortKey, book),
                     bars = layout.bars,
                     gen = gen,
-                    sort = query.sort,
+                    sort = query.sortKey,
+                    book = book,
                     descending = query.descending,
                     listState = listState,
                     highlighted = lastOpened,
                     hasFilters = chips.isNotEmpty() || query.search.isNotEmpty(),
-                    onSort = vm::sortBy,
+                    onSort = { key -> vm.sortBy(key) },
                     onEditColumns = onColumns,
                     onClearFilters = {
                         vm.updateQuery { it.cleared().copy(search = "") }
@@ -223,7 +235,12 @@ fun ListScreen(vm: DexViewModel, onOpen: (Int) -> Unit, onFilters: () -> Unit, o
             gen = gen,
             hasGame = hasGame,
             query = query,
-            onPick = { metric, desc -> vm.updateQuery { it.copy(sort = metric, descending = desc) } },
+            book = book,
+            onPick = { key, desc -> vm.updateQuery { it.sortedBy(key, desc) } },
+            onFormula = { id ->
+                showSort = false
+                onFormula(id)
+            },
             onDismiss = { showSort = false },
         )
     }
@@ -266,12 +283,13 @@ private fun Table(
     shown: List<ShownColumn>,
     bars: Boolean,
     gen: Int,
-    sort: Metric,
+    sort: SortKey,
+    book: FormulaBook,
     descending: Boolean,
     listState: LazyListState,
     highlighted: Int?,
     hasFilters: Boolean,
-    onSort: (Metric) -> Unit,
+    onSort: (SortKey) -> Unit,
     onEditColumns: (() -> Unit)?,
     onClearFilters: () -> Unit,
     onOpen: (Int) -> Unit,
@@ -294,7 +312,7 @@ private fun Table(
                 Box(Modifier.fillMaxSize()) {
                     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                         itemsIndexed(results, key = { _, m -> m.id }) { i, m ->
-                            val number = if (sort == Metric.REGIONAL && m.regional != null) m.regional else m.number
+                            val number = if (sort == SortKey.ByMetric(Metric.REGIONAL) && m.regional != null) m.regional else m.number
                             TableRow(
                                 m, dex, columns, sizes, number, bars,
                                 striped = i % 2 == 1,
@@ -306,7 +324,7 @@ private fun Table(
                     FastScroller(
                         state = listState,
                         count = results.size,
-                        label = { i -> results.getOrNull(i)?.let { bubbleLabel(it, sort, gen, dex) } ?: "" },
+                        label = { i -> results.getOrNull(i)?.let { bubbleLabel(it, sort, gen, dex, book) } ?: "" },
                         modifier = Modifier.matchParentSize(),
                     )
                 }
@@ -330,6 +348,11 @@ private fun Table(
 }
 
 /** Lo que dice la bombolla de la barra rápida: aquello por lo que está ordenada la lista. */
+private fun bubbleLabel(m: Mon, key: SortKey, gen: Int, dex: Dex, book: FormulaBook): String = when (key) {
+    is SortKey.ByFormula -> book.column(key.id)?.let { "${it.headerIn(gen)} ${it.cell(m, dex).text}" } ?: m.name
+    is SortKey.ByMetric -> bubbleLabel(m, key.metric, gen, dex)
+}
+
 private fun bubbleLabel(m: Mon, sort: Metric, gen: Int, dex: Dex): String = when (sort) {
     Metric.NAME -> m.name.take(1).uppercase()
     Metric.NATIONAL -> m.number.toString().padStart(3, '0')
@@ -390,6 +413,7 @@ fun ListCopyScreen(vm: DexViewModel, initial: Query, onBack: () -> Unit, onOpen:
     val mons by vm.mons.collectAsStateWithLifecycle()
     val layout by vm.layout.collectAsStateWithLifecycle()
     val lastOpened by vm.lastOpened.collectAsStateWithLifecycle()
+    val book by vm.formulaBook.collectAsStateWithLifecycle()
     // Lo suyo, aparte del de la sección (y que sigue al volver de una ficha).
     var encoded by rememberSaveable { mutableStateOf(StateCodec.encode(initial)) }
     val query = remember(encoded) { StateCodec.decodeQuery(encoded) }
@@ -401,8 +425,8 @@ fun ListCopyScreen(vm: DexViewModel, initial: Query, onBack: () -> Unit, onOpen:
     val d = dex
     val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
     val hasGame = ctx.game != null
-    val chips = if (d != null) query.activeFilters(d, gen, hasGame) else emptyList()
-    val results = remember(mons, query) { query.apply(mons) }
+    val chips = if (d != null) query.activeFilters(d, gen, hasGame, book) else emptyList()
+    val results = remember(mons, query, book) { query.apply(mons, book = book) }
     val listState = rememberLazyListState()
 
     // Al volver de una ficha, el último que miraste, a la vista y resaltado un momento.
@@ -470,20 +494,16 @@ fun ListCopyScreen(vm: DexViewModel, initial: Query, onBack: () -> Unit, onOpen:
                 Table(
                     dex = d,
                     results = results,
-                    shown = layout.shown(gen, hasGame, query.sort),
+                    shown = layout.shown(gen, hasGame, query.sortKey, book),
                     bars = layout.bars,
                     gen = gen,
-                    sort = query.sort,
+                    sort = query.sortKey,
+                    book = book,
                     descending = query.descending,
                     listState = listState,
                     highlighted = lastOpened,
                     hasFilters = chips.isNotEmpty(),
-                    onSort = { metric ->
-                        update {
-                            if (it.sort == metric) it.copy(descending = !it.descending)
-                            else it.copy(sort = metric, descending = metric.descByDefault)
-                        }
-                    },
+                    onSort = { key -> update { it.toggledSort(key) } },
                     onEditColumns = null,
                     onClearFilters = { update { it.cleared() } },
                     onOpen = { id ->
@@ -500,7 +520,9 @@ fun ListCopyScreen(vm: DexViewModel, initial: Query, onBack: () -> Unit, onOpen:
             gen = gen,
             hasGame = hasGame,
             query = query,
-            onPick = { metric, desc -> update { it.copy(sort = metric, descending = desc) } },
+            book = book,
+            onPick = { key, desc -> update { it.sortedBy(key, desc) } },
+            onFormula = null,
             onDismiss = { showSort = false },
         )
     }

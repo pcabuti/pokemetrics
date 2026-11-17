@@ -52,6 +52,8 @@ import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.Mon
 import com.pokemetrics.app.model.Phase
 import com.pokemetrics.app.model.ShownColumn
+import com.pokemetrics.app.model.SortKey
+import com.pokemetrics.app.model.TableCol
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.TypeDot
 import com.pokemetrics.app.model.abbr
@@ -92,7 +94,7 @@ class TableSizes(fontScale: Float) {
 /** Una columna tal como se dibuja: con su ancho ya repartido. */
 @Immutable
 data class TableColumn(
-    val column: ListColumn,
+    val column: TableCol,
     val width: Dp,
     /** Es por la que se ordena (se tiñe). */
     val sorted: Boolean,
@@ -104,22 +106,22 @@ data class TableColumn(
  * Los anchos de las columnas en [available] de pantalla: si sobra sitio, se
  * reparte entre todas (las cifras siguen alineadas a la derecha de cada una).
  */
-fun tableColumns(shown: List<ShownColumn>, sort: Metric, available: Dp, sizes: TableSizes): List<TableColumn> {
+fun tableColumns(shown: List<ShownColumn>, sort: SortKey, available: Dp, sizes: TableSizes): List<TableColumn> {
     val sum = shown.sumOf { it.column.width } * sizes.scale
     // 1 dp de margen por columna: al redondear a píxeles, que no sobre ni uno
     // (si sobrara, la tabla se deslizaría un pelo sin motivo).
     val room = (available - sizes.lead - TableEnd).value - shown.size
     val stretch = if (sum > 0f && room > sum) room / sum else 1f
     return shown.map { s ->
-        TableColumn(s.column, (s.column.width * sizes.scale * stretch).dp, s.column.sort == sort, s.extra)
+        TableColumn(s.column, (s.column.width * sizes.scale * stretch).dp, s.column.sortKey == sort, s.extra)
     }
 }
 
 /** Cuánto ocupa la tabla entera (para saber si cabe sin deslizar). */
-fun tableWidth(columns: List<ListColumn>, sizes: TableSizes): Dp =
+fun tableWidth(columns: List<TableCol>, sizes: TableSizes): Dp =
     sizes.lead + (columns.sumOf { it.width } * sizes.scale).dp + TableEnd
 
-private fun ListColumn.alignEnd(): Boolean = kind == CellKind.NUMBER || kind == CellKind.STAT
+private fun TableCol.alignEnd(): Boolean = kind == CellKind.NUMBER || kind == CellKind.STAT
 
 /**
  * La raya entre lo fijo y lo que se desliza: solo se ve cuando ya se ha
@@ -148,10 +150,10 @@ fun TableHeader(
     columns: List<TableColumn>,
     sizes: TableSizes,
     gen: Int,
-    sort: Metric,
+    sort: SortKey,
     descending: Boolean,
     scroll: ScrollState,
-    onSort: (Metric) -> Unit,
+    onSort: (SortKey) -> Unit,
     /** null: sin el botón de las columnas (en una copia de la lista, las columnas son las de la sección). */
     onEditColumns: (() -> Unit)?,
 ) {
@@ -183,13 +185,15 @@ fun TableHeader(
         }
         Spacer(Modifier.width(LeadGap))
         Row(Modifier.width(sizes.name).fillMaxHeight()) {
-            val byNumber = sort == Metric.NATIONAL || sort == Metric.REGIONAL
+            val regional = SortKey.ByMetric(Metric.REGIONAL)
+            val byNumber = sort == SortKey.ByMetric(Metric.NATIONAL) || sort == regional
             LeadLabel(
-                if (sort == Metric.REGIONAL) "Reg." else "Nº",
+                if (sort == regional) "Reg." else "Nº",
                 sorted = byNumber,
                 descending = descending,
-            ) { onSort(if (byNumber) sort else Metric.NATIONAL) }
-            LeadLabel("Nombre", sorted = sort == Metric.NAME, descending = descending) { onSort(Metric.NAME) }
+            ) { onSort(if (byNumber) sort else SortKey.ByMetric(Metric.NATIONAL)) }
+            val byName = SortKey.ByMetric(Metric.NAME)
+            LeadLabel("Nombre", sorted = sort == byName, descending = descending) { onSort(byName) }
         }
         Spacer(Modifier.width(LeadGap))
         Boundary(scroll)
@@ -225,8 +229,8 @@ private fun LeadLabel(text: String, sorted: Boolean, descending: Boolean, onClic
 }
 
 @Composable
-private fun HeaderCell(c: TableColumn, gen: Int, descending: Boolean, onSort: (Metric) -> Unit) {
-    val sort = c.column.sort
+private fun HeaderCell(c: TableColumn, gen: Int, descending: Boolean, onSort: (SortKey) -> Unit) {
+    val sort = c.column.sortKey
     Box(
         Modifier
             .width(c.width)

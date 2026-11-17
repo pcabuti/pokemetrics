@@ -58,6 +58,11 @@ import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.Hit
 import com.pokemetrics.app.model.LearnWay
 import com.pokemetrics.app.model.Metric
+import com.pokemetrics.app.model.ListColumn
+import com.pokemetrics.app.model.FormulaExample
+import com.pokemetrics.app.model.FormulaRef
+import com.pokemetrics.app.model.SortKey
+import com.pokemetrics.app.model.ValueRange
 import com.pokemetrics.app.model.MoveCategory
 import com.pokemetrics.app.model.MoveFeature
 import com.pokemetrics.app.model.MoveSort
@@ -88,6 +93,8 @@ import com.pokemetrics.app.ui.builds.NatureGrid
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
+import com.pokemetrics.app.ui.formulas.FormulaScreen
+import com.pokemetrics.app.ui.formulas.FormulasScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListCopyScreen
@@ -1958,6 +1965,110 @@ class CapturasTest {
         waitZones(vm)
         screen { GameScreen(vm, {}, {}, {}) }
         shot("137-zonas-perla-velocidad-letra-grande")
+    }
+
+    // ---- Tus fórmulas (0.19.0)
+
+    /** Tres fórmulas guardadas, como las haría él; devuelve la de At + Vel. */
+    private fun withFormulas(vm: DexViewModel): Int {
+        val sweeper = vm.saveFormula(null, "At+Vel", "At + Vel")
+        vm.saveFormula(null, "Muro", "PS + Df + DfE")
+        vm.saveFormula(null, "≥100", FormulaExample.HUNDREDS.text)
+        waitBook(vm, 3)
+        return sweeper
+    }
+
+    /** Espera a que las fórmulas estén medidas con los Pokémon de aquí. */
+    private fun waitBook(vm: DexViewModel, count: Int) {
+        val end = System.currentTimeMillis() + 20_000
+        while (vm.formulaBook.value.formulas.size < count && System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(25)
+        }
+    }
+
+    @Test
+    fun listaPorFormula() {
+        val vm = vm()
+        val id = withFormulas(vm)
+        vm.updateLayout { it.toggle(FormulaRef(id)) }
+        vm.updateQuery { it.sortedBy(SortKey.ByFormula(id), true).copy(formulaRanges = mapOf(id to ValueRange(min = 250.0))) }
+        screen { ListScreen(vm, {}, {}, {}, {}) }
+        shot("173-lista-ordenada-por-formula")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun formulaEditor() {
+        val vm = vm()
+        val id = withFormulas(vm)
+        vm.updateQuery { it.copy(formulaRanges = mapOf(id to ValueRange(min = 200.0))) }
+        screen { FormulaScreen(vm, id, {}, {}) }
+        shot("174-formula-editor")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun formulaNuevaConFallo() {
+        val vm = vm()
+        screen { FormulaScreen(vm, null, {}, {}) }
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("máx(At, AtE) + Velo")
+        compose.onNodeWithText("Qué es cada cosa").performClick()
+        shot("175-formula-nueva-con-fallo")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun filtrosConFormula() {
+        val vm = vm()
+        val id = withFormulas(vm)
+        vm.updateQuery { it.copy(formulaRanges = mapOf(id to ValueRange(min = 250.0))) }
+        screen { FiltersScreen(vm) {} }
+        compose.onNodeWithText("Stats base").performClick()
+        compose.onNodeWithText("At+Vel").performClick()
+        shot("176-filtros-formula")
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun tusFormulas() {
+        val vm = vm()
+        val id = withFormulas(vm)
+        vm.updateLayout { it.toggle(FormulaRef(id)) }
+        vm.updateQuery { it.sortedBy(SortKey.ByFormula(id), true).copy(formulaRanges = mapOf(id to ValueRange(min = 250.0))) }
+        screen { FormulasScreen(vm, {}, {}) }
+        shot("177-tus-formulas")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun columnasConFormulas() {
+        val vm = vm()
+        val id = withFormulas(vm)
+        vm.updateLayout { it.toggle(FormulaRef(id)) }
+        screen { ColumnsScreen(vm) {} }
+        shot("178-columnas-con-formulas")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun fichaConFormulas() {
+        val vm = vm()
+        withFormulas(vm)
+        screen { DetailScreen(vm, 445, {}, {}) }
+        shot("180-ficha-garchomp-con-formulas")
+    }
+
+    @Test
+    @Config(qualifiers = DARK, fontScale = 1.3f)
+    fun listaFormulaDecimalesLetraGrande() {
+        val vm = vm()
+        val ratio = vm.saveFormula(null, "At/AtE", "At / AtE")
+        waitBook(vm, 1)
+        vm.updateLayout { it.copy(columns = listOf(ListColumn.TYPES, ListColumn.ATTACK, ListColumn.SP_ATTACK, FormulaRef(ratio))) }
+        vm.updateQuery { it.sortedBy(SortKey.ByFormula(ratio), true) }
+        screen { ListScreen(vm, {}, {}, {}, {}) }
+        shot("179-lista-formula-decimales-letra-grande")
     }
 
     private companion object {

@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Palette
@@ -66,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.data.GameJson
@@ -98,6 +101,9 @@ import com.pokemetrics.app.model.cleared
 import com.pokemetrics.app.model.decimal
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.components.FieldLabel
+import com.pokemetrics.app.model.FormulaBook
+import com.pokemetrics.app.model.ValueRange
+import com.pokemetrics.app.ui.formulas.FormulaRangeControl
 import com.pokemetrics.app.ui.components.MedalTrack
 import com.pokemetrics.app.ui.components.Pills
 import com.pokemetrics.app.ui.components.RangeBar
@@ -119,12 +125,13 @@ private typealias Update = ((Query) -> Query) -> Unit
  * momento; abajo, cuántos Pokémon quedan.
  */
 @Composable
-fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
+fun FiltersScreen(vm: DexViewModel, onFormula: (Int?) -> Unit = {}, onBack: () -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val mons by vm.mons.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
+    val book by vm.formulaBook.collectAsStateWithLifecycle()
     val d = dex ?: return
     val gen = ctx.effectiveGen(d)
     val game = ctx.game?.let { d.games[it] }
@@ -132,7 +139,7 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
     val update: Update = vm::updateQuery
 
     val groups = FilterGroup.entries.filter { it.availableIn(gen, hasGame) }
-    val chips = query.activeFilters(d, gen, hasGame)
+    val chips = query.activeFilters(d, gen, hasGame, book)
     // Las secciones abiertas (sus nombres, separados por comas: así se guarda solo).
     var open by rememberSaveable { mutableStateOf("") }
     val openSet = open.split(',').filter { it.isNotEmpty() }.toSet()
@@ -188,7 +195,7 @@ fun FiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                     when (g) {
                         FilterGroup.GAME -> GameFilters(game, mons, query, update)
                         FilterGroup.TYPES -> TypeFilters(d, gen, query, update)
-                        FilterGroup.STATS -> StatFilters(gen, mons, query, update)
+                        FilterGroup.STATS -> StatFilters(gen, mons, query, book, onFormula, update)
                         FilterGroup.DEFENSE -> DefenseFilters(d, gen, mons, query, update)
                         FilterGroup.EVOLUTION -> EvolutionFilters(query, update)
                         FilterGroup.ABILITIES -> AbilityFilters(d, mons, query, update)
@@ -384,7 +391,7 @@ private fun TypeFilters(d: Dex, gen: Int, q: Query, update: Update) {
 }
 
 @Composable
-private fun StatFilters(gen: Int, mons: List<Mon>, q: Query, update: Update) {
+private fun StatFilters(gen: Int, mons: List<Mon>, q: Query, book: FormulaBook, onFormula: (Int?) -> Unit, update: Update) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val metrics = listOf(
         Metric.TOTAL, Metric.HP, Metric.ATTACK, Metric.DEFENSE,
@@ -392,6 +399,26 @@ private fun StatFilters(gen: Int, mons: List<Mon>, q: Query, update: Update) {
     ).filter { it.availableIn(gen, false) }
     metrics.forEach { m ->
         RangeRow(m, gen, mons, q, open == m.name, onOpen = { open = if (open == m.name) null else m.name }, update = update)
+    }
+    // Tus fórmulas (suyo, 0.19.0: "combinar varios stats, y que lleguen mínimo a tanto").
+    FieldLabel(
+        "Tus fórmulas",
+        hint = "Varios stats juntos, como quieras, y hasta dónde tienen que llegar: At + Vel desde 200, máx(At, AtE) + Vel…",
+    )
+    book.formulas.filter { book.has(it.id) }.forEach { f ->
+        val key = "f${f.id}"
+        FormulaRangeRow(f.id, book, q, open == key, onOpen = { open = if (open == key) null else key }, onEdit = { onFormula(f.id) }, update = update)
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clickable { onFormula(null) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(8.dp))
+        Text("Nueva fórmula", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     }
     FieldLabel(
         "Estilo de ataque",
@@ -797,6 +824,84 @@ private fun RangeRow(
                 Text(format(hi), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+/**
+ * Una de tus fórmulas, plegada como los rangos de los stats: su nombre y lo
+ * puesto ("≥ 200" o "Cualquiera"); abierta, la barra y las dos cifras, y
+ * cuántos quedan. El lápiz la abre para cambiarla.
+ */
+@Composable
+private fun FormulaRangeRow(
+    id: Int,
+    book: FormulaBook,
+    q: Query,
+    open: Boolean,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    update: Update,
+) {
+    val info = book.info(id) ?: return
+    val current = q.formulaRanges[id] ?: ValueRange()
+    val active = !current.isEmpty
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clickable(onClick = onOpen),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(info.formula.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    info.formula.text,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                current.text(),
+                style = MaterialTheme.typography.bodyMedium.tabular(),
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            if (active) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = "Quitar",
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .clickable { update { it.copy(formulaRanges = it.formulaRanges - id) } }
+                        .padding(6.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.Filled.Edit,
+                contentDescription = "Cambiar la fórmula",
+                modifier = Modifier
+                    .padding(start = 2.dp)
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onEdit)
+                    .padding(6.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val lo = info.lo
+        val hi = info.hi
+        if (open && lo != null && hi != null) {
+            FormulaRangeControl(lo, hi, info.decimals, current) { r ->
+                update { if (r.isEmpty) it.copy(formulaRanges = it.formulaRanges - id) else it.copy(formulaRanges = it.formulaRanges + (id to r)) }
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

@@ -61,6 +61,7 @@ object StateCodec {
 
     fun encode(q: Query): String = buildJsonObject {
         put("sort", q.sort.name)
+        put("sortFormula", q.sortFormula)
         put("descending", q.descending)
         put("showForms", q.showForms)
         pickEnums("phases", q.phases)
@@ -75,6 +76,15 @@ object StateCodec {
         pickEnums("evolvesBy", q.evolvesBy)
         pickEnums("reachedBy", q.reachedBy)
         put("ranges", JsonObject(q.ranges.entries.associate { (m, b) -> m.name to ints(listOf(b.min, b.max)) }))
+        // Tus fórmulas: [número, mínimo o null, máximo o null].
+        put(
+            "formulaRanges",
+            JsonArray(
+                q.formulaRanges.entries.filter { !it.value.isEmpty }.map { (id, r) ->
+                    JsonArray(listOf(JsonPrimitive(id), JsonPrimitive(r.min), JsonPrimitive(r.max)))
+                },
+            ),
+        )
         pickEnums("styles", q.styles)
         pickStrings("weakTo", q.weakTo)
         pickStrings("resists", q.resists)
@@ -115,6 +125,7 @@ object StateCodec {
         val phases = o.pickEnums<Phase>("phases").let { Pick(it.yes, it.no + oldNo).normalized() }
         return Query(
             sort = o.enumOf("sort", d.sort),
+            sortFormula = o.int("sortFormula"),
             descending = o.bool("descending") ?: d.descending,
             showForms = o.bool("showForms") ?: d.showForms,
             phases = phases,
@@ -135,6 +146,13 @@ object StateCodec {
                 val pair = runCatching { v.jsonArray.mapNotNull { it.jsonPrimitive.intOrNull } }.getOrNull()
                 if (pair == null || pair.size != 2) null else m to Bounds(pair[0], pair[1])
             }?.toMap().orEmpty(),
+            formulaRanges = o.list("formulaRanges").mapNotNull { el ->
+                val a = el as? JsonArray ?: return@mapNotNull null
+                val id = (a.getOrNull(0) as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+                val min = (a.getOrNull(1) as? JsonPrimitive)?.doubleOrNull
+                val max = (a.getOrNull(2) as? JsonPrimitive)?.doubleOrNull
+                ValueRange(min, max).takeIf { !it.isEmpty }?.let { id to it }
+            }.toMap(),
             styles = o.pickEnums<AttackStyle>("styles").let { p ->
                 o.enumOrNull<AttackStyle>("style")?.let { Pick(p.yes + it, p.no) } ?: p
             },
@@ -154,9 +172,41 @@ object StateCodec {
         )
     }
 
+    /** Tus fórmulas (0.19.0): número, nombre y lo que calcula. */
+    fun encodeFormulas(list: List<StatFormula>): String = JsonArray(
+        list.map { f ->
+            buildJsonObject {
+                put("id", f.id)
+                put("name", f.name)
+                put("text", f.text)
+            }
+        },
+    ).toString()
+
+    fun decodeFormulas(text: String?): List<StatFormula> {
+        val list = runCatching { text?.let { Json.parseToJsonElement(it) as? JsonArray } }.getOrNull() ?: return emptyList()
+        return list.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o.int("id") ?: return@mapNotNull null
+            val t = o.string("text")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            StatFormula(id, o.string("name")?.takeIf { it.isNotBlank() } ?: StatFormula.defaultName(t), t)
+        }.distinctBy { it.id }
+    }
+
     fun encode(l: ListLayout): String = buildJsonObject {
         // En orden: es el de las columnas en la lista.
-        put("columns", JsonArray(l.columns.map { JsonPrimitive(it.name) }))
+        put(
+            "columns",
+            JsonArray(
+                l.columns.map { c ->
+                    when (c) {
+                        is ListColumn -> JsonPrimitive(c.name)
+                        // Tus fórmulas, por su número (0.19.0).
+                        is FormulaRef -> JsonPrimitive("f:${c.id}")
+                    }
+                },
+            ),
+        )
         put("bars", l.bars)
     }.toString()
 
@@ -165,8 +215,9 @@ object StateCodec {
         val d = ListLayout()
         val columns = (o["columns"] as? JsonArray)?.let { list ->
             list.mapNotNull { el ->
-                val name = (el as? JsonPrimitive)?.contentOrNull
-                ListColumn.entries.firstOrNull { it.name == name }
+                val name = (el as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                if (name.startsWith("f:")) name.removePrefix("f:").toIntOrNull()?.let { FormulaRef(it) }
+                else ListColumn.entries.firstOrNull { it.name == name }
             }.distinct()
         }
         return ListLayout(columns = columns ?: d.columns, bars = o.bool("bars") ?: d.bars)

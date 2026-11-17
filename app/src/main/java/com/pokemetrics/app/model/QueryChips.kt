@@ -41,7 +41,7 @@ internal fun <Q, T> pickChips(
     }
 }
 
-fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter> {
+fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean, book: FormulaBook = FormulaBook.EMPTY): List<ActiveFilter> {
     val out = ArrayList<ActiveFilter>()
     fun add(group: FilterGroup, label: String, remove: (Query) -> Query) {
         out += ActiveFilter(label, group, remove)
@@ -101,6 +101,12 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
         }
         add(metric.filterGroup(), text) { it.copy(ranges = it.ranges - metric) }
     }
+    // Tus fórmulas (las que ya no están no filtran ni salen).
+    for ((id, r) in formulaRanges.entries.sortedBy { it.key }) {
+        val name = book.name(id) ?: continue
+        if (r.isEmpty) continue
+        add(FilterGroup.STATS, "$name ${r.text()}") { it.copy(formulaRanges = it.formulaRanges - id) }
+    }
     chips(FilterGroup.STATS, styles, { it.short }, "Ataque ", "Ataque no ", order = byOrdinal()) { q, f -> q.copy(styles = f(q.styles)) }
     chips(FilterGroup.DEFENSE, weakTo, ::typeName, "Débil a ", "No débil a ", order = typeOrder) { q, f -> q.copy(weakTo = f(q.weakTo)) }
     chips(FilterGroup.DEFENSE, resists, ::typeName, "Resiste ", "No resiste ", "y", typeOrder) { q, f -> q.copy(resists = f(q.resists)) }
@@ -140,7 +146,7 @@ fun Query.activeFilters(dex: Dex, gen: Int, hasGame: Boolean): List<ActiveFilter
 }
 
 /** La misma búsqueda y orden, sin ningún filtro. */
-fun Query.cleared(): Query = Query(search = search, sort = sort, descending = descending)
+fun Query.cleared(): Query = Query(search = search, sort = sort, sortFormula = sortFormula, descending = descending)
 
 /**
  * Las secciones de la pantalla de filtros, en su orden: lo que hay puesto en
@@ -172,7 +178,7 @@ enum class FilterGroup(val label: String) {
         return when (this) {
             GAME -> q.copy(progress = null, phases = Pick(), regional = null)
             TYPES -> q.copy(types = Pick(), typesAll = false, typeCount = null)
-            STATS -> q.copy(ranges = ranges, styles = Pick())
+            STATS -> q.copy(ranges = ranges, styles = Pick(), formulaRanges = emptyMap())
             DEFENSE -> q.copy(ranges = ranges, weakTo = Pick(), resists = Pick(), immuneTo = Pick(), x4 = null)
             EVOLUTION -> q.copy(stages = Pick(), evoStates = Pick(), evolvesBy = Pick(), reachedBy = Pick())
             ABILITIES -> q.copy(abilities = Pick())

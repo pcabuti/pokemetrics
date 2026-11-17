@@ -25,7 +25,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +66,9 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokemetrics.app.model.ColumnGroup
 import com.pokemetrics.app.model.ColumnPreset
+import com.pokemetrics.app.model.ColumnRef
+import com.pokemetrics.app.model.FormulaRef
+import com.pokemetrics.app.model.SortKey
 import com.pokemetrics.app.model.ListColumn
 import com.pokemetrics.app.model.ListLayout
 import com.pokemetrics.app.model.MAX_GEN
@@ -73,12 +78,16 @@ import com.pokemetrics.app.ui.components.Pill
 import com.pokemetrics.app.ui.list.TableSizes
 import com.pokemetrics.app.ui.list.tableWidth
 
-/** Qué columnas tiene la lista y en qué orden. Los cambios se ven al momento. */
+/**
+ * Qué columnas tiene la lista y en qué orden (también tus fórmulas, 0.19.0;
+ * [onFormula]: abrir una, o null para una nueva). Los cambios se ven al momento.
+ */
 @Composable
-fun ColumnsScreen(vm: DexViewModel, onBack: () -> Unit) {
+fun ColumnsScreen(vm: DexViewModel, onFormula: (Int?) -> Unit = {}, onBack: () -> Unit) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val layout by vm.layout.collectAsStateWithLifecycle()
+    val book by vm.formulaBook.collectAsStateWithLifecycle()
     val d = dex
     val gen = if (d != null) ctx.effectiveGen(d) else MAX_GEN
     val hasGame = ctx.game != null
@@ -127,8 +136,8 @@ fun ColumnsScreen(vm: DexViewModel, onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ColumnPreset.entries.filter { !it.needsGame || hasGame }.forEach { p ->
-                        Pill(p.label, selected = layout.columns == p.columns) {
-                            vm.updateLayout { it.copy(columns = p.columns) }
+                        Pill(p.label, selected = layout.fixed == p.columns) {
+                            vm.updateLayout { it.withPreset(p.columns) }
                         }
                     }
                 }
@@ -136,7 +145,7 @@ fun ColumnsScreen(vm: DexViewModel, onBack: () -> Unit) {
 
             item {
                 Title("En la lista, por este orden")
-                val shown = layout.shown(gen, hasGame, Metric.NATIONAL).map { it.column }
+                val shown = layout.shown(gen, hasGame, SortKey.ByMetric(Metric.NATIONAL), book).map { it.column }
                 Hint(
                     when {
                         shown.isEmpty() -> "Ninguna: la lista enseña solo quién es cada uno."
@@ -148,8 +157,24 @@ fun ColumnsScreen(vm: DexViewModel, onBack: () -> Unit) {
             item {
                 OrderedColumns(
                     columns = layout.columns,
-                    gen = gen,
-                    hasGame = hasGame,
+                    header = { c ->
+                        when (c) {
+                            is ListColumn -> c.headerIn(gen)
+                            is FormulaRef -> book.name(c.id) ?: "?"
+                        }
+                    },
+                    label = { c ->
+                        when (c) {
+                            is ListColumn -> c.labelIn(gen)
+                            is FormulaRef -> book.info(c.id)?.formula?.text ?: "Fórmula borrada"
+                        }
+                    },
+                    note = { c ->
+                        when (c) {
+                            is ListColumn -> c.unavailableNote(gen, hasGame)
+                            is FormulaRef -> if (book.has(c.id)) "Tu fórmula" else "Ya no existe"
+                        }
+                    },
                     onMove = { from, to -> vm.updateLayout { it.move(from, to) } },
                     onRemove = { c -> vm.updateLayout { it.toggle(c) } },
                 )
@@ -174,6 +199,53 @@ fun ColumnsScreen(vm: DexViewModel, onBack: () -> Unit) {
                     Switch(checked = layout.bars, onCheckedChange = null)
                 }
                 HorizontalDivider()
+            }
+
+            // Tus fórmulas (0.19.0): cada una, una columna más.
+            item(key = "g-formulas") { Title("Tus fórmulas") }
+            val formulas = book.formulas.filter { book.has(it.id) }
+            if (formulas.isEmpty()) {
+                item(key = "formulas-hint") {
+                    Hint("Una cuenta con los stats que quieras (At + Vel, máx(At, AtE) + Vel…) como columna, para ordenar y filtrar.")
+                }
+            }
+            items(formulas, key = { "f${it.id}" }) { f ->
+                val ref = FormulaRef(f.id)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { vm.updateLayout { it.toggle(ref) } }
+                        .padding(start = 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = ref in layout.columns, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            f.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = { onFormula(f.id) }) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Cambiar la fórmula", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            item(key = "formula-new") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onFormula(null) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Nueva fórmula", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                }
             }
 
             ColumnGroup.entries.forEach { group ->
@@ -247,15 +319,16 @@ private fun HeaderTag(text: String) {
  */
 @Composable
 private fun OrderedColumns(
-    columns: List<ListColumn>,
-    gen: Int,
-    hasGame: Boolean,
+    columns: List<ColumnRef>,
+    header: (ColumnRef) -> String,
+    label: (ColumnRef) -> String,
+    note: (ColumnRef) -> String?,
     onMove: (Int, Int) -> Unit,
-    onRemove: (ListColumn) -> Unit,
+    onRemove: (ColumnRef) -> Unit,
 ) {
     val rowHeight = 52.dp
     val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
-    var dragged by remember { mutableStateOf<ListColumn?>(null) }
+    var dragged by remember { mutableStateOf<ColumnRef?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
     val current by rememberUpdatedState(columns)
     val move by rememberUpdatedState(onMove)
@@ -265,7 +338,9 @@ private fun OrderedColumns(
         columns.forEach { c ->
             key(c) {
                 val isDragged = dragged == c
-                val note = c.unavailableNote(gen, hasGame)
+                val noteText = note(c)
+                // Las de la app que no se ven ahora, apagadas; tus fórmulas, con su nota normal.
+                val dim = c is ListColumn && noteText != null
                 Row(
                     Modifier
                         .zIndex(if (isDragged) 1f else 0f)
@@ -326,21 +401,21 @@ private fun OrderedColumns(
                     Row(
                         Modifier
                             .weight(1f)
-                            .alpha(if (note == null) 1f else 0.5f),
+                            .alpha(if (dim) 0.5f else 1f),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        HeaderTag(c.headerIn(gen))
+                        HeaderTag(header(c))
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                c.labelIn(gen),
+                                label(c),
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (note != null) {
+                            if (noteText != null) {
                                 Text(
-                                    note,
+                                    noteText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -349,7 +424,7 @@ private fun OrderedColumns(
                         }
                     }
                     IconButton(onClick = { onRemove(c) }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Quitar ${c.labelIn(gen)}")
+                        Icon(Icons.Filled.Close, contentDescription = "Quitar ${header(c)}")
                     }
                 }
             }

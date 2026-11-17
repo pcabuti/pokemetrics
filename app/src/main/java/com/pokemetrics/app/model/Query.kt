@@ -213,6 +213,8 @@ fun <Q> phaseChips(
 data class Query(
     val search: String = "",
     val sort: Metric = Metric.NATIONAL,
+    /** Ordenar por una de tus fórmulas (0.19.0): manda sobre [sort] mientras exista. */
+    val sortFormula: Int? = null,
     val descending: Boolean = false,
     val showForms: Boolean = false,
     // En el juego
@@ -233,6 +235,8 @@ data class Query(
     val reachedBy: Pick<EvoCat> = Pick(),
     // Rangos (stats, físico, captura...): valores en las unidades de Metric.value
     val ranges: Map<Metric, Bounds> = emptyMap(),
+    /** Lo que tiene que dar cada una de tus fórmulas (0.19.0), por su número. */
+    val formulaRanges: Map<Int, ValueRange> = emptyMap(),
     val styles: Pick<AttackStyle> = Pick(),
     // Debilidades: débil a alguno / a ninguno; resiste todos / ninguno; inmune a todos / a ninguno
     val weakTo: Pick<String> = Pick(),
@@ -255,14 +259,37 @@ data class Query(
     val growth: Pick<String> = Pick(),
     val colors: Pick<String> = Pick(),
 ) {
+    /** Por qué se ordena: tu fórmula, si hay una elegida; si no, la métrica. */
+    val sortKey: SortKey get() = sortFormula?.let { SortKey.ByFormula(it) } ?: SortKey.ByMetric(sort)
+
+    /** Ordenada por [key], en el sentido [desc]. */
+    fun sortedBy(key: SortKey, desc: Boolean): Query = when (key) {
+        is SortKey.ByMetric -> copy(sort = key.metric, sortFormula = null, descending = desc)
+        is SortKey.ByFormula -> copy(sortFormula = key.id, descending = desc)
+    }
+
+    /** Tocar la cabecera de [key]: si ya se ordenaba por ella, al revés; si no, en su sentido natural. */
+    fun toggledSort(key: SortKey): Query = if (sortKey == key) copy(descending = !descending) else sortedBy(key, key.descByDefault)
+
+    /** Sin nada de la fórmula [id] (al borrarla): ni su rango ni ordenar por ella. */
+    fun withoutFormula(id: Int): Query = copy(
+        formulaRanges = formulaRanges - id,
+        sortFormula = sortFormula.takeIf { it != id },
+        descending = if (sortFormula == id) false else descending,
+        sort = if (sortFormula == id) Metric.NATIONAL else sort,
+    )
+
     /** Solo lo del juego (0.18.4: "En el juego" de la cobertura del build): fases, Pokédex regional y medallas. */
     fun gameOnly(): Query = Query(phases = phases, regional = regional, progress = progress)
 
     /** Tiene algo del juego puesto. */
     val gameActive: Boolean get() = phases.isNotEmpty || regional != null || progress != null
 
-    /** [learn]: lo que puede aprender cada uno (null: aún no se sabe y no se filtra por ello). */
-    fun matches(m: Mon, learn: MoveIndex? = null, inGame: MoveIndex? = null): Boolean {
+    /**
+     * [learn]: lo que puede aprender cada uno (null: aún no se sabe y no se
+     * filtra por ello). [book]: tus fórmulas (las que no están no filtran).
+     */
+    fun matches(m: Mon, learn: MoveIndex? = null, inGame: MoveIndex? = null, book: FormulaBook = FormulaBook.EMPTY): Boolean {
         val gen = m.gen
         if (!showForms && m.isForm) return false
 
@@ -300,6 +327,11 @@ data class Query(
             if (!metric.availableIn(gen, m.availability != null)) continue
             val v = metric.value(m) ?: return false
             if (v < b.min || v > b.max) return false
+        }
+        for ((id, r) in formulaRanges) {
+            if (r.isEmpty || !book.has(id)) continue
+            val v = book.value(id, m) ?: return false
+            if (!r.admits(v)) return false
         }
         if (styles.isNotEmpty) {
             val ok = styles.anyBy {
@@ -346,17 +378,33 @@ data class Query(
     }
 
     /** Filtra, busca y ordena. */
-    fun apply(mons: List<Mon>, learn: MoveIndex? = null, inGame: MoveIndex? = null): List<Mon> {
+    fun apply(mons: List<Mon>, learn: MoveIndex? = null, inGame: MoveIndex? = null, book: FormulaBook = FormulaBook.EMPTY): List<Mon> {
         val needle = TextSearch.normalize(search)
         val number = search.trim().toIntOrNull()
         val found = mons.filter { m ->
-            matches(m, learn, inGame) && (needle.isEmpty() || TextSearch.matches(m, needle, number))
+            matches(m, learn, inGame, book) && (needle.isEmpty() || TextSearch.matches(m, needle, number))
         }
-        return found.sortedWith(comparator())
+        return found.sortedWith(comparator(book))
     }
 
-    fun comparator(): Comparator<Mon> {
+    fun comparator(book: FormulaBook = FormulaBook.EMPTY): Comparator<Mon> {
         val tie = compareBy<Mon>({ it.number }, { it.id })
+        val formula = sortFormula?.takeIf { book.has(it) }
+        if (formula != null) {
+            // Lo de la fórmula se calcula una vez por Pokémon.
+            val cache = HashMap<Int, Double?>()
+            fun v(m: Mon) = cache.getOrPut(m.id) { book.value(formula, m) }
+            return Comparator<Mon> { a, b ->
+                val va = v(a)
+                val vb = v(b)
+                when {
+                    va == null && vb == null -> 0
+                    va == null -> 1
+                    vb == null -> -1
+                    else -> if (descending) vb.compareTo(va) else va.compareTo(vb)
+                }
+            }.then(tie)
+        }
         if (sort == Metric.NAME) {
             val byName = compareBy<Mon> { TextSearch.normalize(it.displayName) }
             return (if (descending) byName.reversed() else byName).then(tie)

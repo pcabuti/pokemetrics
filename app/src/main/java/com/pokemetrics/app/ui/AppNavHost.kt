@@ -83,6 +83,8 @@ import com.pokemetrics.app.ui.game.ZoneScreen
 import com.pokemetrics.app.ui.abilities.AbilityDetailScreen
 import com.pokemetrics.app.ui.abilities.AbilityFiltersScreen
 import com.pokemetrics.app.ui.columns.ColumnsScreen
+import com.pokemetrics.app.ui.formulas.FormulaScreen
+import com.pokemetrics.app.ui.formulas.FormulasScreen
 import com.pokemetrics.app.ui.detail.DetailScreen
 import com.pokemetrics.app.ui.filters.FiltersScreen
 import com.pokemetrics.app.ui.list.ListCopyScreen
@@ -141,6 +143,7 @@ fun AppNavHost() {
         val q = vm.query.value
         val copy = Query(
             sort = q.sort,
+            sortFormula = q.sortFormula,
             descending = q.descending,
             types = Pick(keys.toSet()),
             typesAll = true,
@@ -213,6 +216,7 @@ fun AppNavHost() {
                     onFilters = { if (entry.isActive()) nav.navigate("filters") },
                     onColumns = { if (entry.isActive()) nav.navigate("columns") },
                     onSettings = { if (entry.isActive()) nav.navigate("settings") },
+                    onFormula = { id -> if (entry.isActive()) nav.navigate("formula/${id ?: -1}") },
                 )
             }
             composable(Section.MOVES.route) { entry ->
@@ -372,13 +376,38 @@ fun AppNavHost() {
                     vm = vm,
                     onBack = { if (entry.isActive()) nav.popBackStack() },
                     onColumns = { if (entry.isActive()) nav.navigate("columns") },
+                    onFormulas = { if (entry.isActive()) nav.navigate("formulas") },
                 )
             }
             composable("columns") { entry ->
-                ColumnsScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
+                ColumnsScreen(
+                    vm = vm,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onFormula = { id -> if (entry.isActive()) nav.navigate("formula/${id ?: -1}") },
+                )
             }
             composable("filters") { entry ->
-                FiltersScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })
+                FiltersScreen(
+                    vm = vm,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onFormula = { id -> if (entry.isActive()) nav.navigate("formula/${id ?: -1}") },
+                )
+            }
+            // Tus fórmulas (0.19.0): la lista y una (-1: nueva).
+            composable("formulas") { entry ->
+                FormulasScreen(
+                    vm = vm,
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onOpen = { id -> if (entry.isActive()) nav.navigate("formula/${id ?: -1}") },
+                )
+            }
+            composable("formula/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
+                FormulaScreen(
+                    vm = vm,
+                    id = entry.arguments?.getInt("id")?.takeIf { it >= 0 },
+                    onBack = { if (entry.isActive()) nav.popBackStack() },
+                    onOpenMon = { mon -> if (entry.isActive()) nav.navigate("detail/$mon") },
+                )
             }
             composable("moveFilters") { entry ->
                 MoveFiltersScreen(vm = vm, onBack = { if (entry.isActive()) nav.popBackStack() })

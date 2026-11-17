@@ -57,6 +57,9 @@ import com.pokemetrics.app.model.Query
 import com.pokemetrics.app.model.Resolver
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.StateCodec
+import com.pokemetrics.app.model.FormulaBook
+import com.pokemetrics.app.model.SortKey
+import com.pokemetrics.app.model.StatFormula
 import com.pokemetrics.app.model.TypedAttack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -113,6 +116,41 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
     val mons: StateFlow<List<Mon>> = combine(_dex.filterNotNull(), _context) { d, c -> Resolver.resolve(d, c) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Tus fórmulas (0.19.0): para ordenar, filtrar y como columnas. */
+    private val _formulas = MutableStateFlow(StateCodec.decodeFormulas(prefs.getString(KEY_FORMULAS, null)))
+    val formulas: StateFlow<List<StatFormula>> = _formulas.asStateFlow()
+
+    /** Tus fórmulas, leídas y medidas con los Pokémon del contexto (de cuánto a cuánto dan...). */
+    val formulaBook: StateFlow<FormulaBook> = combine(_formulas, mons) { f, m -> FormulaBook.of(f, m) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FormulaBook.EMPTY)
+
+    /**
+     * Guarda una fórmula (nueva si [id] es null; sin nombre, el de la fórmula)
+     * y devuelve su número. Los números no se repiten nunca, ni de las borradas.
+     */
+    fun saveFormula(id: Int?, name: String, text: String): Int {
+        val list = _formulas.value
+        val newId = id ?: (maxOf(list.maxOfOrNull { it.id } ?: 0, prefs.getInt(KEY_FORMULA_LAST, 0)) + 1)
+        val f = StatFormula(newId, name.trim().ifEmpty { StatFormula.defaultName(text) }, text.trim())
+        val next = if (list.any { it.id == newId }) list.map { if (it.id == newId) f else it } else list + f
+        _formulas.value = next
+        prefs.edit()
+            .putString(KEY_FORMULAS, StateCodec.encodeFormulas(next))
+            .putInt(KEY_FORMULA_LAST, maxOf(newId, prefs.getInt(KEY_FORMULA_LAST, 0)))
+            .apply()
+        return newId
+    }
+
+    /** Borra una fórmula y lo que la usaba: su columna, su rango y ordenar por ella. */
+    fun deleteFormula(id: Int) {
+        val next = _formulas.value.filter { it.id != id }
+        _formulas.value = next
+        prefs.edit().putString(KEY_FORMULAS, StateCodec.encodeFormulas(next)).apply()
+        updateQuery { it.withoutFormula(id) }
+        updateLayout { it.withoutFormula(id) }
+    }
 
     /**
      * Lo que aprende cada Pokémon en cada juego: es grande, se lee aparte y
@@ -230,7 +268,9 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** La lista: filtrada, buscada y ordenada. */
-    val results: StateFlow<List<Mon>> = combine(mons, _query, learnIndex, learnInGame) { m, q, li, ig -> q.apply(m, li, ig) }
+    val results: StateFlow<List<Mon>> = combine(mons, _query, learnIndex, learnInGame, formulaBook) { m, q, li, ig, book ->
+        q.apply(m, li, ig, book)
+    }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -926,14 +966,12 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Ordenar por [metric] (al tocar una cabecera): si ya se ordenaba por ella,
-     * se da la vuelta; si no, en su sentido natural (los stats, de mayor a menor).
+     * Ordenar por [key] (al tocar una cabecera): si ya se ordenaba por ella,
+     * se da la vuelta; si no, en su sentido natural (los stats y tus
+     * fórmulas, de mayor a menor).
      */
-    fun sortBy(metric: Metric) {
-        updateQuery {
-            if (it.sort == metric) it.copy(descending = !it.descending)
-            else it.copy(sort = metric, descending = metric.descByDefault)
-        }
+    fun sortBy(key: SortKey) {
+        updateQuery { it.toggledSort(key) }
     }
 
     fun updateLayout(change: (ListLayout) -> ListLayout) {
@@ -1029,5 +1067,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_BUILD_STAT_FACTOR = "buildStatFactor"
         const val KEY_BUILD_SCOPE = "buildScope"
         const val KEY_BUILD_GAME = "buildGame"
+        const val KEY_FORMULAS = "formulas"
+        const val KEY_FORMULA_LAST = "formulaLast"
     }
 }

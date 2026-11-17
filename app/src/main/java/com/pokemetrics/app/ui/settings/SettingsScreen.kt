@@ -57,11 +57,12 @@ import com.pokemetrics.app.ui.list.ImagesDialog
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: DexViewModel, onBack: () -> Unit, onColumns: () -> Unit) {
+fun SettingsScreen(vm: DexViewModel, onBack: () -> Unit, onColumns: () -> Unit, onFormulas: () -> Unit = {}) {
     val dex by vm.dex.collectAsStateWithLifecycle()
     val ctx by vm.context.collectAsStateWithLifecycle()
     val badges by vm.badges.collectAsStateWithLifecycle()
     val version by vm.version.collectAsStateWithLifecycle()
+    val formulas by vm.formulas.collectAsStateWithLifecycle()
     var showImages by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val appVersion = remember {
@@ -123,6 +124,11 @@ fun SettingsScreen(vm: DexViewModel, onBack: () -> Unit, onColumns: () -> Unit) 
             item(key = "lista") {
                 Section("La lista de Pokémon") {
                     LinkRow("Columnas", "Cuáles se ven y en qué orden", onColumns)
+                    LinkRow(
+                        if (formulas.isEmpty()) "Tus fórmulas" else "Tus fórmulas (${formulas.size})",
+                        "Cuentas con los stats para ordenar, filtrar y como columna",
+                        onFormulas,
+                    )
                 }
             }
             item(key = "imagenes") {

@@ -38,6 +38,42 @@ data class Cell(val text: String, val sub: String? = null)
 /** Un tipo dentro de una celda de puntos: [strong] para los ×4. */
 data class TypeDot(val type: PokeType, val strong: Boolean)
 
+/** Por qué se ordena la lista: algo de la app ([Metric]) o una de tus fórmulas (0.19.0). */
+sealed interface SortKey {
+    data class ByMetric(val metric: Metric) : SortKey
+    data class ByFormula(val id: Int) : SortKey
+}
+
+/** El sentido natural de cada criterio: los stats y tus fórmulas, de mayor a menor. */
+val SortKey.descByDefault: Boolean
+    get() = when (this) {
+        is SortKey.ByMetric -> metric.descByDefault
+        is SortKey.ByFormula -> true
+    }
+
+/**
+ * Una columna elegida para la lista: de las de la app ([ListColumn]) o una de
+ * tus fórmulas ([FormulaRef]). Así se guardan, en su orden.
+ */
+sealed interface ColumnRef
+
+/** Una de tus fórmulas como columna (por su número; si se borra, desaparece). */
+data class FormulaRef(val id: Int) : ColumnRef
+
+/** Una columna tal como se dibuja en la tabla: la de la app o la de una fórmula. */
+interface TableCol {
+    /** Ancho mínimo en dp: si sobra pantalla, se reparte entre todas. */
+    val width: Int
+    val kind: CellKind
+    /** Por qué se ordena al tocar su cabecera (null: por ella no se ordena). */
+    val sortKey: SortKey?
+    fun headerIn(gen: Int): String
+    fun cell(m: Mon, dex: Dex): Cell
+    fun stat(m: Mon): Int?
+    fun dots(m: Mon): List<TypeDot>
+    fun phase(m: Mon): Phase?
+}
+
 /**
  * Las columnas que se pueden poner en la lista. Cada una sabe su cabecera, su
  * ancho, cómo se dibuja y qué enseña de cada Pokémon; tocar su cabecera ordena
@@ -49,15 +85,14 @@ enum class ListColumn(
     val label: String,
     /** La cabecera (corta). */
     val header: String,
-    /** Ancho mínimo en dp: si sobra pantalla, se reparte entre todas. */
-    val width: Int,
+    override val width: Int,
     val group: ColumnGroup,
-    val kind: CellKind,
+    override val kind: CellKind,
     /** Por qué se ordena al tocar su cabecera (null: por ella no se ordena). */
     val sort: Metric?,
     val minGen: Int = 1,
     val needsGame: Boolean = false,
-) {
+) : ColumnRef, TableCol {
     TYPES("Tipos", "Tipos", 56, ColumnGroup.BASICS, CellKind.TYPES, Metric.TYPE),
     REGIONAL("Número de la Pokédex regional", "Reg.", 34, ColumnGroup.BASICS, CellKind.NUMBER, Metric.REGIONAL, needsGame = true),
     GENERATION("Generación en la que apareció", "Gen", 28, ColumnGroup.BASICS, CellKind.NUMBER, Metric.GENERATION),
@@ -106,6 +141,8 @@ enum class ListColumn(
 
     fun availableIn(gen: Int, hasGame: Boolean): Boolean = gen >= minGen && (!needsGame || hasGame)
 
+    override val sortKey: SortKey? get() = sort?.let { SortKey.ByMetric(it) }
+
     /** En la Gen 1, el Ataque Especial es el Especial. */
     fun labelIn(gen: Int): String = when {
         gen != 1 -> label
@@ -114,7 +151,7 @@ enum class ListColumn(
         else -> label
     }
 
-    fun headerIn(gen: Int): String = when {
+    override fun headerIn(gen: Int): String = when {
         gen != 1 -> header
         this == SP_ATTACK -> "Esp"
         this == SPECIAL_BULK -> "PS×Esp"
@@ -122,7 +159,7 @@ enum class ListColumn(
     }
 
     /** El valor de las columnas de stat (para la barrita de color). */
-    fun stat(m: Mon): Int? = when (this) {
+    override fun stat(m: Mon): Int? = when (this) {
         HP -> m.hp
         ATTACK -> m.attack
         DEFENSE -> m.defense
@@ -134,17 +171,17 @@ enum class ListColumn(
     }
 
     /** Los tipos de las columnas de tipos y de puntos. */
-    fun dots(m: Mon): List<TypeDot> = when (this) {
+    override fun dots(m: Mon): List<TypeDot> = when (this) {
         TYPES -> m.types.map { TypeDot(it, false) }
         WEAK_TYPES -> m.weak4.map { TypeDot(it, true) } + m.weak2.map { TypeDot(it, false) }
         else -> emptyList()
     }
 
     /** Cuándo se consigue (las columnas de fase). */
-    fun phase(m: Mon): Phase? = if (this == PHASE) m.availability?.phase else null
+    override fun phase(m: Mon): Phase? = if (this == PHASE) m.availability?.phase else null
 
     /** Lo que se lee en la celda. */
-    fun cell(m: Mon, dex: Dex): Cell = when (this) {
+    override fun cell(m: Mon, dex: Dex): Cell = when (this) {
         TYPES, WEAK_TYPES -> Cell(dots(m).joinToString(" ") { it.type.name }.ifEmpty { NONE })
         REGIONAL -> Cell(m.regional?.let { it.toString().padStart(3, '0') } ?: NONE)
         GENERATION -> Cell(m.originGen.toString())
@@ -301,25 +338,45 @@ fun Mon.formShort(): String? = form?.let { f ->
 }
 
 /** Las columnas que se ven y si la de ordenar está puesta solo de paso (no estaba elegida). */
-data class ShownColumn(val column: ListColumn, val extra: Boolean)
+data class ShownColumn(val column: TableCol, val extra: Boolean)
 
-/** Cómo es la lista: qué columnas se ven (en orden) y si los stats llevan barrita. */
+/** Cómo es la lista: qué columnas se ven (en orden; también tus fórmulas) y si los stats llevan barrita. */
 data class ListLayout(
-    val columns: List<ListColumn> = ListColumn.DEFAULT,
+    val columns: List<ColumnRef> = ListColumn.DEFAULT,
     val bars: Boolean = true,
 ) {
     /**
-     * Las que se ven en un contexto (las que no existen en él se saltan) y,
-     * si se ordena por algo que no está, su columna al final, de paso.
+     * Las que se ven en un contexto (las que no existen en él se saltan, y las
+     * fórmulas que ya no están) y, si se ordena por algo que no está, su
+     * columna al final, de paso.
      */
-    fun shown(gen: Int, hasGame: Boolean, sort: Metric): List<ShownColumn> {
-        val base = columns.filter { it.availableIn(gen, hasGame) }.map { ShownColumn(it, false) }
-        if (base.any { it.column.sort == sort }) return base
-        val extra = ListColumn.forMetric(sort)?.takeIf { it.availableIn(gen, hasGame) } ?: return base
+    fun shown(gen: Int, hasGame: Boolean, sort: SortKey, book: FormulaBook = FormulaBook.EMPTY): List<ShownColumn> {
+        val base = columns.mapNotNull { ref ->
+            when (ref) {
+                is ListColumn -> ref.takeIf { it.availableIn(gen, hasGame) }
+                is FormulaRef -> book.column(ref.id)
+            }
+        }.map { ShownColumn(it, false) }
+        if (base.any { it.column.sortKey == sort }) return base
+        val extra: TableCol = when (sort) {
+            is SortKey.ByMetric -> ListColumn.forMetric(sort.metric)?.takeIf { it.availableIn(gen, hasGame) }
+            is SortKey.ByFormula -> book.column(sort.id)
+        } ?: return base
         return base + ShownColumn(extra, true)
     }
 
-    fun toggle(c: ListColumn): ListLayout = copy(columns = if (c in columns) columns - c else columns + c)
+    fun shown(gen: Int, hasGame: Boolean, sort: Metric): List<ShownColumn> = shown(gen, hasGame, SortKey.ByMetric(sort))
+
+    /** Las de la app (sin tus fórmulas), para comparar con los juegos de un toque. */
+    val fixed: List<ListColumn> get() = columns.filterIsInstance<ListColumn>()
+
+    /** Un juego de un toque: sus columnas y, detrás, tus fórmulas que ya estaban. */
+    fun withPreset(p: List<ListColumn>): ListLayout = copy(columns = p + columns.filterIsInstance<FormulaRef>())
+
+    fun toggle(c: ColumnRef): ListLayout = copy(columns = if (c in columns) columns - c else columns + c)
+
+    /** Sin la columna de una fórmula (al borrarla). */
+    fun withoutFormula(id: Int): ListLayout = copy(columns = columns - FormulaRef(id))
 
     /** Mueve la columna de la posición [from] a [to]. */
     fun move(from: Int, to: Int): ListLayout {

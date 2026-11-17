@@ -20,9 +20,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -32,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
@@ -39,18 +43,27 @@ import com.pokemetrics.app.model.MAX_GEN
 import com.pokemetrics.app.model.Metric
 import com.pokemetrics.app.model.MetricGroup
 import com.pokemetrics.app.model.Query
+import com.pokemetrics.app.model.FormulaBook
+import com.pokemetrics.app.model.SortKey
 import com.pokemetrics.app.ui.components.Caption
 import com.pokemetrics.app.ui.components.Pills
 
-/** Elegir por qué se ordena la lista y en qué sentido. */
+/**
+ * Elegir por qué se ordena la lista y en qué sentido: lo de la app o una de
+ * tus fórmulas (0.19.0; [onFormula]: abrir una para cambiarla, o null para una
+ * nueva; sin él, no se crean desde aquí).
+ */
 @Composable
 fun SortSheet(
     gen: Int,
     hasGame: Boolean,
     query: Query,
-    onPick: (Metric, Boolean) -> Unit,
+    book: FormulaBook,
+    onPick: (SortKey, Boolean) -> Unit,
+    onFormula: ((Int?) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
+    val current = query.sortKey
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -74,16 +87,87 @@ fun SortSheet(
                 ) {
                     FilterChip(
                         selected = !query.descending,
-                        onClick = { onPick(query.sort, false) },
+                        onClick = { onPick(current, false) },
                         label = { Text("De menor a mayor") },
                         leadingIcon = { Icon(Icons.Filled.ArrowUpward, contentDescription = null) },
                     )
                     FilterChip(
                         selected = query.descending,
-                        onClick = { onPick(query.sort, true) },
+                        onClick = { onPick(current, true) },
                         label = { Text("De mayor a menor") },
                         leadingIcon = { Icon(Icons.Filled.ArrowDownward, contentDescription = null) },
                     )
+                }
+            }
+            // Tus fórmulas, lo primero: es lo que se hace a medida.
+            val formulas = book.formulas.filter { book.has(it.id) }
+            if (formulas.isNotEmpty() || onFormula != null) {
+                item(key = "formulas") {
+                    Text(
+                        "Tus fórmulas",
+                        Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                items(formulas, key = { "f${it.id}" }) { f ->
+                    val key = SortKey.ByFormula(f.id)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onPick(key, if (key == current) query.descending else true)
+                                onDismiss()
+                            }
+                            .padding(start = 12.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = key == current, onClick = null, modifier = Modifier.padding(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(f.name, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                f.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (onFormula != null) {
+                            IconButton(onClick = { onFormula(f.id) }) {
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = "Cambiar la fórmula",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (onFormula != null) {
+                    item(key = "newFormula") {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onFormula(null) }
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text("Nueva fórmula", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                                if (formulas.isEmpty()) {
+                                    Text(
+                                        "Ordena por lo que quieras: At + Vel, máx(At, AtE) + Vel…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             MetricGroup.entries.forEach { group ->
@@ -104,14 +188,15 @@ fun SortSheet(
                                 .fillMaxWidth()
                                 .clickable {
                                     // Al cambiar de criterio, su sentido natural (los stats, de mayor a menor).
-                                    val desc = if (m == query.sort) query.descending else m.descByDefault
-                                    onPick(m, desc)
+                                    val key = SortKey.ByMetric(m)
+                                    val desc = if (key == current) query.descending else m.descByDefault
+                                    onPick(key, desc)
                                     onDismiss()
                                 }
                                 .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(selected = m == query.sort, onClick = null, modifier = Modifier.padding(12.dp))
+                            RadioButton(selected = SortKey.ByMetric(m) == current, onClick = null, modifier = Modifier.padding(12.dp))
                             Text(m.labelIn(gen), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
