@@ -319,6 +319,9 @@ data class Query(
         if (!immuneTo.admitsAll(m.immune.map { it.key })) return false
         if (!x4.admits(m.weak4.isNotEmpty())) return false
 
+        // Lo que no existe en la generación (habilidades hasta la 2, cría en la 1,
+        // EVs de ahora hasta la 2) ni se enseña ni filtra; donde se puede poner,
+        // un filtro y su contrario dan siempre el total (0.18.6).
         if (gen >= 3 && !abilities.admitsAny(m.abilities.map { it.id })) return false
         if (moves.isNotEmpty && learn != null && !moves.admitsAll(learn.movesOf(m))) return false
         if (movesInGame != null && moves.yes.isNotEmpty() && inGame != null) {
@@ -333,8 +336,9 @@ data class Query(
         if (!categories.admits(category(m))) return false
 
         if (gen >= 3 && evStats.isNotEmpty) {
-            val evs = m.evs ?: return false
-            if (!evStats.anyBy { evs[it] > 0 }) return false
+            // Sin EVs sabidos, no da ninguno (tachado, entra).
+            val evs = m.evs
+            if (!evStats.anyBy { evs != null && evs[it] > 0 }) return false
         }
         if (!growth.admits(m.speciesEntry.grw)) return false
         if (!colors.admits(m.speciesEntry.col)) return false

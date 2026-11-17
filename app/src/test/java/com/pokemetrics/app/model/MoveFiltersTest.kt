@@ -106,6 +106,7 @@ class MoveFiltersTest {
         assertTrue("bullet-seed" in skillLink && "double-kick" !in skillLink)
         val spread = keys(MoveQuery(targets = Pick.of(TargetGroup.SPREAD)))
         assertTrue("earthquake" in spread && "surf" in spread && "tackle" !in spread)
+        // Hasta la Gen 3 no hay objetivos: ni se enseña ni filtra.
         assertEquals(keys(MoveQuery(), 2), keys(MoveQuery(targets = Pick.of(TargetGroup.SPREAD)), 2))
     }
 
@@ -211,12 +212,13 @@ class MoveFiltersTest {
             "magnitude").forEach { assertFalse(it, fixed(it)) }
         assertFalse(move("swords-dance").onlyDamage)
         assertFalse(move("swords-dance").fixedPower)
-        // Los dos: Placaje sí; tachado "Solo el golpe", solo de los que hacen daño (no los de estado).
+        // Los dos: Placaje sí; tachado "Solo el golpe", todos los demás (también los de estado: con + sin = el total).
         val simple = keys(MoveQuery(onlyDamage = true, fixedPower = true))
         assertTrue("tackle" in simple && "earthquake" in simple && "dragon-claw" in simple)
         assertFalse("bullet-seed" in simple || "close-combat" in simple)
         val more = keys(MoveQuery(onlyDamage = false))
-        assertTrue("close-combat" in more && "swords-dance" !in more && "tackle" !in more)
+        assertTrue("close-combat" in more && "swords-dance" in more && "tackle" !in more)
+        assertEquals(keys(MoveQuery()).size, keys(MoveQuery(onlyDamage = true)).size + more.size)
         // Se guarda.
         val q = MoveQuery(onlyDamage = true, fixedPower = false)
         assertEquals(q.onlyDamage, StateCodec.decodeMoveQuery(StateCodec.encode(q)).onlyDamage)

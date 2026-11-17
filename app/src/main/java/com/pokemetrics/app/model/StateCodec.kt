@@ -316,6 +316,9 @@ object StateCodec {
         q.levels?.let { put("levels", ints(listOf(it.min, it.max))) }
         put("mon", q.mon)
         tri("monIn", q.monIn)
+        tri("trainable", q.trainable)
+        // Desde la 0.18.6, "Se puede entrenar" se guarda aparte (antes iba con los EVs).
+        put("trainableV", true)
         put("sort", q.sort.name)
         put("desc", q.desc)
     }.toString()
@@ -349,6 +352,8 @@ object StateCodec {
                 ?.takeIf { it.size == 2 && it[0] in 1..100 && it[1] in it[0]..100 }?.let { Bounds(it[0], it[1]) },
             mon = o.int("mon"),
             monIn = o.tri("monIn"),
+            trainable = o.tri("trainable")
+                ?: if (o["trainableV"] == null && (o.list("evs").isNotEmpty() || o.list("evsNot").isNotEmpty())) true else null,
             sort = o.enumOf("sort", d.sort),
             desc = o.bool("desc") ?: false,
         )

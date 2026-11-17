@@ -147,11 +147,14 @@ class ZonesTest {
         assertEquals(100, withDaily.total)
         assertEquals(10, withDaily.daily.sumOf { it.pct })
         assertTrue(withDaily.daily.first().alts.size >= 10)
-        // El Gran Pantano: Zona Safari, nunca en el buscador de EVs.
+        // El Gran Pantano: Zona Safari, fuera con "Se puede entrenar" (lo pone pedir EVs desde la pantalla).
         val marsh = pearlViews(ZoneQuery()).filter { it.zone.safari }
         assertTrue(marsh.isNotEmpty())
-        val q = ZoneQuery(evs = Pick(setOf(0)))
+        val q = ZoneQuery(evs = Pick(setOf(0))).forTraining()
+        assertEquals(true, q.trainable)
         assertTrue(q.apply(pearlViews(q), null, nameOf(pearl)).none { it.zone.safari })
+        val untrainable = ZoneQuery(trainable = false)
+        assertTrue(untrainable.apply(pearlViews(untrainable), null, nameOf(pearl)).any { it.zone.safari })
     }
 
     @Test

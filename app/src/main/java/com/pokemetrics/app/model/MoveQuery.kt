@@ -176,32 +176,26 @@ data class MoveQuery(
         if (!types.admits(m.type.key)) return false
         if (!categories.admits(m.category)) return false
 
-        // Tachados, los que hacen daño y no son así (los de estado no son "más que el golpe").
-        when (onlyDamage) {
-            true -> if (!m.onlyDamage) return false
-            false -> if (!m.damaging || m.onlyDamage) return false
-            null -> {}
-        }
-        when (fixedPower) {
-            true -> if (!m.fixedPower) return false
-            false -> if (!m.damaging || m.fixedPower) return false
-            null -> {}
-        }
+        // Un filtro y su inverso dan SIEMPRE el total (suyo, 0.18.6): tachado es
+        // todo lo demás, también los de estado.
+        if (!onlyDamage.admits(m.onlyDamage)) return false
+        if (!fixedPower.admits(m.fixedPower)) return false
 
+        // Eficacia: los que no tienen (los de estado) no son de ninguna; tachado, entran.
         if (hits.isNotEmpty && against.isNotEmpty()) {
-            val times = Effectiveness.of(env.dex, m, againstTypes(env.dex, gen)) ?: return false
-            if (!hits.admits(Hit.of(times))) return false
+            val times = Effectiveness.of(env.dex, m, againstTypes(env.dex, gen))
+            if (times == null) {
+                if (hits.yes.isNotEmpty()) return false
+            } else if (!hits.admits(Hit.of(times))) {
+                return false
+            }
         }
 
         for ((stat, b) in ranges) {
             val v = stat.value(m) ?: return false
             if (v < b.min || v > b.max) return false
         }
-        when (neverMisses) {
-            true -> if (!m.neverMisses) return false
-            false -> if (m.accuracy == null) return false
-            null -> {}
-        }
+        if (!neverMisses.admits(m.neverMisses)) return false
 
         // Potencia que cambia: cualquiera de lo pedido (circunstancia o daño), nada de lo excluido.
         if (powerCases.yes.isNotEmpty() || fixedDamage.yes.isNotEmpty()) {
@@ -216,6 +210,7 @@ data class MoveQuery(
 
         if (!features.allBy { gen >= it.sinceGen && it.matches(m) }) return false
         if (!boosts.anyBy { gen >= it.sinceGen && it.matches(m) }) return false
+        // A quién va: hasta la Gen 3 no existe (ni se enseña ni filtra).
         if (gen >= 3 && !targets.anyBy { m.target in it.targets }) return false
 
         if (!gens.admits(m.originGen)) return false
@@ -421,9 +416,9 @@ fun MoveQuery.activeFilters(dex: Dex, gen: Int, hasGame: Boolean, learnerName: S
         val text = if (b.min == b.max) "${stat.label} ${stat.format(b.min)}" else "${stat.label} ${stat.format(b.min)}–${stat.format(b.max)}"
         add(MoveFilterGroup.NUMBERS, text) { it.copy(ranges = it.ranges - stat) }
     }
-    onlyDamage?.let { add(MoveFilterGroup.SIMPLE, if (it) "Solo el golpe" else "Más que el golpe") { q -> q.copy(onlyDamage = null) } }
-    fixedPower?.let { add(MoveFilterGroup.SIMPLE, if (it) "Potencia fija" else "Potencia que cambia") { q -> q.copy(fixedPower = null) } }
-    neverMisses?.let { add(MoveFilterGroup.NUMBERS, if (it) "Aciertan siempre" else "Pueden fallar") { q -> q.copy(neverMisses = null) } }
+    onlyDamage?.let { add(MoveFilterGroup.SIMPLE, if (it) "Solo el golpe" else "No solo el golpe") { q -> q.copy(onlyDamage = null) } }
+    fixedPower?.let { add(MoveFilterGroup.SIMPLE, if (it) "Potencia fija" else "Sin potencia fija") { q -> q.copy(fixedPower = null) } }
+    neverMisses?.let { add(MoveFilterGroup.NUMBERS, if (it) "Aciertan siempre" else "No aciertan siempre") { q -> q.copy(neverMisses = null) } }
     chips(MoveFilterGroup.POWER, powerCases, { it.label }, "Potencia según ", "Potencia no según ", order = byOrdinal()) { q, f ->
         q.copy(powerCases = f(q.powerCases))
     }

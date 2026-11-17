@@ -481,27 +481,28 @@ private fun EffectivenessFilters(d: Dex, gen: Int, q: MoveQuery, update: MoveUpd
 /**
  * Ataques simples (suyo, 0.18.5: "un filtro de ataques simples, es decir,
  * ataques sin efectos secundarios, y/o de potencia fija"): los dos juntos, el
- * golpe y nada más, siempre igual. Tachados, de los que hacen daño, los demás.
+ * golpe y nada más, siempre igual. Tachados, todos los demás, también los de
+ * estado (suyo, 0.18.6: "un filtro y su inverso SIEMPRE debe dar el total").
  */
 @Composable
 private fun SimpleFilters(moves: List<Move>, q: MoveQuery, update: MoveUpdate) {
-    val damaging = remember(moves) { moves.count { it.damaging } }
+    val total = moves.size
     val only = remember(moves) { moves.count { it.onlyDamage } }
     val fixed = remember(moves) { moves.count { it.fixedPower } }
     val both = remember(moves) { moves.count { it.onlyDamage && it.fixedPower } }
     TriPill("Solo el golpe", q.onlyDamage.toMark()) { update { it.copy(onlyDamage = it.onlyDamage.cycle()) } }
     Hint(
-        "Hace daño y nada más ($only de $damaging): ni estados ni retroceder, ni cambios de stats, ni absorber, " +
+        "Hace daño y nada más ($only de $total): ni estados ni retroceder, ni cambios de stats, ni absorber, " +
             "ni daño al usuario, ni cargar o descansar un turno, ni robar o quitar objetos, ni romper pantallas, " +
             "ni bloquearse varios turnos, ni fallar si no se cumple algo. La prioridad, los críticos y los " +
-            "varios golpes sí valen. Tachado: los que hacen algo más.",
+            "varios golpes sí valen. Tachado: los otros ${total - only}, también los de estado.",
     )
     Spacer(Modifier.height(8.dp))
     TriPill("Potencia fija", q.fixedPower.toMark()) { update { it.copy(fixedPower = it.fixedPower.cycle()) } }
     Hint(
-        "Siempre la misma ($fixed de $damaging): ni según el peso, los PS, el clima, el turno o el azar, ni de 2 a 5 " +
+        "Siempre la misma ($fixed de $total): ni según el peso, los PS, el clima, el turno o el azar, ni de 2 a 5 " +
             "golpes, ni daño fijo ni fulminantes. Terremoto y Surf sí cuentan (el doble contra quien se esconde, " +
-            "no). Tachado: los de potencia que cambia.",
+            "no). Tachado: los otros ${total - fixed}, también los de estado.",
     )
     Hint("Con los dos, los ataques simples de verdad: $both.")
 }
@@ -521,7 +522,8 @@ private fun NumberFilters(moves: List<Move>, q: MoveQuery, update: MoveUpdate) {
     Spacer(Modifier.height(8.dp))
     TriPill("Acierta siempre", q.neverMisses.toMark()) { update { it.copy(neverMisses = it.neverMisses.cycle()) } }
     Hint(
-        "Sin precisión, contra otro: Rapidez, Golpe Aéreo, Esfera Aural... Tachado: los que pueden fallar. " +
+        "Sin precisión, contra otro: Rapidez, Golpe Aéreo, Esfera Aural... Tachado: todos los demás (los que " +
+            "pueden fallar y los que no van contra otro, como Danza Espada). " +
             "La probabilidad es la de su efecto (si es seguro, 100 %).",
     )
 }

@@ -190,8 +190,8 @@ private fun sectionIcon(g: ZoneFilterGroup): ImageVector = when (g) {
 @Composable
 private fun EvFilters(q: ZoneQuery, update: ZoneUpdate) {
     Hint(
-        "Marca lo que quieres entrenar: salen las zonas donde algo da solo eso, de las que más a las que menos. " +
-            "Tachado: que nadie de la zona dé nada de ese stat.",
+        "Marca lo que quieres entrenar: salen las zonas donde alguien da EVs de eso, primero donde más " +
+            "apariciones dan solo eso. Tachado: donde nadie da nada de ese stat. Lo de «solo eso», en Afinar.",
     )
     Spacer(Modifier.height(8.dp))
     TriPills(
@@ -199,9 +199,9 @@ private fun EvFilters(q: ZoneQuery, update: ZoneUpdate) {
         mark = { q.evs.markOf(it) },
         label = { STAT_NAMES[it] },
         dot = { evColor(it) },
-        onTap = { s -> update { it.copy(evs = it.evs.cycle(s)) } },
+        onTap = { s -> update { it.copy(evs = it.evs.cycle(s)).forTraining() } },
     )
-    Hint("No cuentan la Zona Safari (no hay combates) ni los árboles de miel (un combate de vez en cuando).")
+    Hint("Al pedir EVs se pone también «Se puede entrenar» (en Dónde y cómo): sin la Zona Safari ni los árboles de miel. Se puede quitar.")
 }
 
 @Composable
@@ -212,12 +212,12 @@ private fun TuneFilters(q: ZoneQuery, update: ZoneUpdate) {
     )
     (0..5).forEach { s ->
         PctRow("Solo ${STAT_NAMES[s]}", q.only[s], dot = { evColor(s) }) { b ->
-            update { it.copy(only = if (b == null) it.only - s else it.only + (s to b)) }
+            update { it.copy(only = if (b == null) it.only - s else it.only + (s to b)).forTraining() }
         }
     }
     if (q.evs.yes.isNotEmpty()) {
         PctRow("Solo lo que pides (${q.evs.yes.sorted().joinToString(" o ") { STAT_NAMES[it] }})", q.useful) { b ->
-            update { it.copy(useful = b) }
+            update { it.copy(useful = b).forTraining() }
         }
     }
 }
@@ -270,6 +270,8 @@ private fun WhereFilters(methods: List<ZoneMethod>, q: ZoneQuery, update: ZoneUp
         onTap = { m -> update { it.copy(methods = it.methods.cycle(m)) } },
     )
     Hint("Hierba oscura: a veces salen dos a la vez (combate doble), de más nivel. La hierba que se mueve, las nubes de polvo, las sombras y el agua que se mueve: solo en esas manchas.")
+    FieldLabel("Para entrenar", hint = "Donde los combates se repiten: ni la Zona Safari (no hay combates) ni los árboles de miel (uno de vez en cuando). Tachado: solo esos.")
+    TriPill("Se puede entrenar", q.trainable.toMark()) { update { it.copy(trainable = it.trainable.cycle()) } }
 }
 
 @Composable

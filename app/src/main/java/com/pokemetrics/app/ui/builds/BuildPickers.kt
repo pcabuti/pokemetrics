@@ -163,10 +163,11 @@ fun BuildMoveScreen(vm: DexViewModel, id: Long, slot: Int, onBack: () -> Unit) {
         val needle = TextSearch.normalize(text)
         val shown = rows.filter { (m, _) ->
             (needle.isEmpty() || needle.split(' ').all { it in TextSearch.normalize(m.name) }) &&
+                // Cada filtro y su contrario dan el total (suyo, 0.18.6).
                 damaging.admits(m.damaging) &&
-                (onlyHit == null || (m.damaging && m.onlyDamage == onlyHit)) &&
-                (fixedPower == null || (m.damaging && m.fixedPower == fixedPower)) &&
-                (inGame == null || game == null || routes?.get(m.id)?.let { r -> r.isNotEmpty() && r.any { it.inGame } == inGame } == true)
+                onlyHit.admits(m.onlyDamage) &&
+                fixedPower.admits(m.fixedPower) &&
+                (inGame == null || game == null || routes?.let { r -> inGame.admits(r[m.id].orEmpty().any { it.inGame }) } ?: true)
         }
         LazyColumn(
             Modifier

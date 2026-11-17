@@ -346,10 +346,19 @@ data class ZoneQuery(
     /** Que salga (o no) un Pokémon. */
     val mon: Int? = null,
     val monIn: Boolean? = null,
+    /**
+     * Se puede entrenar (0.18.6): hay combates que se repiten (no la Zona
+     * Safari ni los árboles de miel). Antes iba escondido en el filtro de los
+     * EVs; ahora es uno más, con y sin, y se pone solo al pedir EVs.
+     */
+    val trainable: Boolean? = null,
     val sort: ZoneSort = ZoneSort.USEFUL,
     val desc: Boolean = false,
 ) {
     val wantsEvs: Boolean get() = evs.yes.isNotEmpty() || evs.no.isNotEmpty() || only.isNotEmpty() || useful != null
+
+    /** Al pedir EVs, "Se puede entrenar" se pone solo (se ve como una ficha y se quita). */
+    fun forTraining(): ZoneQuery = if (trainable == null && wantsEvs) copy(trainable = true) else this
 
     /** Las estaciones o momentos que se miran. */
     fun moments(isWhite: Boolean, month: Int): List<String> = if (isWhite) {
@@ -383,11 +392,13 @@ data class ZoneQuery(
         }
         if (mon != null && monIn != null && (mon in v.table.mons) != monIn) return false
         levels?.let { if (v.table.lo < it.min || v.table.hi > it.max) return false }
+        if (!trainable.admits(!v.zone.safari && v.method.repeatable)) return false
+        // Los EVs (suyo, 0.18.6: "un filtro y su inverso SIEMPRE debe dar el total"):
+        // con, que alguien de la zona dé algo de ese stat; tachado, que nadie. Lo de
+        // "solo eso", en Afinar y en el orden (lo que buscas, primero).
+        if (evs.yes.isNotEmpty() && evs.yes.none { v.evs.any(it) > 0 }) return false
+        if (evs.no.any { v.evs.any(it) > 0 }) return false
         if (wantsEvs) {
-            // Para entrenar: donde se combate y se puede repetir.
-            if (v.zone.safari || !v.method.repeatable) return false
-            if (evs.yes.isNotEmpty() && v.evs.useful(evs.yes) == 0) return false
-            if (evs.no.isNotEmpty() && v.evs.bad(evs.no) > 0) return false
             for ((stat, b) in only) {
                 val x = v.evs.only(stat)
                 if (x < b.min || x > b.max) return false
@@ -437,9 +448,10 @@ enum class ZoneFilterGroup(val label: String) {
         EVS -> q.copy(evs = Pick())
         TUNE -> q.copy(only = emptyMap(), useful = null)
         WHEN -> q.copy(season = ZoneQuery.NOW, time = null, gba = GbaGame.NONE, radar = false, swarm = false)
-        WHERE -> q.copy(methods = Pick(), text = "")
+        WHERE -> q.copy(methods = Pick(), text = "", trainable = null)
         WILD -> q.copy(levels = null, mon = null, monIn = null)
     }
+
 }
 
 class ZoneFilterChip(val label: String, val group: ZoneFilterGroup, val remove: (ZoneQuery) -> ZoneQuery)
@@ -477,6 +489,7 @@ fun ZoneQuery.activeFilters(isWhite: Boolean, nameOf: (Int) -> String): List<Zon
     levels?.let { b ->
         add(ZoneFilterGroup.WILD, if (b.min <= 1) "Hasta el nivel ${b.max}" else "Nivel ${b.min}–${b.max}") { q -> q.copy(levels = null) }
     }
+    trainable?.let { add(ZoneFilterGroup.WHERE, if (it) "Se puede entrenar" else "No se puede entrenar") { q -> q.copy(trainable = null) } }
     if (mon != null && monIn != null) {
         add(ZoneFilterGroup.WILD, (if (monIn) "Sale " else "No sale ") + nameOf(mon)) { q -> q.copy(mon = null, monIn = null) }
     }

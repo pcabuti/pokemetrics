@@ -274,7 +274,9 @@ banco de ideas.
   golpes sí) y "Potencia fija" (`Move.fixedPower`: sin nada que la cambie
   salvo lo de dónde está el rival —Terremoto y Surf sí—, ni de 2 a 5 golpes,
   ni daño fijo ni fulminantes); tachados, solo entre los que hacen daño; con
-  cuántos hay. Los dos juntos: 78 en la Gen 5. También en el selector de
+  cuántos hay. Los dos juntos: 78 en la Gen 5. Tachados (0.18.6), todos los
+  demás, también los de estado (antes, solo de los que hacen daño: no daban
+  el total). También en el selector de
   movimientos del build, donde todos los filtros pasan a con/sin ("Hacen
   daño", "Solo el golpe", "Potencia fija", "Sin intercambios").
   Dentro de una sección, lo marcado suma (o); entre
@@ -381,7 +383,13 @@ banco de ideas.
     que pides"), cuándo juegas (Blanco: la estación de este mes por defecto,
     o una, o todas; Perla: mañana, día, noche o todos; y tras la Nacional, la
     ranura GBA, el Pokéradar y la aparición masiva), cómo (formas, con y
-    sin), los salvajes (niveles, que salga o no un Pokémon). Orden: lo que
+    sin), los salvajes (niveles, que salga o no un Pokémon). Los EVs (0.18.6):
+    con, que alguien de la zona dé algo de ese stat; tachado, que nadie (antes,
+    con era "alguien da solo eso" y no sumaban el total); lo de "solo eso", en
+    Afinar y en el orden. "Se puede entrenar" (`ZoneQuery.trainable`, en Dónde
+    y cómo): sin la Zona Safari ni los árboles de miel; antes iba escondido en
+    los EVs, ahora es una ficha más que se pone sola al pedir EVs
+    (`forTraining`) y se quita (lo guardado de antes con EVs la trae puesta). Orden: lo que
     buscas, EVs por combate, aventura, nivel. Sin la Zona Safari ni árboles
     de miel al buscar EVs. La página de una zona (`zone/{index}`): el momento
     (estación u hora, y en Perla la Nacional, GBA...), cada forma con su
@@ -720,6 +728,18 @@ banco de ideas.
   pantallas de filtros. Se guardan en dos listas ("x" y "xNot"), así lo viejo
   se lee igual. Lo que no tiene sentido así: rangos, medallas, tipos de la
   eficacia, cuántos tipos, incluir formas.
+  UN FILTRO Y SU CONTRARIO DAN SIEMPRE EL TOTAL (suyo, 0.18.6: "Un filtro i
+  su inverso SIEMPRE debe dar el total. De no ser así, es que el filtro está
+  mal pensado, o que en verdad son varios filtros"): tachado es TODO lo demás,
+  sin recortes escondidos (los de estado entran en "Solo el golpe" tachado);
+  lo que no tiene el dato (un movimiento de estado en la eficacia, uno sin
+  EVs sabidos) no es de ninguna opción: con, fuera; tachado, dentro. Si un
+  filtro llevaba otro dentro, se separa en dos (en las zonas, "Se puede
+  entrenar" salió de los EVs). Donde un filtro no existe (su sección no sale:
+  habilidades en la Gen 1-2, cría en la 1, a quién va hasta la 3, lo del
+  juego sin juego), no filtra. Lo prueba `FilterComplementTest` con cada
+  opción de los filtros de Pokémon, movimientos (y "Lo aprende un Pokémon"),
+  habilidades y zonas, en Blanco, Perla y cada generación.
 - TODO FILTRO EN POSITIVO (suyo, 0.8.0: "se me hace raro deseleccionar algo
   negativo... prefiero habilitar un filtro de 'conseguibles en el juego' que
   deshabilitar un 'no conseguibles'. Todo en positivo"): cada opción dice lo
@@ -1121,6 +1141,15 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.18.6** (`versionCode` 46; ARREGLO). Su queja (en castellano):
+  "Solo el golpe" y su inverso no daban el total; "un filtro y su inverso
+  SIEMPRE debe dar el total". Hecho para toda la app (ver "UN FILTRO Y SU
+  CONTRARIO" en "FILTROS CON Y SIN"): Solo el golpe, Potencia fija y Acierta
+  siempre (tachados, también los de estado), la eficacia (los de estado,
+  tachados entran), los mismos en el selector del build y "Sin
+  intercambios" allí; las zonas (los EVs y "Se puede entrenar" aparte). De
+  Claude: la prueba con todas las opciones de todos los filtros en todos los
+  contextos, que lo vigila a partir de ahora. Espera que la pruebe.
 - Versión **0.18.5** (`versionCode` 45; ARREGLO). Su lista (en castellano),
   pedida mientras se hacía la 0.18.4: un filtro de ataques simples (sin
   efectos secundarios y/o de potencia fija; ver "ATAQUES SIMPLES") y la barra
@@ -1584,3 +1613,6 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   cobertura por combinaciones.
 - 0.18.5 — filtros de ataques simples (solo el golpe, potencia fija), también
   al elegir un movimiento del build; la barra de arriba ya no se esconde.
+- 0.18.6 — todo filtro y su contrario dan el total (tachado es todo lo demás);
+  en las zonas, "Se puede entrenar" aparte de los EVs; una prueba que lo
+  comprueba con todos los filtros.
