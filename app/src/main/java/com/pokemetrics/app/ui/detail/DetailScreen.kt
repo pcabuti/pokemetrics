@@ -204,6 +204,7 @@ fun DetailScreen(
                         onOpenMove = { mv -> if (onOpenMoveOf != null) onOpenMoveOf(mv, pm.id) else onOpenMove(mv) },
                         onOpenAbility = onOpenAbility,
                         onShowZones = onShowZones,
+                        book = book,
                     )
                 }
             }
@@ -223,6 +224,7 @@ private fun DetailPage(
     onOpenMove: (Int) -> Unit,
     onOpenAbility: (Int) -> Unit,
     onShowZones: ((Int) -> Unit)? = null,
+    book: FormulaBook = FormulaBook.EMPTY,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
