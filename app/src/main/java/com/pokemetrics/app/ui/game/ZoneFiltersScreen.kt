@@ -110,6 +110,10 @@ fun ZoneFiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
         val keys = d?.zones(ctx.game)?.flatMap { zone -> zone.methods.map { it.key } }?.toSet().orEmpty()
         ZoneMethod.entries.filter { it.key in keys }
     }
+    // Hay sitios donde no se entrena (Zona Safari, árboles de miel: solo en Perla).
+    val untrainable = remember(d, ctx.game) {
+        methods.any { !it.repeatable } || d?.zones(ctx.game)?.any { it.safari } == true
+    }
 
     Scaffold(
         topBar = {
@@ -165,10 +169,10 @@ fun ZoneFiltersScreen(vm: DexViewModel, onBack: () -> Unit) {
                     onClear = if (mine.isEmpty()) null else ({ update { g.clear(it) } }),
                 ) {
                     when (g) {
-                        ZoneFilterGroup.EVS -> EvFilters(query, update)
-                        ZoneFilterGroup.TUNE -> TuneFilters(query, update)
+                        ZoneFilterGroup.EVS -> EvFilters(untrainable, query, update)
+                        ZoneFilterGroup.TUNE -> TuneFilters(untrainable, query, update)
                         ZoneFilterGroup.WHEN -> WhenFilters(isWhite, z?.progress, query, update)
-                        ZoneFilterGroup.WHERE -> WhereFilters(methods, query, update)
+                        ZoneFilterGroup.WHERE -> WhereFilters(methods, untrainable, query, update)
                         ZoneFilterGroup.WILD -> WildFilters(mons, byId, d?.let { ctx.effectiveGen(it) } ?: 5, query, update)
                     }
                 }
@@ -188,7 +192,7 @@ private fun sectionIcon(g: ZoneFilterGroup): ImageVector = when (g) {
 // ---- Cada sección
 
 @Composable
-private fun EvFilters(q: ZoneQuery, update: ZoneUpdate) {
+private fun EvFilters(untrainable: Boolean, q: ZoneQuery, update: ZoneUpdate) {
     Hint(
         "Marca lo que quieres entrenar: salen las zonas donde alguien da EVs de eso, primero donde más " +
             "apariciones dan solo eso. Tachado: donde nadie da nada de ese stat. Lo de «solo eso», en Afinar.",
@@ -199,25 +203,27 @@ private fun EvFilters(q: ZoneQuery, update: ZoneUpdate) {
         mark = { q.evs.markOf(it) },
         label = { STAT_NAMES[it] },
         dot = { evColor(it) },
-        onTap = { s -> update { it.copy(evs = it.evs.cycle(s)).forTraining() } },
+        onTap = { s -> update { it.copy(evs = it.evs.cycle(s)).forTraining(untrainable) } },
     )
-    Hint("Al pedir EVs se pone también «Se puede entrenar» (en Dónde y cómo): sin la Zona Safari ni los árboles de miel. Se puede quitar.")
+    if (untrainable) {
+        Hint("Al pedir EVs se pone también «Se puede entrenar» (en Dónde y cómo): sin la Zona Safari ni los árboles de miel. Se puede quitar.")
+    }
 }
 
 @Composable
-private fun TuneFilters(q: ZoneQuery, update: ZoneUpdate) {
+private fun TuneFilters(untrainable: Boolean, q: ZoneQuery, update: ZoneUpdate) {
     Hint(
         "El % de apariciones que dan solo ese stat. Por ejemplo, la Ruta 2 de Blanco: 80 % solo Ataque " +
             "(Patrat y Lillipup) y 20 % solo Velocidad (Purrloin).",
     )
     (0..5).forEach { s ->
         PctRow("Solo ${STAT_NAMES[s]}", q.only[s], dot = { evColor(s) }) { b ->
-            update { it.copy(only = if (b == null) it.only - s else it.only + (s to b)).forTraining() }
+            update { it.copy(only = if (b == null) it.only - s else it.only + (s to b)).forTraining(untrainable) }
         }
     }
     if (q.evs.yes.isNotEmpty()) {
         PctRow("Solo lo que pides (${q.evs.yes.sorted().joinToString(" o ") { STAT_NAMES[it] }})", q.useful) { b ->
-            update { it.copy(useful = b).forTraining() }
+            update { it.copy(useful = b).forTraining(untrainable) }
         }
     }
 }
@@ -261,7 +267,7 @@ private fun WhenFilters(isWhite: Boolean, progress: Int?, q: ZoneQuery, update: 
 }
 
 @Composable
-private fun WhereFilters(methods: List<ZoneMethod>, q: ZoneQuery, update: ZoneUpdate) {
+private fun WhereFilters(methods: List<ZoneMethod>, untrainable: Boolean, q: ZoneQuery, update: ZoneUpdate) {
     FieldLabel("Cómo los encuentras", hint = "Marcado: solo eso. Tachado: todo menos eso.")
     TriPills(
         options = methods,
@@ -270,8 +276,11 @@ private fun WhereFilters(methods: List<ZoneMethod>, q: ZoneQuery, update: ZoneUp
         onTap = { m -> update { it.copy(methods = it.methods.cycle(m)) } },
     )
     Hint("Hierba oscura: a veces salen dos a la vez (combate doble), de más nivel. La hierba que se mueve, las nubes de polvo, las sombras y el agua que se mueve: solo en esas manchas.")
-    FieldLabel("Para entrenar", hint = "Donde los combates se repiten: ni la Zona Safari (no hay combates) ni los árboles de miel (uno de vez en cuando). Tachado: solo esos.")
-    TriPill("Se puede entrenar", q.trainable.toMark()) { update { it.copy(trainable = it.trainable.cycle()) } }
+    // En Blanco se puede entrenar en todas: no sale (salvo si quedó puesto de Perla, para poder quitarlo).
+    if (untrainable || q.trainable != null) {
+        FieldLabel("Para entrenar", hint = "Donde los combates se repiten: ni la Zona Safari (no hay combates) ni los árboles de miel (uno de vez en cuando). Tachado: solo esos.")
+        TriPill("Se puede entrenar", q.trainable.toMark()) { update { it.copy(trainable = it.trainable.cycle()) } }
+    }
 }
 
 @Composable

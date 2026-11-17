@@ -1623,7 +1623,7 @@ class CapturasTest {
                 evs = Pick(setOf(1, 5)),
                 only = mapOf(1 to Bounds(80, 100), 5 to Bounds(20, 100)),
                 season = null,
-            ).forTraining()
+            )
         }
         vm.setGameTab(GameTab.ZONES)
         waitZones(vm)
@@ -1635,11 +1635,24 @@ class CapturasTest {
     @Config(qualifiers = TALL)
     fun zonasFiltros() {
         val vm = vm()
-        vm.updateZoneQuery { ZoneQuery(evs = Pick(setOf(1), setOf(0)), only = mapOf(1 to Bounds(80, 100))).forTraining() }
+        vm.updateZoneQuery { ZoneQuery(evs = Pick(setOf(1), setOf(0)), only = mapOf(1 to Bounds(80, 100))) }
         waitZones(vm)
         screen { ZoneFiltersScreen(vm) {} }
         listOf("Afinar los EVs", "Cuándo juegas", "Dónde y cómo").forEach { compose.onNodeWithText(it).performClick() }
         shot("133-zonas-filtros")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun zonasFiltrosPerla() {
+        // 0.18.6: en Perla, "Se puede entrenar" (sin la Zona Safari ni los árboles de miel), aparte de los EVs.
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.PEARL))
+        vm.updateZoneQuery { ZoneQuery(evs = Pick(setOf(5))).forTraining() }
+        waitZones(vm)
+        screen { ZoneFiltersScreen(vm) {} }
+        compose.onNodeWithText("Dónde y cómo").performClick()
+        shot("133b-zonas-filtros-perla")
     }
 
     @Test

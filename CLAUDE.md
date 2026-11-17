@@ -389,7 +389,8 @@ banco de ideas.
     Afinar y en el orden. "Se puede entrenar" (`ZoneQuery.trainable`, en Dónde
     y cómo): sin la Zona Safari ni los árboles de miel; antes iba escondido en
     los EVs, ahora es una ficha más que se pone sola al pedir EVs
-    (`forTraining`) y se quita (lo guardado de antes con EVs la trae puesta). Orden: lo que
+    (`forTraining`) y se quita (lo guardado de antes con EVs la trae puesta).
+    Solo sale en Perla (en Blanco se entrena en todas; salvo si quedó puesto). Orden: lo que
     buscas, EVs por combate, aventura, nivel. Sin la Zona Safari ni árboles
     de miel al buscar EVs. La página de una zona (`zone/{index}`): el momento
     (estación u hora, y en Perla la Nacional, GBA...), cada forma con su
@@ -1141,7 +1142,8 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.18.6** (`versionCode` 46; ARREGLO). Su queja (en castellano):
+- Versión **0.18.6** (`versionCode` 47; se publicó antes como 46 y se rehízo
+  tras mirar las capturas: "Se puede entrenar" solo en Perla; ARREGLO). Su queja (en castellano):
   "Solo el golpe" y su inverso no daban el total; "un filtro y su inverso
   SIEMPRE debe dar el total". Hecho para toda la app (ver "UN FILTRO Y SU
   CONTRARIO" en "FILTROS CON Y SIN"): Solo el golpe, Potencia fija y Acierta

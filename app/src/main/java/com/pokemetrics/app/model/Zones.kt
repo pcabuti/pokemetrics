@@ -357,8 +357,13 @@ data class ZoneQuery(
 ) {
     val wantsEvs: Boolean get() = evs.yes.isNotEmpty() || evs.no.isNotEmpty() || only.isNotEmpty() || useful != null
 
-    /** Al pedir EVs, "Se puede entrenar" se pone solo (se ve como una ficha y se quita). */
-    fun forTraining(): ZoneQuery = if (trainable == null && wantsEvs) copy(trainable = true) else this
+    /**
+     * Al pedir EVs, "Se puede entrenar" se pone solo (se ve como una ficha y se
+     * quita); [applies]: si en el juego hay sitios donde no se puede (Perla sí;
+     * en Blanco no hay Zona Safari ni árboles de miel).
+     */
+    fun forTraining(applies: Boolean = true): ZoneQuery =
+        if (applies && trainable == null && wantsEvs) copy(trainable = true) else this
 
     /** Las estaciones o momentos que se miran. */
     fun moments(isWhite: Boolean, month: Int): List<String> = if (isWhite) {
