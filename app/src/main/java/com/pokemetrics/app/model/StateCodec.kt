@@ -456,6 +456,7 @@ object StateCodec {
                 if (b.battle.isNotEmpty()) put("battle", JsonArray(b.battle.sorted().map { JsonPrimitive(it) }))
                 if (b.atkStage != 0) put("atkStage", b.atkStage)
                 if (b.spaStage != 0) put("spaStage", b.spaStage)
+                if (b.foes.isNotEmpty()) put("foes", ints(b.foes))
             }
         },
     ).toString()
@@ -503,6 +504,7 @@ object StateCodec {
                     .filter { BattleCond.of(it) != null }.toSet(),
                 atkStage = o.int("atkStage")?.coerceIn(-Stages.MAX, Stages.MAX) ?: 0,
                 spaStage = o.int("spaStage")?.coerceIn(-Stages.MAX, Stages.MAX) ?: 0,
+                foes = o.list("foes").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.distinct(),
             )
         }.distinctBy { it.id }
     }

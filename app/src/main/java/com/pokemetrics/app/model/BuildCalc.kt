@@ -110,6 +110,10 @@ class BuildAttack(
     val chosen: String? = null,
     /** Sus casos son el clima (Meteorobola): elegir uno cambia el clima de todo el build. */
     val weatherCases: Boolean = false,
+    /** Va contra la Defensa del rival: los físicos y Psicocarga, Psicorrayo y Sable Místico. */
+    val hitsDefense: Boolean = category == MoveCategory.PHYSICAL,
+    /** Hay tormenta de arena y sube la Def. Esp. de los Roca (Gen 4+): cuenta en sus defensas. */
+    val sandstorm: Boolean = false,
 ) {
     /** Cuenta para la cobertura: hace daño y su tipo cambia el daño. */
     val counts: Boolean
@@ -157,6 +161,70 @@ class BuildAttack(
 
     /** La potencia final contra un Pokémon de estos tipos que recibe [times] (con la arena, los Roca la reducen). */
     fun against(times: Int, defender: List<PokeType>): Double? = against(times)?.let { it * defenderFactor(defender) }
+
+    /**
+     * Lo de la Defensa y la Def. Esp. del rival (suyo, 0.19.1: "un factor de
+     * def vs special def del defensor"): como el de su Ataque y su At. Esp.,
+     * contra la más baja de las dos ×1; contra la otra, × la baja / esa. Con
+     * arena (Gen 4+), la Def. Esp. de los Roca ya va ×1,5.
+     */
+    fun foeFactor(foe: Foe): Factor {
+        val sand = sandstorm && foe.rock
+        val spd = foe.spDefenseIn(sandstorm)
+        val low = minOf(foe.defense, spd)
+        val mine = if (hitsDefense) foe.defense else spd
+        val spName = if (foe.gen == 1) "Especial" else "Def. Esp."
+        val name = if (hitsDefense) "Defensa" else spName
+        val shown = if (hitsDefense || !sand) "$mine" else "$mine (×1,5 arena)"
+        if (mine <= 0 || low <= 0) return Factor("Su $name", 1.0)
+        return if (mine <= low) Factor("Su $name $shown, la más baja", 1.0)
+        else Factor("Su $name $shown / ${if (hitsDefense) spName else "Defensa"} $low", low.toDouble() / mine)
+    }
+
+    /**
+     * La potencia final contra [target]: con su Pokémon y sus defensas (si se
+     * cuentan), × lo de las defensas; si no, lo de la arena por los tipos.
+     */
+    fun against(times: Int, target: Target): Double? = against(times)?.let { p ->
+        val foe = target.foe
+        p * if (foe != null) foeFactor(foe).times else defenderFactor(target.types)
+    }
+}
+
+/**
+ * Un rival concreto de la cobertura del build (suyo, 0.19.1: "seleccionar un
+ * pokémon defensor"): sus tipos y su Defensa y Def. Esp. al nivel del build,
+ * con IV 31, sin EVs ni naturaleza (en la Gen 1-2, DV 15), como los de la
+ * velocidad.
+ */
+class Foe(val mon: Mon, val defense: Int, val spDefense: Int, val gen: Int) {
+    val rock: Boolean get() = mon.types.any { it.key == "rock" }
+
+    /** Su Def. Esp. en combate: con arena (Gen 4+), la de los Roca ×1,5. */
+    fun spDefenseIn(sandstorm: Boolean): Int = if (sandstorm && rock) spDefense * 3 / 2 else spDefense
+
+    /** × cuánto va lo físico (contra la Defensa) y lo especial (contra la Def. Esp.): contra la más baja, ×1. */
+    fun sides(sandstorm: Boolean): Pair<Double, Double> {
+        val spd = spDefenseIn(sandstorm)
+        val low = minOf(defense, spd).toDouble()
+        return (if (defense > 0) low / defense else 1.0) to (if (spd > 0) low / spd else 1.0)
+    }
+
+    companion object {
+        fun of(mon: Mon, level: Int, gen: Int): Foe {
+            fun stat(i: Int) = if (gen <= 2) StatCalc.statOld(i, mon.stats[i], 15, level)
+            else StatCalc.stat(i, mon.stats[i], Build.MAX_IV, 0, level, null)
+            return Foe(mon, stat(2), stat(4), gen)
+        }
+    }
+}
+
+/** Contra quién se mira la cobertura: unos tipos o, con [foe], un Pokémon y sus defensas. */
+class Target(val types: List<PokeType>, val foe: Foe? = null) {
+    companion object {
+        /** Un rival: con sus defensas solo si se cuentan ([stats]). */
+        fun of(foe: Foe, stats: Boolean) = Target(foe.mon.types, foe.takeIf { stats })
+    }
 }
 
 /** Lo que su habilidad hace solo a veces: el usuario dice si contarlo. */
@@ -203,10 +271,13 @@ class BuildView(
         counting.maxOfOrNull { it.effectiveness(dex, gen, defender) }
 
     /** El ataque que más le quita (por potencia final) y cuánto; si ninguno tiene potencia, el de más eficacia. */
-    fun best(dex: Dex, defender: List<PokeType>): Pair<BuildAttack, Double?>? {
-        val withPower = counting.mapNotNull { a -> a.against(a.effectiveness(dex, gen, defender), defender)?.let { a to it } }
+    fun best(dex: Dex, defender: List<PokeType>): Pair<BuildAttack, Double?>? = best(dex, Target(defender))
+
+    /** Lo mismo contra un rival (con sus defensas, si se cuentan). */
+    fun best(dex: Dex, target: Target): Pair<BuildAttack, Double?>? {
+        val withPower = counting.mapNotNull { a -> a.against(a.effectiveness(dex, gen, target.types), target)?.let { a to it } }
         withPower.maxByOrNull { it.second }?.let { return it.first to it.second }
-        return counting.maxByOrNull { it.effectiveness(dex, gen, defender) }?.let { it to null }
+        return counting.maxByOrNull { it.effectiveness(dex, gen, target.types) }?.let { it to null }
     }
 
     /** Los que lo paran: los que no reciben ni normal de ningún ataque (inmunes primero; luego, los más fuertes). */
@@ -840,6 +911,8 @@ object BuildCalc {
             options = options,
             chosen = chosen?.key,
             weatherCases = weatherCases,
+            hitsDefense = finalCategory == MoveCategory.PHYSICAL || m.key in VS_DEFENSE,
+            sandstorm = c.weather == Weather.SAND && c.gen >= 4,
         )
     }
 

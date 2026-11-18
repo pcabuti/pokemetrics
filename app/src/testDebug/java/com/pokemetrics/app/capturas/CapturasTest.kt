@@ -42,6 +42,7 @@ import com.pokemetrics.app.model.EvoCat
 import com.pokemetrics.app.model.EvoState
 import com.pokemetrics.app.model.GenderKind
 import com.pokemetrics.app.model.CoverageScope
+import com.pokemetrics.app.model.BuildScope
 import com.pokemetrics.app.model.LearnerFilter
 import com.pokemetrics.app.model.MonLearnWay
 import com.pokemetrics.app.model.MoveEffect
@@ -1082,7 +1083,7 @@ class CapturasTest {
             it.copy(nature = Nature.JOLLY, evs = listOf(4, 252, 0, 0, 0, 252))
         }
         vm.setBuildStatFactor(true)
-        vm.setBuildScope(CoverageScope.TYPES)
+        vm.setBuildScope(BuildScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("92-build-garchomp")
     }
@@ -1105,7 +1106,7 @@ class CapturasTest {
             it.copy(nature = Nature.JOLLY, evs = listOf(4, 252, 0, 0, 0, 252))
         }
         vm.setBuildStatFactor(true)
-        vm.setBuildScope(CoverageScope.TYPES)
+        vm.setBuildScope(BuildScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         scrollToItem(BUILD_COVERAGE)
         compose.onNodeWithText("Más daño").performClick()
@@ -1120,7 +1121,7 @@ class CapturasTest {
         val id = build(vm, 212, listOf("bullet-punch", "u-turn", "superpower", "pursuit"), "choice-band", "Experto") {
             it.copy(nature = Nature.ADAMANT, level = 100)
         }
-        vm.setBuildScope(CoverageScope.COMBOS)
+        vm.setBuildScope(BuildScope.COMBOS)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         scrollToItem(BUILD_COVERAGE)
         compose.onNodeWithText("Por Pokémon").performClick()
@@ -1135,7 +1136,7 @@ class CapturasTest {
         val id = build(vm, 212, listOf("bullet-punch", "u-turn", "superpower", "pursuit"), "choice-band", "Experto") {
             it.copy(nature = Nature.ADAMANT, level = 100)
         }
-        vm.setBuildScope(CoverageScope.COMBOS)
+        vm.setBuildScope(BuildScope.COMBOS)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         scrollToItem(BUILD_COVERAGE)
         // La primera bola abierta, con los tipos para elegir.
@@ -1249,7 +1250,7 @@ class CapturasTest {
             it.copy(nature = Nature.ADAMANT, level = 100)
         }
         vm.setBuildStatFactor(false)
-        vm.setBuildScope(CoverageScope.COMBOS)
+        vm.setBuildScope(BuildScope.COMBOS)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("93-build-scizor-combinaciones")
     }
@@ -1282,7 +1283,7 @@ class CapturasTest {
             it.copy(nature = Nature.TIMID, ivs = listOf(31, 30, 31, 30, 31, 30))
         }
         vm.setBuildStatFactor(false)
-        vm.setBuildScope(CoverageScope.TYPES)
+        vm.setBuildScope(BuildScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("96-build-volcarona-letra-grande")
     }
@@ -1304,7 +1305,7 @@ class CapturasTest {
         waitRoutes(vm, 76)
         val id = build(vm, 76, listOf("rollout", "magnitude", "heavy-slam", "gyro-ball"))
         vm.setBuildStatFactor(false)
-        vm.setBuildScope(CoverageScope.TYPES)
+        vm.setBuildScope(BuildScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("100-build-golem-potencias-variables")
     }
@@ -1319,7 +1320,7 @@ class CapturasTest {
             it.copy(cases = listOf("120", "x2", null, null), weather = "sun")
         }
         vm.setBuildStatFactor(false)
-        vm.setBuildScope(CoverageScope.TYPES)
+        vm.setBuildScope(BuildScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("154-build-casos-elegidos")
     }
@@ -1336,7 +1337,7 @@ class CapturasTest {
             it.copy(nature = Nature.QUIET, evs = listOf(252, 0, 4, 252, 0, 0), weather = "rain")
         }
         vm.setBuildStatFactor(false)
-        vm.setBuildScope(CoverageScope.TYPES)
+        vm.setBuildScope(BuildScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("165-build-lluvia-ataques")
         scrollToItem(BUILD_COVERAGE)
@@ -1356,7 +1357,7 @@ class CapturasTest {
             it.copy(nature = Nature.QUIET, evs = listOf(252, 0, 4, 252, 0, 0))
         }
         vm.setBuildStatFactor(false)
-        vm.setBuildScope(CoverageScope.COMBOS)
+        vm.setBuildScope(BuildScope.COMBOS)
         vm.setBuildGame(Query(phases = Pick(no = setOf(Phase.NONE)), progress = 5))
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         scrollToItem(BUILD_COVERAGE)
@@ -1389,7 +1390,7 @@ class CapturasTest {
             it.copy(nature = Nature.NAIVE, atkStage = 2, battle = setOf("gravity", "reflect"))
         }
         vm.setBuildStatFactor(false)
-        vm.setBuildScope(CoverageScope.TYPES)
+        vm.setBuildScope(BuildScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("167-build-gravedad-subidas")
     }
@@ -1401,7 +1402,7 @@ class CapturasTest {
         waitRoutes(vm, 497)
         val id = build(vm, 497, listOf("grass-knot", "weather-ball", "leaf-storm", "facade"), "miracle-seed")
         vm.setBuildStatFactor(true)
-        vm.setBuildScope(CoverageScope.TYPES)
+        vm.setBuildScope(BuildScope.TYPES)
         screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
         shot("101-build-serperior-hierba-lazo")
     }
@@ -2081,6 +2082,53 @@ class CapturasTest {
         screen { FiltersScreen(vm) {} }
         compose.onNodeWithText("Habilidades").performClick()
         shot("181-filtros-habilidad-oculta")
+    }
+
+    // ---- La cobertura contra tus rivales (0.19.1)
+
+    /** Su Seismitoad especial (Mansa) con un ataque físico, contra unos rivales. */
+    private fun seismitoad(vm: DexViewModel): Long {
+        waitRoutes(vm, 537)
+        return build(vm, 537, listOf("surf", "mud-bomb", "sludge-wave", "earthquake"), null, "Nado Rápido") {
+            it.copy(nature = Nature.QUIET, evs = listOf(252, 0, 0, 252, 4, 0), foes = listOf(598, 248, 350, 523, 534))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildCoberturaRivales() {
+        val vm = vm()
+        val id = seismitoad(vm)
+        vm.setBuildStatFactor(true)
+        vm.setBuildScope(BuildScope.FOES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        scrollToItem(BUILD_COVERAGE)
+        shot("182-build-cobertura-rivales")
+    }
+
+    @Test
+    @Config(qualifiers = DARK_TALL)
+    fun buildCoberturaRivalesArena() {
+        val vm = vm()
+        val id = seismitoad(vm)
+        vm.updateBuild(id) { it.copy(weather = "sand") }
+        vm.setBuildScope(BuildScope.FOES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        scrollToItem(BUILD_COVERAGE)
+        compose.onNodeWithText("Más daño").performClick()
+        shot("183-build-cobertura-rivales-arena")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun buildCoberturaSinRivales() {
+        val vm = vm()
+        waitRoutes(vm, 537)
+        val id = build(vm, 537, listOf("surf", "mud-bomb"), null, "Nado Rápido")
+        vm.setBuildScope(BuildScope.FOES)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        scrollToItem(BUILD_COVERAGE)
+        shot("184-build-cobertura-sin-rivales")
     }
 
     private companion object {

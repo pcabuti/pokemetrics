@@ -72,19 +72,24 @@ data class ColumnStats(
 }
 
 /** Las columnas de estadística de la cobertura: una por ataque que cuenta y, al final, la del mejor de cada fila. */
-fun BuildView.coverageStats(dex: Dex, rows: List<Pair<List<PokeType>, Int>>): List<ColumnStats> {
+@JvmName("coverageStatsByTypes")
+fun BuildView.coverageStats(dex: Dex, rows: List<Pair<List<PokeType>, Int>>): List<ColumnStats> =
+    coverageStats(dex, rows.map { (types, w) -> Target(types) to w })
+
+/** Lo mismo contra rivales concretos (0.19.1: con sus defensas, si se cuentan). */
+fun BuildView.coverageStats(dex: Dex, rows: List<Pair<Target, Int>>): List<ColumnStats> {
     val perAttack = counting.map { a ->
         ColumnStats.of(
-            rows.map { (types, w) ->
-                val e = a.effectiveness(dex, gen, types)
-                ColumnStats.Cell(a.against(e, types), e, w)
+            rows.map { (t, w) ->
+                val e = a.effectiveness(dex, gen, t.types)
+                ColumnStats.Cell(a.against(e, t), e, w)
             },
         )
     }
     val best = ColumnStats.of(
-        rows.map { (types, w) ->
-            val b = best(dex, types)
-            ColumnStats.Cell(b?.second, b?.first?.effectiveness(dex, gen, types) ?: 100, w)
+        rows.map { (t, w) ->
+            val b = best(dex, t)
+            ColumnStats.Cell(b?.second, b?.first?.effectiveness(dex, gen, t.types) ?: 100, w)
         },
     )
     return perAttack + best

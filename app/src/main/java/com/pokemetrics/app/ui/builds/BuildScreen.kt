@@ -70,7 +70,9 @@ import com.pokemetrics.app.model.Build
 import com.pokemetrics.app.model.BuildAttack
 import com.pokemetrics.app.model.BuildCalc
 import com.pokemetrics.app.model.BuildView
-import com.pokemetrics.app.model.CoverageScope
+import com.pokemetrics.app.model.BuildScope
+import com.pokemetrics.app.model.Foe
+import com.pokemetrics.app.model.Target
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.EvTraining
 import com.pokemetrics.app.model.ColumnStats
@@ -94,6 +96,7 @@ import com.pokemetrics.app.ui.game.EvTrainingCard
 import com.pokemetrics.app.ui.components.CategoryIcon
 import com.pokemetrics.app.ui.components.FieldLabel
 import com.pokemetrics.app.ui.components.Pill
+import com.pokemetrics.app.ui.components.RemovableChip
 import com.pokemetrics.app.ui.components.PokeImage
 import com.pokemetrics.app.ui.components.Section
 import com.pokemetrics.app.ui.components.Segmented
@@ -150,6 +153,7 @@ fun BuildScreen(
     val version by vm.version.collectAsStateWithLifecycle()
     val statFactor by vm.buildStatFactor.collectAsStateWithLifecycle()
     val scope by vm.buildScope.collectAsStateWithLifecycle()
+    val foeStats by vm.buildFoeStats.collectAsStateWithLifecycle()
     val gameFilter by vm.buildGame.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -324,6 +328,10 @@ fun BuildScreen(
                     game = ctx.game?.let { d.games[it] },
                     gameFilter = gameFilter,
                     onGameFilter = vm::setBuildGame,
+                    mons = mons,
+                    foeStats = foeStats,
+                    onFoeStats = vm::setBuildFoeStats,
+                    onOpenMon = onOpenMon,
                 )
             }
             item { WallsCard(view, d, species, onOpenMon) }
@@ -1201,14 +1209,19 @@ private fun CoverageCard(
     view: BuildView,
     dex: Dex,
     species: List<Mon>,
-    scope: CoverageScope,
-    onScope: (CoverageScope) -> Unit,
+    scope: BuildScope,
+    onScope: (BuildScope) -> Unit,
     onShowTypes: (List<String>, Boolean, Query?) -> Unit,
     update: ((Build) -> Build) -> Unit,
     /** El juego del contexto (sin juego, no hay "En el juego"). */
     game: GameJson? = null,
     gameFilter: Query = Query(),
     onGameFilter: (Query) -> Unit = {},
+    /** Todos los de aquí, también las formas (para elegir rivales). */
+    mons: List<Mon> = species,
+    foeStats: Boolean = true,
+    onFoeStats: (Boolean) -> Unit = {},
+    onOpenMon: (Int) -> Unit = {},
 ) {
     val attacks = view.counting
     var all by rememberSaveable { mutableStateOf(false) }
@@ -1217,20 +1230,29 @@ private fun CoverageCard(
     // de la tabla; las combinaciones, de la que peor llevas a la que mejor (como antes).
     var typeOrder by rememberSaveable { mutableStateOf(RowOrder.TABLE) }
     var comboOrder by rememberSaveable { mutableStateOf(RowOrder.LEAST) }
+    var foeOrder by rememberSaveable { mutableStateOf(RowOrder.TABLE) }
     // Filtrar las combinaciones por tipo (suyo, 0.17.2: "pon arriba dos bolas de tipos,
     // donde yo pueda clicar y poner tipos para filtrar por ellos"): con uno, las que lo
     // tienen; con dos, esa combinación.
     var pick1 by rememberSaveable { mutableStateOf<String?>(null) }
     var pick2 by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(-1) }
-    val order = if (scope == CoverageScope.TYPES) typeOrder else comboOrder
+    val order = when (scope) {
+        BuildScope.TYPES -> typeOrder
+        BuildScope.COMBOS -> comboOrder
+        BuildScope.FOES -> foeOrder
+    }
     fun setOrder(o: RowOrder) {
-        if (scope == CoverageScope.TYPES) typeOrder = o else comboOrder = o
+        when (scope) {
+            BuildScope.TYPES -> typeOrder = o
+            BuildScope.COMBOS -> comboOrder = o
+            BuildScope.FOES -> foeOrder = o
+        }
     }
     Section("Cobertura", subtitle = "Lo que le quita cada ataque a cada uno; el que más, recuadrado") {
         Spacer(Modifier.height(8.dp))
         Segmented(
-            CoverageScope.entries.map { it to it.label },
+            BuildScope.entries.map { it to it.label },
             scope,
             Modifier.fillMaxWidth(),
         ) { onScope(it) }
@@ -1241,8 +1263,13 @@ private fun CoverageCard(
         // Lo mismo que arriba, en Ataques: se cambia aquí sin subir (suyo, 0.18.3: "para ver las coberturas").
         view.setup?.let { BattleBar(it, update, Modifier.padding(top = 10.dp)) }
         val gen = view.gen
+        // Contra tus rivales (suyo, 0.19.1: "seleccionar un pokémon defensor").
+        if (scope == BuildScope.FOES) {
+            FoesCoverage(view, dex, species, mons, attacks, foeStats, onFoeStats, order, { setOrder(it) }, update, onOpenMon)
+            return@Section
+        }
         // Con combinaciones, "En el juego" (suyo, 0.18.4): qué Pokémon de aquí cuentan.
-        val byGame = scope == CoverageScope.COMBOS && game != null
+        val byGame = scope == BuildScope.COMBOS && game != null
         if (byGame && game != null) {
             CoverageGameFilter(
                 gameName = game.n,
@@ -1284,13 +1311,13 @@ private fun CoverageCard(
         )
         FieldLabel("Ordenar las filas")
         Segmented(
-            RowOrder.entries.map { it to if (it == RowOrder.TABLE) (if (scope == CoverageScope.TYPES) "Tipos" else "Pokémon") else it.label },
+            RowOrder.entries.map { it to if (it == RowOrder.TABLE) (if (scope == BuildScope.TYPES) "Tipos" else "Pokémon") else it.label },
             order,
             Modifier.fillMaxWidth(),
         ) { setOrder(it) }
         val validTypes = remember(gen) { dex.typesIn(gen).map { it.key }.toSet() }
         val wanted = listOfNotNull(pick1, pick2).distinct().filter { it in validTypes }.map { dex.type(it) }
-        if (scope == CoverageScope.COMBOS) {
+        if (scope == BuildScope.COMBOS) {
             TypeBalls(
                 types = dex.typesIn(gen),
                 picks = listOf(pick1, pick2).map { k -> k?.takeIf { it in validTypes }?.let { dex.type(it) } },
@@ -1305,64 +1332,17 @@ private fun CoverageCard(
             )
         }
         Spacer(Modifier.height(10.dp))
-        // La cabecera: un ataque por columna.
-        Row(verticalAlignment = Alignment.Top) {
-            Spacer(Modifier.width(DefenderWidth))
-            attacks.forEach { a ->
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .padding(start = 2.dp, end = 6.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    TypeIcon(a.type, 16.dp)
-                    // Dos palabras, en dos líneas; una sola, entera o con puntos (sin partirla).
-                    val words = ' ' in a.move.name
-                    Text(
-                        a.move.name,
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (words) 2 else 1,
-                        softWrap = words,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
-                    )
-                }
-            }
-            // Tocar "Mejor" también ordena: de más daño a menos y al revés.
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(start = 4.dp, end = 6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { setOrder(if (order == RowOrder.MOST) RowOrder.LEAST else RowOrder.MOST) },
-                horizontalAlignment = Alignment.End,
-            ) {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    when (order) {
-                        RowOrder.MOST -> "Mejor ↓"
-                        RowOrder.LEAST -> "Mejor ↑"
-                        RowOrder.TABLE -> "Mejor"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        if (scope == CoverageScope.TYPES) {
-            val types = remember(view, order) { sortRows(view, dex, dex.typesIn(gen), order) { listOf(it) } }
+        CoverageHeader(attacks, order) { setOrder(it) }
+        if (scope == BuildScope.TYPES) {
+            val types = remember(view, order) { sortRows(view, dex, dex.typesIn(gen), order) { Target(listOf(it)) } }
             types.forEach { t ->
-                MatrixRow(view, dex, listOf(t), attacks, label = { DefenderLabel(listOf(t), null) { onShowTypes(listOf(t.key), false, null) } })
+                MatrixRow(view, dex, Target(listOf(t)), attacks, label = { DefenderLabel(listOf(t), null) { onShowTypes(listOf(t.key), false, null) } })
             }
             Note(orderNote(order, "En el orden de la tabla de tipos.") + " Toca un tipo para ver en la lista los Pokémon que lo tienen.")
             CoverageStatsBlock(
                 view = view,
                 dex = dex,
-                rows = remember(gen) { dex.typesIn(gen).map { listOf(it) to 1 } },
+                rows = remember(gen) { dex.typesIn(gen).map { Target(listOf(it)) to 1 } },
                 rowsText = "Cada uno de los ${dex.typesIn(gen).size} tipos cuenta igual.",
                 unit = "Por tipo",
                 species = species,
@@ -1374,7 +1354,7 @@ private fun CoverageCard(
                 val list = pool.map { TypeCombo.of(it.types) }.distinctBy { it.key }
                     .map { c -> Triple(c, counts[c.key] ?: 0, view.best(dex, c.types)) }
                     .sortedByDescending { it.second }
-                if (order == RowOrder.TABLE) list else sortRows(view, dex, list, order) { it.first.types }
+                if (order == RowOrder.TABLE) list else sortRows(view, dex, list, order) { Target(it.first.types) }
             }
             // Con las bolas: solo las que tienen esos tipos (con dos que ningún Pokémon de aquí junta, esa igual).
             val filtered = remember(combos, wanted) {
@@ -1392,7 +1372,7 @@ private fun CoverageCard(
             }
             val shown = if (all || wanted.isNotEmpty()) filtered else filtered.take(COMBOS_SHOWN)
             shown.forEach { (c, n, _) ->
-                MatrixRow(view, dex, c.types, attacks, label = {
+                MatrixRow(view, dex, Target(c.types), attacks, label = {
                     DefenderLabel(c.types, n) { onShowTypes(c.types.map { it.key }, true, gameFilter.takeIf { gameOn }) }
                 })
             }
@@ -1410,12 +1390,212 @@ private fun CoverageCard(
             CoverageStatsBlock(
                 view = view,
                 dex = dex,
-                rows = remember(filtered) { filtered.map { it.first.types to 1 } },
+                rows = remember(filtered) { filtered.map { Target(it.first.types) to 1 } },
                 rowsText = if (wanted.isEmpty()) "Cada una de las ${combos.size} combinaciones cuenta igual (también las que no se ven arriba)."
                 else "Cada una de las ${filtered.size} combinaciones de arriba cuenta igual.",
                 unit = "Por combinación",
                 species = filteredSpecies,
             )
+        }
+    }
+}
+
+/** La cabecera de la tabla: un ataque por columna y "Mejor" (tocarlo ordena). */
+@Composable
+private fun CoverageHeader(attacks: List<BuildAttack>, order: RowOrder, onOrder: (RowOrder) -> Unit) {
+    Row(verticalAlignment = Alignment.Top) {
+        Spacer(Modifier.width(DefenderWidth))
+        attacks.forEach { a ->
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 2.dp, end = 6.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                TypeIcon(a.type, 16.dp)
+                // Dos palabras, en dos líneas; una sola, entera o con puntos (sin partirla).
+                val words = ' ' in a.move.name
+                Text(
+                    a.move.name,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (words) 2 else 1,
+                    softWrap = words,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                )
+            }
+        }
+        // Tocar "Mejor" también ordena: de más daño a menos y al revés.
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 4.dp, end = 6.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onOrder(if (order == RowOrder.MOST) RowOrder.LEAST else RowOrder.MOST) },
+            horizontalAlignment = Alignment.End,
+        ) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                when (order) {
+                    RowOrder.MOST -> "Mejor ↓"
+                    RowOrder.LEAST -> "Mejor ↑"
+                    RowOrder.TABLE -> "Mejor"
+                },
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/**
+ * La cobertura contra tus rivales (suyo, 0.19.1: "seleccionar un pokémon
+ * defensor, y entonces al daño final, aparte del factor de ataque vs ataque
+ * especial del atacante, también habría un factor de def vs special def del
+ * defensor"): los que eliges (se guardan con el build), cada uno una fila, y
+ * lo que le quita cada ataque contando sus tipos y, si se pide, su Defensa y
+ * su Def. Esp. al nivel del build.
+ */
+@Composable
+private fun FoesCoverage(
+    view: BuildView,
+    dex: Dex,
+    species: List<Mon>,
+    mons: List<Mon>,
+    attacks: List<BuildAttack>,
+    foeStats: Boolean,
+    onFoeStats: (Boolean) -> Unit,
+    order: RowOrder,
+    onOrder: (RowOrder) -> Unit,
+    update: ((Build) -> Build) -> Unit,
+    onOpenMon: (Int) -> Unit,
+) {
+    val gen = view.gen
+    val level = view.build.level
+    val sandstorm = view.weather == Weather.SAND && gen >= 4
+    val foes = remember(view.build.foes, mons, level, gen) {
+        view.build.foes.mapNotNull { id -> mons.firstOrNull { it.id == id } }.map { Foe.of(it, level, gen) }
+    }
+    val spName = if (gen == 1) "Especial" else "Def. Esp."
+    // Contar sus defensas: como el interruptor de su Ataque y su At. Esp., en Ataques.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onFoeStats(!foeStats) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Contar su Defensa y su $spName", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Lo físico va contra su Defensa y lo especial contra su $spName: contra la más baja, ×1; contra la otra, × la baja / esa. " +
+                    "A nivel $level, con " + (if (gen <= 2) "DV 15" else "IV 31, sin EVs ni naturaleza") + ".",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = foeStats, onCheckedChange = null)
+    }
+    FieldLabel("Tus rivales", hint = "Se guardan con este build. Toca uno para quitarlo.")
+    if (foes.isNotEmpty()) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            foes.forEach { f ->
+                RemovableChip(f.mon.displayName) { update { b -> b.copy(foes = b.foes - f.mon.id) } }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+    MonSearch(mons, placeholder = "Añadir un rival: nombre o número", max = 6) { m ->
+        update { b -> if (m.id in b.foes) b else b.copy(foes = b.foes + m.id) }
+    }
+    if (foes.isEmpty()) {
+        // De Claude: para empezar, los que le paran (los que no reciben ni normal).
+        val walls = remember(view, species) { view.walls(dex, species).take(FOE_QUICK).map { it.first.id } }
+        if (walls.isNotEmpty()) {
+            TitleAction("Añadir los ${walls.size} que más le paran") { update { b -> b.copy(foes = (b.foes + walls).distinct()) } }
+        }
+        Note("Añade los Pokémon contra los que quieras verlo: los del jefe del metro, los que más te cuestan…")
+        return
+    }
+    FieldLabel("Ordenar las filas")
+    Segmented(
+        RowOrder.entries.map { it to if (it == RowOrder.TABLE) "Añadidos" else it.label },
+        order,
+        Modifier.fillMaxWidth(),
+    ) { onOrder(it) }
+    Spacer(Modifier.height(10.dp))
+    CoverageHeader(attacks, order, onOrder)
+    val rows = remember(view, foes, order, foeStats) { sortRows(view, dex, foes, order) { Target.of(it, foeStats) } }
+    rows.forEach { f ->
+        MatrixRow(view, dex, Target.of(f, foeStats), attacks, label = { FoeLabel(f, foeStats, sandstorm, spName) { onOpenMon(f.mon.id) } })
+    }
+    // Lo que hacen sus defensas a cada lado (solo lo que no es ×1).
+    if (foeStats) {
+        val sides = rows.mapNotNull { f ->
+            val (phys, spec) = f.sides(sandstorm)
+            when {
+                phys < 1.0 -> "${f.mon.displayName}: lo físico ×${factorText(phys)}"
+                spec < 1.0 -> "${f.mon.displayName}: lo especial ×${factorText(spec)}"
+                else -> null
+            }
+        }
+        if (sides.isNotEmpty()) Note(sides.joinToString(" · ") + ".")
+    }
+    Note(orderNote(order, "Como los añadiste.") + " Toca uno para ver su ficha.")
+    CoverageStatsBlock(
+        view = view,
+        dex = dex,
+        rows = remember(rows, foeStats) { rows.map { Target.of(it, foeStats) to 1 } },
+        rowsText = "Cada uno de tus ${rows.size} rivales cuenta igual.",
+        unit = "Por rival",
+        species = null,
+    )
+}
+
+/** Un factor con dos decimales y coma: 0,9. */
+private fun factorText(x: Double): String = String.format(Locale("es", "ES"), "%.2f", x).trimEnd('0').trimEnd(',')
+
+/** Un rival en su fila: icono y nombre y, debajo, sus defensas (o sus tipos, si no se cuentan). */
+@Composable
+private fun FoeLabel(f: Foe, stats: Boolean, sandstorm: Boolean, spName: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .width(DefenderWidth)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PokeImage(Sprites.icon(f.mon.id, f.mon.gen), Modifier.size(26.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(
+                f.mon.displayName,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (stats) {
+                val spd = f.spDefenseIn(sandstorm)
+                Text(
+                    "Df ${f.defense} · ${if (spName == "Especial") "Esp" else "DfE"} $spd",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp).tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            } else {
+                Row { f.mon.types.forEach { TypeIcon(it, 12.dp, Modifier.padding(end = 2.dp)) } }
+            }
         }
     }
 }
@@ -1560,21 +1740,25 @@ private fun thousandsText(x: Double): String = String.format(Locale("es", "ES"),
 private fun CoverageStatsBlock(
     view: BuildView,
     dex: Dex,
-    rows: List<Pair<List<PokeType>, Int>>,
+    rows: List<Pair<Target, Int>>,
     rowsText: String,
     unit: String,
-    species: List<Mon>,
+    /** Los Pokémon de aquí para "Por Pokémon" (null: no se ofrece, como con tus rivales). */
+    species: List<Mon>?,
 ) {
-    var perMon by rememberSaveable { mutableStateOf(false) }
+    var perMonSaved by rememberSaveable { mutableStateOf(false) }
+    val perMon = perMonSaved && species != null
     val byMon = remember(species) {
-        species.groupBy { TypeCombo.of(it.types).key }.values.map { g -> TypeCombo.of(g.first().types).types to g.size }
+        species.orEmpty().groupBy { TypeCombo.of(it.types).key }.values.map { g -> Target(TypeCombo.of(g.first().types).types) to g.size }
     }
     val stats = remember(view, rows, byMon, perMon) { view.coverageStats(dex, if (perMon) byMon else rows) }
     HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
     Text("Estadística", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(8.dp))
-    Segmented(listOf(false to unit, true to "Por Pokémon"), perMon, Modifier.fillMaxWidth()) { perMon = it }
-    Note(if (perMon) "Cada uno de los ${species.size} Pokémon de aquí cuenta una vez, con sus tipos." else rowsText)
+    if (species != null) {
+        Segmented(listOf(false to unit, true to "Por Pokémon"), perMon, Modifier.fillMaxWidth()) { perMonSaved = it }
+    }
+    Note(if (perMon) "Cada uno de los ${species?.size ?: 0} Pokémon de aquí cuenta una vez, con sus tipos." else rowsText)
     STAT_GROUPS.forEach { group ->
         Text(
             group.title,
@@ -1765,6 +1949,9 @@ private fun SpeedRow(m: Mon, speed: Int, color: Color, mine: Boolean, onClick: (
 private val DefenderWidth = 104.dp
 private const val COMBOS_SHOWN = 20
 
+/** Cuántos de "los que le paran" se añaden de un toque como rivales. */
+private const val FOE_QUICK = 8
+
 /** Cómo van las filas de la cobertura. */
 private enum class RowOrder(val label: String) {
     /** Los tipos, en el orden de la tabla; las combinaciones, las que más Pokémon tienen primero. */
@@ -1778,12 +1965,12 @@ private enum class RowOrder(val label: String) {
  * potencia, por la eficacia) y, si empatan, por lo que suman todos los ataques.
  * Con [RowOrder.TABLE], tal como vienen (el sort es estable).
  */
-private fun <T> sortRows(view: BuildView, dex: Dex, rows: List<T>, order: RowOrder, types: (T) -> List<PokeType>): List<T> {
+private fun <T> sortRows(view: BuildView, dex: Dex, rows: List<T>, order: RowOrder, target: (T) -> Target): List<T> {
     if (order == RowOrder.TABLE) return rows
     val keyed = rows.map { r ->
-        val t = types(r)
-        val best = view.best(dex, t)?.second ?: (view.bestTimes(dex, t) ?: 0).toDouble()
-        val sum = view.counting.sumOf { a -> a.against(a.effectiveness(dex, view.gen, t), t) ?: 0.0 }
+        val t = target(r)
+        val best = view.best(dex, t)?.second ?: (view.bestTimes(dex, t.types) ?: 0).toDouble()
+        val sum = view.counting.sumOf { a -> a.against(a.effectiveness(dex, view.gen, t.types), t) ?: 0.0 }
         Triple(r, best, sum)
     }
     val asc = compareBy<Triple<T, Double, Double>>({ it.second }, { it.third })
@@ -1836,13 +2023,13 @@ private fun DefenderLabel(types: List<PokeType>, count: Int?, onClick: () -> Uni
 private fun MatrixRow(
     view: BuildView,
     dex: Dex,
-    defender: List<PokeType>,
+    target: Target,
     attacks: List<BuildAttack>,
     label: @Composable () -> Unit,
 ) {
     val cells = attacks.map { a ->
-        val e = a.effectiveness(dex, view.gen, defender)
-        Triple(a, e, a.against(e, defender))
+        val e = a.effectiveness(dex, view.gen, target.types)
+        Triple(a, e, a.against(e, target))
     }
     // La mejor: la que más quita; si ninguna tiene potencia, la de más eficacia.
     val best = cells.filter { it.third != null }.maxWithOrNull(compareBy<Triple<BuildAttack, Int, Double?>>({ it.third }, { it.second }))
@@ -1853,7 +2040,7 @@ private fun MatrixRow(
     fun isBest(c: Triple<BuildAttack, Int, Double?>): Boolean =
         best != null && best.second > 0 && (best.third ?: 1.0) > 0.0 &&
             c.second == best.second && c.third == best.third
-    Row(Modifier.padding(vertical = if (defender.size > 1) 2.dp else 1.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = if (target.types.size > 1) 2.dp else 1.dp), verticalAlignment = Alignment.CenterVertically) {
         label()
         cells.forEach { cell ->
             val (_, e, p) = cell

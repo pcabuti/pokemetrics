@@ -118,6 +118,8 @@ data class Build(
     /** Sus subidas (o bajadas: Intimidación) de Ataque y de At. Esp. (0.18.3), de −6 a +6. */
     val atkStage: Int = 0,
     val spaStage: Int = 0,
+    /** Sus rivales en la cobertura (0.19.1: "seleccionar un pokémon defensor"), por su número de Pokémon. */
+    val foes: List<Int> = emptyList(),
 ) {
     val evTotal: Int get() = evs.sum()
 

@@ -28,6 +28,13 @@ enum class CoverageScope(val label: String) {
     COMBOS("Combinaciones"),
 }
 
+/** Contra qué se mira la cobertura del build: tipos solos, combinaciones o (0.19.1) tus rivales. */
+enum class BuildScope(val label: String) {
+    TYPES("Tipos solos"),
+    COMBOS("Combinaciones"),
+    FOES("Pokémon"),
+}
+
 /** Un defensor: uno o dos tipos, en el orden de siempre ("Agua/Tierra"). */
 data class TypeCombo(val types: List<PokeType>) {
     val key: String get() = types.joinToString("/") { it.key }

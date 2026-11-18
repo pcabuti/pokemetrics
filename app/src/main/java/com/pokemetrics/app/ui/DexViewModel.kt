@@ -34,6 +34,7 @@ import com.pokemetrics.app.ui.game.GameTab
 import com.pokemetrics.app.model.Dex
 import com.pokemetrics.app.model.GameContext
 import com.pokemetrics.app.model.CoverageScope
+import com.pokemetrics.app.model.BuildScope
 import com.pokemetrics.app.model.GameMoves
 import com.pokemetrics.app.model.Learning
 import com.pokemetrics.app.model.Move
@@ -904,15 +905,24 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean(KEY_BUILD_STAT_FACTOR, on).apply()
     }
 
-    /** La cobertura del build, contra tipos solos o combinaciones (se guarda). */
+    /** La cobertura del build, contra tipos solos, combinaciones o (0.19.1) sus rivales (se guarda). */
     private val _buildScope = MutableStateFlow(
-        CoverageScope.entries.firstOrNull { it.name == prefs.getString(KEY_BUILD_SCOPE, null) } ?: CoverageScope.TYPES,
+        BuildScope.entries.firstOrNull { it.name == prefs.getString(KEY_BUILD_SCOPE, null) } ?: BuildScope.TYPES,
     )
-    val buildScope: StateFlow<CoverageScope> = _buildScope.asStateFlow()
+    val buildScope: StateFlow<BuildScope> = _buildScope.asStateFlow()
 
-    fun setBuildScope(scope: CoverageScope) {
+    fun setBuildScope(scope: BuildScope) {
         _buildScope.value = scope
         prefs.edit().putString(KEY_BUILD_SCOPE, scope.name).apply()
+    }
+
+    /** Contra sus rivales, contar su Defensa y su Def. Esp. (0.19.1; de primeras, sí; se guarda). */
+    private val _buildFoeStats = MutableStateFlow(prefs.getBoolean(KEY_BUILD_FOE_STATS, true))
+    val buildFoeStats: StateFlow<Boolean> = _buildFoeStats.asStateFlow()
+
+    fun setBuildFoeStats(on: Boolean) {
+        _buildFoeStats.value = on
+        prefs.edit().putBoolean(KEY_BUILD_FOE_STATS, on).apply()
     }
 
     /**
@@ -1066,6 +1076,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_BREED_TIMES = "breedTimes"
         const val KEY_BUILD_STAT_FACTOR = "buildStatFactor"
         const val KEY_BUILD_SCOPE = "buildScope"
+        const val KEY_BUILD_FOE_STATS = "buildFoeStats"
         const val KEY_BUILD_GAME = "buildGame"
         const val KEY_FORMULAS = "formulas"
         const val KEY_FORMULA_LAST = "formulaLast"

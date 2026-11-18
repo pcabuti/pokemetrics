@@ -677,6 +677,26 @@ banco de ideas.
   De Claude: la estadística de debajo, también de lo filtrado (por
   combinación y por Pokémon); "Quitar". El estado, en la pantalla
   (`rememberSaveable`), no se guarda entre sesiones.
+  CONTRA TUS RIVALES (suyo, 0.19.1: "en la sección de build, en cobertura
+  poder en cambio seleccionar un pokémon defensor, y entonces al daño final
+  aparte del factor de ataque vs ataque especial del atacante, también
+  habría un factor de def vs special def del defensor"): tercer modo de la
+  cobertura, "Pokémon" (`BuildScope.FOES`; `BuildScope` es el de la
+  cobertura del build: Tipos solos / Combinaciones / Pokémon). Los rivales
+  se eligen buscándolos (también formas) y se guardan con el build
+  (`Build.foes`); una fila por rival (icono, nombre y sus defensas), la
+  misma tabla ("Mejor", ordenar, la estadística "Por rival"). Cada rival
+  (`Foe`): su Defensa y Def. Esp. al nivel del build, con IV 31, sin EVs ni
+  naturaleza (Gen 1-2: DV 15), como en la velocidad. "Contar su Defensa y su
+  Def. Esp." (`vm.buildFoeStats`, de primeras sí): como el del Ataque y el
+  At. Esp., contra la más baja ×1 y contra la otra × la baja / esa
+  (`BuildAttack.foeFactor`, `hitsDefense`: los físicos y Psicocarga,
+  Psicorrayo y Sable Místico van contra la Defensa; con arena, Gen 4+, la
+  Def. Esp. de los Roca ×1,5 para los dos lados: `Foe.sides`,
+  `spDefenseIn`); sin contarlas, sus tipos y la arena como siempre
+  (`Target`: tipos o rival). Debajo, a quién le baja qué lado ("Ferrothorn:
+  lo físico ×0,9"). De Claude: sin rivales, "Añadir los 8 que más le
+  paran"; tocar uno abre su ficha.
   VELOCIDAD (de Claude, 0.16.2, del banco: "a quién adelanta"): tarjeta tras
   Stats (`SpeedTiers`): la suya frente a los de aquí al mismo nivel (sin su
   especie), con los otros sin EVs ni naturaleza y a tope (Gen 1-2: DV 15),
@@ -1200,6 +1220,13 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.19.1** (`versionCode` 51; ARREGLO). Le propuse un cálculo de
+  daño de verdad y eligió algo más simple: en la cobertura del build, elegir
+  Pokémon defensores y que cuente su Defensa frente a su Def. Esp. (ver
+  "CONTRA TUS RIVALES"). De Claude: varios rivales a la vez, guardados con
+  el build; IV 31 al nivel del build; la arena en sus defensas; Psicocarga
+  contra la Defensa; "los que más le paran" de un toque. Espera que la
+  pruebe.
 - Versión **0.19.0** (`versionCode` 50; se publicó antes como 48 y 49 y se
   rehízo tras mirar las capturas —el ✓ en verde, no en rojo de fallo; la
   fórmula nueva como columna tras los tipos, a la vista; de cuánto a cuánto,
@@ -1522,7 +1549,10 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   cobertura juntas), copia de seguridad, los combates de la historia
   (líderes, Alto Mando, N y Ghechis) contra tu equipo.
 - BUILDS, lo que falta: el daño de verdad contra un Pokémon concreto (sus
-  stats, su habilidad, % de PS que quita, golpes para debilitarlo);
+  stats, su habilidad, % de PS que quita, golpes para debilitarlo; con los
+  rivales de la 0.19.1 ya hay dónde ponerlo); los rivales con sus EVs,
+  naturaleza o su habilidad (Levitación, Absorbe Agua, Sebo...), o un build
+  tuyo como rival;
   equipos de builds (3 o 6, para la Metro Batalla) con sus debilidades y su
   cobertura juntas; DV y experiencia de stats en la Gen 1-2; comparar dos
   builds; en la velocidad, Viento Afín, Impulso y sus subidas de Velocidad.
@@ -1697,3 +1727,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   tanto); editor con teclado de stats, fallos en palabras y vista previa;
   en la ficha, lo que da cada una y el puesto. La habilidad pedida en los
   filtros: con la oculta, solo normal o solo oculta.
+- 0.19.1 — en la cobertura del build, "Pokémon": tus rivales, cada uno una
+  fila, con su Defensa y su Def. Esp. (la más baja ×1, la otra × la baja / esa).
