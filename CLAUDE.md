@@ -1220,7 +1220,9 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.19.1** (`versionCode` 51; ARREGLO). Le propuse un cálculo de
+- Versión **0.19.1** (`versionCode` 52; se publicó antes como 51 y se rehízo
+  tras mirar las capturas: la columna del rival, más ancha, para que quepa
+  "Df 151 · DfE 136"; ARREGLO). Le propuse un cálculo de
   daño de verdad y eligió algo más simple: en la cobertura del build, elegir
   Pokémon defensores y que cuente su Defensa frente a su Def. Esp. (ver
   "CONTRA TUS RIVALES"). De Claude: varios rivales a la vez, guardados con

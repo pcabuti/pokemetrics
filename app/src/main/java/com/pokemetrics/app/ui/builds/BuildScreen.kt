@@ -62,6 +62,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -1402,9 +1403,9 @@ private fun CoverageCard(
 
 /** La cabecera de la tabla: un ataque por columna y "Mejor" (tocarlo ordena). */
 @Composable
-private fun CoverageHeader(attacks: List<BuildAttack>, order: RowOrder, onOrder: (RowOrder) -> Unit) {
+private fun CoverageHeader(attacks: List<BuildAttack>, order: RowOrder, labelWidth: Dp = DefenderWidth, onOrder: (RowOrder) -> Unit) {
     Row(verticalAlignment = Alignment.Top) {
-        Spacer(Modifier.width(DefenderWidth))
+        Spacer(Modifier.width(labelWidth))
         attacks.forEach { a ->
             Column(
                 Modifier
@@ -1535,7 +1536,7 @@ private fun FoesCoverage(
         Modifier.fillMaxWidth(),
     ) { onOrder(it) }
     Spacer(Modifier.height(10.dp))
-    CoverageHeader(attacks, order, onOrder)
+    CoverageHeader(attacks, order, FoeWidth, onOrder)
     val rows = remember(view, foes, order, foeStats) { sortRows(view, dex, foes, order) { Target.of(it, foeStats) } }
     rows.forEach { f ->
         MatrixRow(view, dex, Target.of(f, foeStats), attacks, label = { FoeLabel(f, foeStats, sandstorm, spName) { onOpenMon(f.mon.id) } })
@@ -1546,7 +1547,7 @@ private fun FoesCoverage(
             val (phys, spec) = f.sides(sandstorm)
             when {
                 phys < 1.0 -> "${f.mon.displayName}: lo físico ×${factorText(phys)}"
-                spec < 1.0 -> "${f.mon.displayName}: lo especial ×${factorText(spec)}"
+                spec < 1.0 -> "${f.mon.displayName}: lo especial ×${factorText(spec)}" + if (sandstorm && f.rock) " (arena)" else ""
                 else -> null
             }
         }
@@ -1571,13 +1572,13 @@ private fun factorText(x: Double): String = String.format(Locale("es", "ES"), "%
 private fun FoeLabel(f: Foe, stats: Boolean, sandstorm: Boolean, spName: String, onClick: () -> Unit) {
     Row(
         Modifier
-            .width(DefenderWidth)
+            .width(FoeWidth)
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PokeImage(Sprites.icon(f.mon.id, f.mon.gen), Modifier.size(26.dp))
+        PokeImage(Sprites.icon(f.mon.id, f.mon.gen), Modifier.size(24.dp))
         Column(Modifier.weight(1f, fill = false)) {
             Text(
                 f.mon.displayName,
@@ -1947,6 +1948,9 @@ private fun SpeedRow(m: Mon, speed: Int, color: Color, mine: Boolean, onClick: (
 }
 
 private val DefenderWidth = 104.dp
+
+/** Con tus rivales, algo más ancha: el nombre y debajo "Df 151 · DfE 136". */
+private val FoeWidth = 124.dp
 private const val COMBOS_SHOWN = 20
 
 /** Cuántos de "los que le paran" se añaden de un toque como rivales. */
