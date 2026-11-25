@@ -74,7 +74,7 @@ object BreedPlanner {
         val target = input.target
         val byId = input.mons.associateBy { it.id }
         val species = input.mons.filter { !it.isForm }.associateBy { it.number }
-        val breeding = input.gameMoves?.breeding ?: Breeding(input.mons)
+        val breeding = input.gameMoves?.breeding ?: Breeding(input.mons, input.game.vg)
         val rules = BreedRules.of(input.game.gen)
         val isWhite = input.gameKey == GameContext.WHITE
         val problems = ArrayList<String>()
@@ -114,6 +114,8 @@ object BreedPlanner {
             val after: Double,
             val level: Int,
             val lead: String?,
+            /** El nivel más alto al que sale (el más bajo es [level]). */
+            val levelHi: Int = level,
         ) {
             /** Las capturas esperadas hasta la buena. */
             val catches: Double get() = 1 / after
@@ -150,6 +152,7 @@ object BreedPlanner {
                 var top: Mon? = null
                 var topW = 0.0
                 var lvl = 0
+                var lvlHi = 0
                 for (e in v.table.encounters) {
                     if (e.mon !in ids) continue
                     val m = byId[e.mon] ?: continue
@@ -162,11 +165,12 @@ object BreedPlanner {
                         topW = w
                         top = m
                         lvl = e.lo
+                        lvlHi = e.hi
                     }
                 }
                 val mon = top ?: continue
                 if (pa <= 0) continue
-                val c = Catch(v, mon, pv, pa / pv, lvl, lead)
+                val c = Catch(v, mon, pv, pa / pv, lvl, lead, maxOf(lvl, lvlHi))
                 val secs = c.seconds + extra(mon, lvl)
                 // Lo que se puede ya va antes que lo de después.
                 val score = secs + if (c.now) 0.0 else 1e12
@@ -292,7 +296,46 @@ object BreedPlanner {
             val mover: Boolean,
             /** Sin [mask], lo que se sabe: por stat que pides, la probabilidad de que valga (null: al azar). */
             val probs: DoubleArray? = null,
-        )
+            /**
+             * 0.19.2: lo que se sabe, por estado (máscara × 2 + naturaleza buena): el de un salvaje ya escogido con una
+             * regla ([picky]). Manda sobre [mask], [probs] y [natOk]. Va con los stats de [statIdx].
+             */
+            val dist: DoubleArray? = null,
+            /** 0.19.2: un salvaje que se puede escoger al atraparlo (lo que cuesta cada uno). */
+            val wild: Wild? = null,
+            /** Se escoge al atraparlo (no vale el primero). */
+            val picky: Boolean = false,
+        ) {
+            fun copy(
+                label: String = this.label,
+                steps: List<PlanStep> = this.steps,
+                seconds: Double = this.seconds,
+                natOk: Double = this.natOk,
+                needsCheck: Boolean = this.needsCheck,
+                mask: Int? = this.mask,
+                probs: DoubleArray? = this.probs,
+                dist: DoubleArray? = this.dist,
+                picky: Boolean = this.picky,
+            ) = Parent(label, slot, steps, seconds, order, mask, natOk, needsCheck, owned, mover, probs, dist, wild, picky)
+        }
+
+        /**
+         * Un salvaje por atrapar (0.19.2): [c], dónde y lo que cuesta cada uno que se atrapa con el sexo que hace
+         * falta; [fixed], lo que no depende de cuántos (subirlo de nivel, el Recordador); [natPrior], la probabilidad
+         * de que su naturaleza valga; su paso ([step], tal cual con el primero que salga) con las frases de antes y
+         * después de las capturas.
+         */
+        inner class Wild(
+            val c: Catch,
+            val fixed: Double,
+            val natPrior: Double,
+            val fem: Boolean,
+            val before: List<String>,
+            val after: List<String>,
+            val step: PlanStep,
+        ) {
+            val perCandidate: Double get() = c.seconds
+        }
 
         /** Lo que se sabe de sus IV, por stat: los exactos o entre qué valores (0.18.2). */
         fun rangesOf(o: OwnedMon): List<IntRange>? = o.ivs?.map { it..it } ?: o.ivRanges
@@ -352,8 +395,12 @@ object BreedPlanner {
             )
         }
 
-        /** Atrapar uno: hembra/macho de la familia o Ditto, con o sin la naturaleza que vale. */
-        fun wildParent(ids: Set<Int>, kind: SlotKind, wantNature: Boolean): Parent? {
+        /**
+         * Atrapar uno: hembra/macho de la familia o Ditto. Qué buscarle (IV, naturaleza) lo decide luego [select] con
+         * la pareja (0.19.2); [sync]: con tu Pokémon con Sincronía delante (la mitad salen con su naturaleza).
+         */
+        fun wildParent(ids: Set<Int>, kind: SlotKind, sync: Boolean): Parent? {
+            val syncMon = if (sync) syncLead?.takeIf { target.natures.isNotEmpty() } ?: return null else null
             val sexOf: (Mon) -> Double = { m ->
                 val pf = rules.femaleChance(m.genderRate)
                 when (kind) {
@@ -362,23 +409,20 @@ object BreedPlanner {
                     else -> 1.0
                 }
             }
-            val sync = syncLead.takeIf { wantNature }
-            val natAfter: (Mon) -> Double = { if (!wantNature) 1.0 else if (sync != null) 0.5 + 0.5 * natureRate else natureRate }
-            val plain = bestCatch(ids, sexOf, natAfter, sync?.let { "Con tu ${it.label} (Sincronía) delante." })
+            val plain = bestCatch(ids, sexOf, { 1.0 }, syncMon?.let { "Con tu ${it.label} (Sincronía) delante: la mitad salen ${it.nature!!.label}." })
             // Con Gran Encanto delante (no a la vez que Sincronía).
             val want = when (kind) {
                 SlotKind.FEMALE -> 'F'
                 SlotKind.MALE -> 'M'
                 else -> null
             }
-            val charm = want?.let(::cuteCharmLead)
+            val charm = if (syncMon == null) want?.let(::cuteCharmLead) else null
             val charmed = if (charm != null) {
                 val vis: (Mon) -> Double = { m ->
                     val base = sexOf(m)
                     if (m.genderRate in 1..7) 2 / 3.0 + base / 3 else base
                 }
-                val after: (Mon) -> Double = { if (!wantNature) 1.0 else natureRate }
-                bestCatch(ids, vis, after, "Con tu ${charm.label} (Gran Encanto) delante.")
+                bestCatch(ids, vis, { 1.0 }, "Con tu ${charm.label} (Gran Encanto) delante.")
             } else null
             val c = listOfNotNull(plain, charmed).minByOrNull { it.seconds + if (it.now) 0.0 else 1e12 } ?: return null
             val sex = when (kind) {
@@ -386,33 +430,34 @@ object BreedPlanner {
                 SlotKind.MALE -> " ♂"
                 else -> ""
             }
-            val natText = if (wantNature) " ${joinNatures()}" else ""
-            val what = "un ${c.mon.name}$sex$natText"
+            val what = "un ${c.mon.name}$sex"
             val slotPct = c.view.table.encounters.filter { it.mon in ids }.sumOf { it.pct }
-            val detail = buildList {
+            val before = buildList {
                 add("${c.where}: sale el ${pctText(slotPct.toDouble())} de las veces.")
                 if (kind == SlotKind.FEMALE || kind == SlotKind.MALE) {
                     add("${if (kind == SlotKind.FEMALE) "Hembra" else "Macho"}, el ${pctText(c.visible / (slotPct / 100.0) * 100)}.")
                 }
-                if (wantNature) add("Con la naturaleza buena, el ${pctText(c.after * 100)} de los que atrapes.")
                 c.lead?.let { add(it) }
-                add(catchLine(c))
-                if (statIdx.isNotEmpty()) add("Luego, mírale los IV.")
+            }
+            val step = PlanStep(StepKind.CATCH, "Atrapa $what", before + catchLine(c), c.seconds, mon = c.mon.id, zone = c.view.index,
+                access = if (c.now) null else Zones.accessLabel(c.view.order))
+            val natPrior = when {
+                target.natures.isEmpty() -> 1.0
+                syncMon != null -> 0.5 + 0.5 * natureRate
+                else -> natureRate
             }
             return Parent(
-                label = what,
+                label = what + if (syncMon != null) " (con Sincronía)" else "",
                 slot = SlotInfo(kind, if (kind == SlotKind.DITTO) DITTO else c.mon.number, false),
-                steps = listOf(
-                    PlanStep(StepKind.CATCH, "Atrapa $what", detail, c.seconds, mon = c.mon.id, zone = c.view.index,
-                        access = if (c.now) null else Zones.accessLabel(c.view.order)),
-                ),
+                steps = listOf(step),
                 seconds = c.seconds + if (statIdx.isNotEmpty()) t.checkSeconds else 0,
                 order = c.view.order,
                 mask = null,
-                natOk = if (wantNature) 1.0 else natureRate,
+                natOk = natPrior,
                 needsCheck = statIdx.isNotEmpty(),
                 owned = null,
                 mover = false,
+                wild = Wild(c, 0.0, natPrior, kind == SlotKind.FEMALE, before, emptyList(), step),
             )
         }
 
@@ -486,7 +531,7 @@ object BreedPlanner {
             // Los que se pueden conseguir y saben todos (sin cadenas de varias crías).
             val sets = eggMoves.map { gm.fatherHow[it].orEmpty() }
             val common = sets.map { it.keys }.reduce { a, b -> a intersect b }
-            var best: Parent? = null
+            val found = ArrayList<Parent>()
             for (fid in common) {
                 val f = byId[fid] ?: continue
                 if (!breeding.breedable(f) || !breeding.canBeMale(f) || breeding.eggGroups(f).none { it in groups }) continue
@@ -495,17 +540,111 @@ object BreedPlanner {
                 val chained = routes.filter { it.way == LearnWay.EGG }
                 if (chained.size > 1 || (chained.isNotEmpty() && eggMoves.size > 1)) continue
                 val p = if (chained.isEmpty()) directFather(f, routes) else chainFather(f, routes.single(), egg)
-                if (p != null && (best == null || score(p) < score(best))) best = p
+                if (p != null) found += p
             }
-            best?.let { out += it }
+            val ranked = found.sortedBy(::score).distinctBy { breeding.root(it.slot.species) }
+            ranked.firstOrNull()?.let { out += whyFather(it, ranked.drop(1), groups, gm, egg) }
             return out
+        }
+
+        /**
+         * Por qué este padre y no otro (0.19.2: "la app me dice que lo aprende con un Cottonee, pero la sección de
+         * crianza me dice que con Sunkern"): el que menos tarda ahora de los que pueden pasarlo; los siguientes, con
+         * lo que tardarías de más; y el de la ficha (el que antes se tiene), si es otro, por qué no.
+         */
+        fun whyFather(best: Parent, others: List<Parent>, groups: Set<String>, gm: GameMoves, egg: Mon): Parent {
+            fun nameOf(p: Parent) = species[p.slot.species]?.name ?: p.label
+            val name = nameOf(best)
+            val groupText = groups.map { dex.eggGroupName(it) }.sorted().joinToString(" o ")
+            val fiche = if (eggMoves.size == 1) gm.egg[eggMoves[0]]?.get(egg.id)?.father else null
+            val ficheNote = " (el de la ficha)"
+            val lines = ArrayList<String>()
+            lines += "Por qué $name: de los que pueden pasarlo a ${egg.name} (grupo huevo $groupText), el que menos tarda " +
+                (if (reachable(best.order)) "ahora." else "en cuanto llegues.")
+            val shown = others.take(3)
+            if (shown.isNotEmpty()) {
+                lines += "Otros: " + shown.joinToString(", ") { p ->
+                    val tag = if (fiche != null && breeding.root(fiche.number) == breeding.root(p.slot.species)) ficheNote else ""
+                    val diff = p.seconds - best.seconds
+                    "${nameOf(p)}$tag (" + when {
+                        !reachable(p.order) -> Zones.accessLabel(p.order).replaceFirstChar { it.lowercase() }
+                        diff < 60 -> "casi igual"
+                        else -> "≈ ${fmtSeconds(diff)} más"
+                    } + ")"
+                } + "."
+            }
+            if (fiche != null && breeding.root(fiche.number) != breeding.root(best.slot.species) &&
+                shown.none { breeding.root(it.slot.species) == breeding.root(fiche.number) }
+            ) {
+                val how = gm.fatherHow[eggMoves[0]]?.get(fiche.id)
+                val evaluated = others.firstOrNull { breeding.root(it.slot.species) == breeding.root(fiche.number) }
+                lines += when {
+                    how?.bredMale == true -> "${fiche.name}$ficheNote es el que antes se tiene, pero solo llega hembra" +
+                        (breeding.onlySexWhere(fiche)?.let { " ($it)" } ?: "") + ": un macho habría que criarlo antes."
+                    evaluated != null -> "${fiche.name}$ficheNote: ≈ ${fmtSeconds(maxOf(60.0, evaluated.seconds - best.seconds))} más."
+                    else -> "${fiche.name}$ficheNote es el que antes se tiene, pero no sale para atraparlo" +
+                        (fiche.availability?.how?.firstOrNull()?.let { " (llega: ${it.how.lowercase()}, ${it.where})" } ?: "") + "."
+                }
+            }
+            val last = best.steps.last()
+            return best.copy(steps = best.steps.dropLast(1) + last.copy(lines = last.lines + lines))
         }
 
         fun score(p: Parent): Double = p.seconds + if (reachable(p.order)) 0.0 else 1e12
 
+        /** Lo que cuesta el Recordador de Movimientos: ir con una Escama Corazón (o conseguirla antes). */
+        val reminderSeconds: Double get() = if (BreedItems.HEART_SCALE in input.items) 120.0 else 1200.0
+
+        fun reminderLine(names: String): String {
+            val where = if (isWhite) "Ciudad Loza" else "Ciudad Pradera"
+            val scale = when {
+                BreedItems.HEART_SCALE in input.items -> "por una Escama Corazón (tienes)"
+                isWhite -> "por una Escama Corazón: una mujer de Ciudad Fayenza da una al día si le enseñas un Pokémon con el movimiento que pide, y los Luvdisc salvajes llevan una la mitad de las veces"
+                else -> "por una Escama Corazón (se sacan en el Subsuelo)"
+            }
+            return "A ese nivel ya no sabe $names: el Recordador de Movimientos de $where se lo enseña $scale."
+        }
+
+        /**
+         * Lo que le falta a [m], atrapado a nivel [lvl] (sale hasta el [hi]), para saber los movimientos huevo como [f]
+         * (al que llega al [evolveAt]): niveles que subirlo, los que hay que pedir al Recordador y, si ya los sabe, hasta
+         * qué nivel (0.19.2: un salvaje sabe los cuatro últimos de su nivel).
+         */
+        inner class Teach(val levels: Int, val reminder: List<Int>, val knowsUntil: Int?, val anyLevel: Boolean)
+
+        fun teachFor(m: Mon, lvl: Int, hi: Int, f: Mon, evolveAt: Int, routes: List<MoveRoute>): Teach {
+            val ls = input.learnsets
+            var levels = maxOf(0, evolveAt - lvl)
+            val reminder = ArrayList<Int>()
+            var until: Int? = hi
+            var anyLevel = false
+            for ((i, r) in routes.withIndex()) {
+                if (r.way != LearnWay.LEVEL) continue
+                anyLevel = true
+                val mv = eggMoves[i]
+                val learn = r.level ?: 0
+                // Lo sabe ya al atraparlo (él o, si es una preevolución, ella: lo conserva al evolucionar).
+                val own = ls?.of(m.id, input.game.vg)?.levelUp
+                val knows = own?.let { WildMoves.knowsUntil(it, mv, lvl, hi) }
+                val isF = m.id == f.id
+                when {
+                    knows != null -> until = minOf(until ?: knows, knows)
+                    // Lo aprende subiendo (él, o ya evolucionado si lo aprende después de evolucionar).
+                    (isF && lvl < learn) || (!isF && learn > evolveAt) -> {
+                        levels = maxOf(levels, learn - lvl)
+                        until = null
+                    }
+                    else -> {
+                        reminder += mv
+                        until = null
+                    }
+                }
+            }
+            return Teach(levels, reminder, if (anyLevel && levels == 0 && reminder.isEmpty()) until else null, anyLevel)
+        }
+
         /** Atrapar un macho de [f] (o de una preevolución que evolucione subiendo de nivel) y enseñarle los movimientos. */
         fun directFather(f: Mon, routes: List<MoveRoute>): Parent? {
-            val needLevel = routes.mapNotNull { if (it.way == LearnWay.LEVEL) it.level else null }.maxOrNull() ?: 0
             // f y sus preevoluciones que llegan a él subiendo de nivel.
             val candidates = HashMap<Int, Int>() // id → nivel al que es f
             candidates[f.id] = 0
@@ -517,36 +656,46 @@ object BreedPlanner {
                 candidates[pre.id] = maxOf(lvl, candidates[cur.id] ?: 0)
                 cur = pre
             }
+            fun cost(tc: Teach) = tc.levels * t.levelSeconds.toDouble() + tc.reminder.size * reminderSeconds
             val c = bestCatch(
                 candidates.keys,
                 visible = { m -> if (m.genderRate == -1) 0.0 else 1 - rules.femaleChance(m.genderRate) },
                 after = { 1.0 },
-                extra = { m, lvl -> maxOf(0, maxOf(needLevel, candidates[m.id] ?: 0) - lvl) * t.levelSeconds.toDouble() },
+                extra = { m, lvl -> cost(teachFor(m, lvl, lvl, f, candidates[m.id] ?: 0, routes)) },
             ) ?: return null
-            val levels = maxOf(0, maxOf(needLevel, candidates[c.mon.id] ?: 0) - c.level)
+            val tc = teachFor(c.mon, c.level, c.levelHi, f, candidates[c.mon.id] ?: 0, routes)
             val moveOrder = routes.maxOf { it.access.order ?: 0 }
             val names = eggMoves.joinToString(" y ") { dex.moveName(it) }
-            val lines = buildList {
-                add("${c.where}: sale el ${pctText(c.view.table.encounters.filter { it.mon in candidates.keys }.sumOf { it.pct }.toDouble())} de las veces.")
-                add(catchLine(c))
+            val before = listOf("${c.where}: sale el ${pctText(c.view.table.encounters.filter { it.mon in candidates.keys }.sumOf { it.pct }.toDouble())} de las veces.")
+            val after = buildList {
                 if (c.mon.id != f.id) add("Evoluciónalo a ${f.name}.")
                 for ((i, r) in routes.withIndex()) add(learnLine(eggMoves[i], r))
-                if (levels > 0) add("Súbelo $levels niveles (desde el ${c.level}).")
-                else if (needLevel > 0) add("Si al atraparlo no lo sabe (los salvajes saben los últimos cuatro de su nivel), el Recordador de Movimientos se lo enseña.")
+                if (tc.levels > 0) add("Súbelo ${tc.levels} niveles (desde el ${c.level}).")
+                if (tc.reminder.isNotEmpty()) add(reminderLine(tc.reminder.joinToString(" ni ") { dex.moveName(it) }))
+                tc.knowsUntil?.let { k ->
+                    add(
+                        if (k < c.levelHi) "Atrápalo de nivel $k o menos: así ya lo sabe (un salvaje sabe los cuatro últimos movimientos de su nivel)."
+                        else "Al atraparlo ya lo sabe (un salvaje sabe los cuatro últimos movimientos de su nivel).",
+                    )
+                }
             }
-            val secs = c.seconds + levels * t.levelSeconds
+            val fixed = cost(tc)
+            val secs = c.seconds + fixed
+            val access = if (reachable(maxOf(c.view.order, moveOrder))) null else Zones.accessLabel(maxOf(c.view.order, moveOrder))
+            val step = PlanStep(StepKind.FATHER, "Consigue un ${f.name} ♂ que sepa $names", before + catchLine(c) + after, secs, mon = f.id, zone = c.view.index, access = access)
+            val natPrior = if (target.natures.isEmpty()) 1.0 else natureRate
             return Parent(
                 label = "un ${f.name} ♂ que sepa $names",
                 slot = SlotInfo(SlotKind.MALE, f.number, false),
-                steps = listOf(PlanStep(StepKind.FATHER, "Consigue un ${f.name} ♂ que sepa $names", lines, secs, mon = f.id, zone = c.view.index,
-                    access = if (reachable(maxOf(c.view.order, moveOrder))) null else Zones.accessLabel(maxOf(c.view.order, moveOrder)))),
+                steps = listOf(step),
                 seconds = secs + if (statIdx.isNotEmpty()) t.checkSeconds else 0,
                 order = maxOf(c.view.order, moveOrder),
                 mask = null,
-                natOk = natureRate,
+                natOk = natPrior,
                 needsCheck = statIdx.isNotEmpty(),
                 owned = null,
                 mover = true,
+                wild = Wild(c, fixed, natPrior, false, before, after, step),
             )
         }
 
@@ -633,6 +782,284 @@ object BreedPlanner {
             return out
         }
 
+        // ---------- Los estados de un padre y qué buscar al atraparlo (0.19.2) ----------
+
+        /** El estado de la pareja para el cálculo: la naturaleza de los dos (bit de F, bit de M). */
+        fun natIdx(a: Int, b: Int) = ((a and 1) shl 1) or (b and 1)
+
+        /**
+         * Lo que se sabe de un padre, por estado (máscara × 2 + naturaleza buena). Si la naturaleza no cuenta en el
+         * cálculo (sin Piedra Eterna), todo va al bit 0.
+         */
+        fun states(par: Parent, p: IvProblem): DoubleArray {
+            val out = DoubleArray(p.masks * 2)
+            val d = par.dist
+            if (d != null) {
+                for (s in d.indices) out[if (p.trackNature) s else s and 1.inv()] += d[s]
+                return out
+            }
+            val md = maskDist(par, p)
+            for (mask in 0 until p.masks) {
+                if (p.trackNature) {
+                    out[mask * 2 + 1] = md[mask] * par.natOk
+                    out[mask * 2] = md[mask] * (1 - par.natOk)
+                } else out[mask * 2] = md[mask]
+            }
+            return out
+        }
+
+        /** Un salvaje antes de escogerlo: sus IV al azar y su naturaleza con [Wild.natPrior]. */
+        fun prior(par: Parent, p: IvProblem): DoubleArray {
+            val w = par.wild ?: return states(par, p)
+            return states(par.copy(dist = null, mask = null, probs = null, natOk = w.natPrior), p)
+        }
+
+        /** Lo que sale de escoger un salvaje con una regla. */
+        inner class Rule(
+            /** Por estado, si se queda. */
+            val accept: BooleanArray,
+            /** Lo que se sabe de él, ya escogido. */
+            val dist: DoubleArray,
+            /** Cuántos de los que se atrapan cumplen. */
+            val pAccept: Double,
+            /** Atrapar y mirar hasta el bueno (segundos, de media). */
+            val cost: Double,
+            /** Todo (atraparlo y lo de después, de media) con esta regla y quedándose el primero que salga. */
+            val total: Double,
+            val plainTotal: Double,
+            /** Si vale el primero: la regla que mejor iba (y no compensa), con lo que se queda y lo que cumplen. */
+            val declined: BooleanArray? = null,
+            val declinedSaving: Double = 0.0,
+            val declinedP: Double = 0.0,
+        ) {
+            /** Vale el primero que salga. */
+            val any: Boolean get() = pAccept >= 1 - 1e-9
+        }
+
+        /**
+         * La mejor regla para quedarse un salvaje (parada óptima): con [w], lo que tarda lo de después desde cada
+         * estado, se queda con los que menos dejan, tantos como compense: cada uno más que se suelta cuesta atrapar
+         * otro (y mirarle los IV si su naturaleza no lo decide ya). Si la mejor ahorra muy poco, vale el primero.
+         */
+        fun stop(prior: DoubleArray, w: DoubleArray, wild: Wild): Rule? {
+            val check = if (statIdx.isEmpty()) 0.0 else t.checkSeconds.toDouble()
+            val live = prior.indices.filter { prior[it] > 0 && w[it] < 1e15 }.sortedBy { w[it] }
+            if (live.isEmpty()) return null
+            fun eval(accept: BooleanArray): Pair<Double, Double> {
+                var pA = 0.0
+                var ev = 0.0
+                val acc = DoubleArray(2)
+                val rej = DoubleArray(2)
+                for (s in prior.indices) {
+                    if (prior[s] <= 0) continue
+                    if (accept[s]) {
+                        pA += prior[s]
+                        ev += prior[s] * w[s]
+                        acc[s and 1] += prior[s]
+                    } else rej[s and 1] += prior[s]
+                }
+                if (pA <= 0) return Double.MAX_VALUE to 0.0
+                // Mirar los IV: a todos los de una naturaleza que unas veces vale y otras no; y al que se queda.
+                var mixed = 0.0
+                var pure = 0.0
+                for (c in 0..1) {
+                    if (acc[c] > 0 && rej[c] > 0) mixed += acc[c] + rej[c] else pure += acc[c]
+                }
+                val cost = wild.perCandidate / pA + check * (mixed + pure) / pA
+                return (cost + ev / pA) to pA
+            }
+            val all = BooleanArray(prior.size) { it in live }
+            val (plain, _) = eval(all)
+            var best = all
+            var bestTotal = plain
+            val accept = BooleanArray(prior.size)
+            var i = 0
+            while (i < live.size) {
+                // Los de igual valor, juntos.
+                val v = w[live[i]]
+                while (i < live.size && w[live[i]] <= v * (1 + 1e-9) + 1e-9) accept[live[i++]] = true
+                if (i >= live.size) break
+                val (tot, _) = eval(accept)
+                if (tot < bestTotal - 1e-9) {
+                    bestTotal = tot
+                    best = accept.copyOf()
+                }
+            }
+            // Ahorrar poco (menos de 5 minutos o del 3 %) no compensa el lío de escoger: vale el primero, y se dice
+            // lo que ahorraría escoger.
+            var declined: BooleanArray? = null
+            var declinedSaving = 0.0
+            if (best !== all && plain - bestTotal < maxOf(300.0, 0.03 * plain)) {
+                declined = best
+                declinedSaving = plain - bestTotal
+                best = all
+                bestTotal = plain
+            }
+            fun mass(a: BooleanArray) = prior.indices.sumOf { if (a[it]) prior[it] else 0.0 }
+            val pA = mass(best).let { if (it > 1 - 1e-9) 1.0 else it }
+            val dist = DoubleArray(prior.size) { if (best[it]) prior[it] / pA else 0.0 }
+            val evA = prior.indices.sumOf { if (best[it]) prior[it] * w[it] else 0.0 } / pA
+            return Rule(best, dist, pA, bestTotal - evA, bestTotal, plain, declined, declinedSaving, declined?.let(::mass) ?: 0.0)
+        }
+
+        inner class Selected(val f: Parent, val m: Parent, val breed: Double)
+
+        /**
+         * Qué buscar en cada padre salvaje de una pareja ([select]): la regla de cada uno, contando con lo que se
+         * sabe del otro (el otro ya escogido; se repite hasta que no cambia). Devuelve los padres ya escogidos (con
+         * su regla en el paso de atraparlos) y lo que tarda la cría de media.
+         */
+        fun select(solver: IvSolver, f0: Parent, m0: Parent): Selected? {
+            val p = solver.p
+            val l = solver.layer(f0.slot, m0.slot)
+            val n = p.masks * 2
+            val v = Array(n) { a -> DoubleArray(n) { b -> solver.value(l, a shr 1, b shr 1, natIdx(a, b)) } }
+            val pf = prior(f0, p)
+            val pm = prior(m0, p)
+            var df = pf
+            var dm = pm
+            var rf: Rule? = null
+            var rm: Rule? = null
+            fun avg(dOther: DoubleArray, forF: Boolean) = DoubleArray(n) { x ->
+                var sum = 0.0
+                for (y in 0 until n) {
+                    val pr = dOther[y]
+                    if (pr <= 0) continue
+                    val value = if (forF) v[x][y] else v[y][x]
+                    if (value >= Double.MAX_VALUE / 2) return@DoubleArray Double.MAX_VALUE
+                    sum += pr * value
+                }
+                sum
+            }
+            val selectable = statIdx.isNotEmpty() || p.trackNature
+            if (selectable) repeat(3) {
+                if (m0.wild != null) {
+                    rm = stop(pm, avg(df, forF = false), m0.wild) ?: return null
+                    dm = rm!!.dist
+                }
+                if (f0.wild != null) {
+                    rf = stop(pf, avg(dm, forF = true), f0.wild) ?: return null
+                    df = rf!!.dist
+                }
+            }
+            var breed = 0.0
+            for (a in 0 until n) {
+                if (df[a] <= 0) continue
+                for (b in 0 until n) {
+                    if (dm[b] <= 0) continue
+                    if (v[a][b] >= Double.MAX_VALUE / 2) return null
+                    breed += df[a] * dm[b] * v[a][b]
+                }
+            }
+            val f = rf?.let { applyRule(f0, it, pf, p, otherWild = null) } ?: f0
+            val m = rm?.let { applyRule(m0, it, pm, p, otherWild = f0.takeIf { f0.wild != null }) } ?: m0
+            return Selected(f, m, breed)
+        }
+
+        /** El padre ya escogido con su regla: su paso dice qué buscar, cuántos cumplen y lo que se gana. */
+        fun applyRule(par: Parent, rule: Rule, prior: DoubleArray, p: IvProblem, otherWild: Parent?): Parent {
+            val w = par.wild!!
+            val conds = conditions(rule.accept, prior, p)
+            val pronoun = if (w.fem) "la" else "lo"
+            val keep = if (w.fem) "Quédatela" else "Quédatelo"
+            val first = if (w.fem) "la primera" else "el primero"
+            val one = if (w.fem) "una" else "uno"
+            val c = w.c
+            fun odds(pA: Double) = if (pA >= 0.2) "cumplen ≈ ${Math.round(pA * 10).coerceAtLeast(1)} de cada 10" else "cumple ≈ 1 de cada ${round(1 / pA)}"
+            val mult = 1 / rule.pAccept
+            val balls = if (c.catches * mult < 1.5) ballsText(c.balls) else ballsText(c.balls).removePrefix("con ") + " cada una"
+            val effort = "${about(c.encounters * mult, "combate", "combates", false)} y ${about(c.catches * mult, "captura", "capturas", true)} ($balls)"
+            val look = if (conds.isEmpty()) {
+                if (statIdx.isEmpty() && !p.trackNature) null
+                else StepLook(
+                    "Vale $first que salga",
+                    emptyList(),
+                    buildList {
+                        val declined = rule.declined?.let { conditions(it, prior, p) }.orEmpty()
+                        if (declined.isNotEmpty() && rule.declinedSaving >= 60) {
+                            add("Quedarte solo $one ${condPhrase(declined, p)} ahorraría ≈ ${fmtSeconds(rule.declinedSaving)} (${odds(rule.declinedP)}): no compensa atrapar tantos.")
+                        } else {
+                            add(when {
+                                statIdx.isNotEmpty() && p.trackNature -> "Buscarle IV buenos o la naturaleza"
+                                statIdx.isNotEmpty() -> "Buscarle IV buenos"
+                                else -> "Buscarle la naturaleza"
+                            } + " tarda más de lo que ahorra en la cría.")
+                        }
+                        add(effort.cap() + ".")
+                    },
+                )
+            } else {
+                val notes = buildList {
+                    add(odds(rule.pAccept).cap() + ": $effort.")
+                    add("Así acabas ≈ ${fmtSeconds(rule.plainTotal - rule.total)} antes que quedándote $first que salga.")
+                    add("Si no cumple, suélta$pronoun y atrapa otr${if (w.fem) "a" else "o"}.")
+                    otherWild?.let { add("Cuando apuntes ${it.label.removePrefix("un ")} en Tus Pokémon, esto se ajusta a lo que tenga.") }
+                }
+                StepLook(if (conds.size == 1) "$keep solo si:" else "$keep si cumple una:", condLines(conds, p), notes)
+            }
+            val cur = par.steps.first()
+            val extra = cur.lines.drop(w.step.lines.size)
+            val catchText = if (look == null) listOf(catchLine(c)) else emptyList()
+            val step = cur.copy(
+                lines = w.before + catchText + w.after + extra,
+                seconds = w.fixed + rule.cost,
+                look = look,
+            )
+            val natOk = if (p.trackNature) (0 until rule.dist.size).sumOf { if (it and 1 == 1) rule.dist[it] else 0.0 } else par.natOk
+            val needsNature = conds.isNotEmpty() && conds.all { it.nature }
+            return par.copy(
+                label = if (needsNature) "${par.label} ${joinNatures()}" else par.label,
+                steps = listOf(step) + par.steps.drop(1),
+                seconds = w.fixed + rule.cost,
+                natOk = natOk,
+                needsCheck = false,
+                dist = rule.dist,
+                picky = conds.isNotEmpty(),
+            )
+        }
+
+        /** Una condición de la regla: la naturaleza buena (o cualquiera) y estos stats buenos (bits de [statIdx]). */
+        data class Cond(val nature: Boolean, val mask: Int)
+
+        /**
+         * La regla, en condiciones mínimas: primero las que valen con cualquier naturaleza; luego las que necesitan la
+         * buena. Vacío si vale cualquiera.
+         */
+        fun conditions(accept: BooleanArray, prior: DoubleArray, p: IvProblem): List<Cond> {
+            val live = prior.indices.filter { prior[it] > 0 }
+            if (live.all { accept[it] }) return emptyList()
+            fun minimal(masks: List<Int>) = masks.distinct().filter { a -> masks.none { b -> b != a && (b and a) == b } }
+                .sortedWith(compareBy({ Integer.bitCount(it) }, { it }))
+            val anyMin = minimal(live.filter { it and 1 == 0 && accept[it] }.map { it shr 1 })
+            val natMin = if (!p.trackNature) emptyList()
+            else minimal(live.filter { it and 1 == 1 && accept[it] }.map { it shr 1 }.filter { m -> anyMin.none { a -> (a and m) == a } })
+            return natMin.map { Cond(true, it) } + anyMin.map { Cond(false, it) }
+        }
+
+        /** "PS 31", "PS 31 y Df 31". */
+        fun ivText(mask: Int, p: IvProblem): String =
+            joinWords((0 until p.k).filter { (mask shr it) and 1 == 1 }.map { "${STAT_NAMES[statIdx[it]]} ${target.ivs[statIdx[it]].label}" }, "y")
+
+        /** Cada condición en una línea: "Naturaleza Plácida", "PS 31", "Naturaleza Plácida y DfE 31". */
+        fun condLines(conds: List<Cond>, p: IvProblem): List<String> = conds.take(6).map { c ->
+            when {
+                c.nature && c.mask == 0 -> "Naturaleza ${joinNatures()}"
+                c.nature -> "Naturaleza ${joinNatures()} y ${ivText(c.mask, p)}"
+                c.mask == 0 -> "Cualquiera"
+                else -> ivText(c.mask, p)
+            }
+        }
+
+        /** Todas en una frase: "con PS 31, Df 31 o DfE 31", "de naturaleza Plácida, o con PS 31". */
+        fun condPhrase(conds: List<Cond>, p: IvProblem): String {
+            val parts = ArrayList<String>()
+            for (c in conds) if (c.nature) parts += if (c.mask == 0) "de naturaleza ${joinNatures()}" else "de naturaleza ${joinNatures()} con ${ivText(c.mask, p)}"
+            val singles = conds.filter { !it.nature && Integer.bitCount(it.mask) == 1 }
+            if (singles.isNotEmpty()) parts += "con " + joinWords(singles.map { ivText(it.mask, p) }, "o")
+            for (c in conds) if (!c.nature && Integer.bitCount(c.mask) > 1) parts += "con ${ivText(c.mask, p)}"
+            return if (parts.size <= 1) parts.joinToString() else parts.dropLast(1).joinToString(", ") + ", o " + parts.last()
+        }
+
         /**
          * El juez de las crías (0.18.2: "botón de cría nueva y que me diga si descartarla o no"): con los padres de la
          * mejor forma, lo que se sabe de ellos y la cría (sexo, naturaleza, habilidad y qué stats valen), qué hacer.
@@ -642,13 +1069,8 @@ object BreedPlanner {
             private val p = solver.p
             private val l = solver.layer(c.f.slot, c.m.slot)
             private val egg = eggMon!!
-            private val pf = maskDist(c.f, p)
-            private val pm = maskDist(c.m, p)
-            private val nats: List<Pair<Int, Double>> = if (!p.trackNature) listOf(0 to 1.0) else (0..3).map { nat ->
-                val nf = (nat shr 1) and 1
-                val nm = nat and 1
-                nat to (if (nf == 1) c.f.natOk else 1 - c.f.natOk) * (if (nm == 1) c.m.natOk else 1 - c.m.natOk)
-            }.filter { it.second > 0 }
+            private val sf = states(c.f, p)
+            private val sm = states(c.m, p)
 
             /** Lo mejor con una cría: -1 dejarla, 0 en lugar de F, 1 en lugar de M; y lo que queda antes y después. */
             private fun best(g: Int, cm: Int, cn: Int): Triple<Int, Double, Double> {
@@ -657,12 +1079,12 @@ object BreedPlanner {
                 var m = 0.0
                 var fOk = true
                 var mOk = true
-                for ((nat, pn) in nats) for (a in 0 until p.masks) {
-                    if (pf[a] <= 0) continue
-                    for (b in 0 until p.masks) {
-                        if (pm[b] <= 0) continue
-                        val w = pn * pf[a] * pm[b]
-                        val v = solver.actionValues(l, a, b, nat, g, cm, cn)
+                for (a in sf.indices) {
+                    if (sf[a] <= 0) continue
+                    for (b in sm.indices) {
+                        if (sm[b] <= 0) continue
+                        val w = sf[a] * sm[b]
+                        val v = solver.actionValues(l, a shr 1, b shr 1, natIdx(a, b), g, cm, cn)
                         stay += w * minOf(v[0], 1e15)
                         if (v[1] >= Double.MAX_VALUE / 2) fOk = false else f += w * v[1]
                         if (v[2] >= Double.MAX_VALUE / 2) mOk = false else m += w * v[2]
@@ -799,26 +1221,16 @@ object BreedPlanner {
         /** El tiempo esperado de la cría desde estos padres (de media sobre sus IV si no se saben). */
         fun expected(solver: IvSolver, f: Parent, m: Parent): Double {
             val l = solver.layer(f.slot, m.slot)
-            val masks = solver.p.masks
-            val pf = maskDist(f, solver.p)
-            val pm = maskDist(m, solver.p)
-            val nats = if (solver.p.trackNature) listOf(0, 1, 2, 3) else listOf(0)
+            val sf = states(f, solver.p)
+            val sm = states(m, solver.p)
             var sum = 0.0
-            for (nat in nats) {
-                val pn = if (!solver.p.trackNature) 1.0 else {
-                    val nf = (nat shr 1) and 1
-                    val nm = nat and 1
-                    (if (nf == 1) f.natOk else 1 - f.natOk) * (if (nm == 1) m.natOk else 1 - m.natOk)
-                }
-                if (pn <= 0) continue
-                for (a in 0 until masks) {
-                    if (pf[a] <= 0) continue
-                    for (b in 0 until masks) {
-                        if (pm[b] <= 0) continue
-                        val v = solver.value(l, a, b, nat)
-                        if (v == Double.MAX_VALUE) return Double.MAX_VALUE
-                        sum += pn * pf[a] * pm[b] * v
-                    }
+            for (a in sf.indices) {
+                if (sf[a] <= 0) continue
+                for (b in sm.indices) {
+                    if (sm[b] <= 0) continue
+                    val v = solver.value(l, a shr 1, b shr 1, natIdx(a, b))
+                    if (v == Double.MAX_VALUE) return Double.MAX_VALUE
+                    sum += sf[a] * sm[b] * v
                 }
             }
             return sum
@@ -1005,7 +1417,11 @@ object BreedPlanner {
         var bestSolver: IvSolver? = null
         var bestLabel: String? = null
 
-        inner class Combo(val f: Parent, val m: Parent, val everstone: Boolean, val everSteps: List<PlanStep>, val everSecs: Double, val everOrder: Int)
+        /** Una pareja: los padres ya escogidos ([f], [m]) y como eran antes de escogerlos ([f0], [m0]). */
+        inner class Combo(
+            val f: Parent, val m: Parent, val everstone: Boolean, val everSteps: List<PlanStep>, val everSecs: Double, val everOrder: Int,
+            val f0: Parent = f, val m0: Parent = m,
+        )
 
         fun breedOptions(egg: Mon): List<PlanOption> {
             val famIds = family.map { it.id }.toSet()
@@ -1039,14 +1455,15 @@ object BreedPlanner {
                         mSides += ownedParent(o, SlotKind.MALE, needMoves)
                 }
             }
-            for (nat in if (wants) listOf(false, true) else listOf(false)) {
-                if (genderless) wildParent(famIds, SlotKind.GENDERLESS, nat)?.let { fSides += it }
-                else if (!maleOnly) wildParent(motherIds, SlotKind.FEMALE, nat)?.let { fSides += it }
-                wildParent(setOf(DITTO), SlotKind.DITTO, nat)?.let {
+            // Sin y con Sincronía delante (si tienes uno con la naturaleza buena).
+            for (sync in if (wants) listOf(false, true) else listOf(false)) {
+                if (genderless) wildParent(famIds, SlotKind.GENDERLESS, sync)?.let { fSides += it }
+                else if (!maleOnly) wildParent(motherIds, SlotKind.FEMALE, sync)?.let { fSides += it }
+                wildParent(setOf(DITTO), SlotKind.DITTO, sync)?.let {
                     fSides += it
                     if (!needMoves) mSides += it
                 }
-                if (!needMoves && !genderless && !femaleOnly) wildParent(maleIds, SlotKind.MALE, nat)?.let { mSides += it }
+                if (!needMoves && !genderless && !femaleOnly) wildParent(maleIds, SlotKind.MALE, sync)?.let { mSides += it }
             }
             mSides += moverParents()
 
@@ -1075,23 +1492,33 @@ object BreedPlanner {
                 if (needMoves && !mm.mover) continue
                 if (maleOnly && f.slot.kind != SlotKind.DITTO) continue
                 if (femaleOnly && mm.slot.kind == SlotKind.MALE && mm.slot.species == egg.number) continue
+                // Con Ditto, el huevo es de la especie del otro: el macho tiene que ser de la familia (0.19.2: salía
+                // "un Ditto + un Sunkern" para criar un Ferroseed).
+                if (f.slot.kind == SlotKind.DITTO && mm.slot.kind == SlotKind.MALE && family.none { it.number == mm.slot.species }) continue
                 for (ever in everVariants) {
-                    // Naturaleza buscada solo tiene sentido con la piedra.
-                    val natWild = (f.owned == null && f.natOk == 1.0 && wants) || (mm.owned == null && mm.natOk == 1.0 && wants)
-                    if (natWild && !ever) continue
+                    // Sincronía solo sirve si la naturaleza cuenta (con la piedra).
+                    if (!ever && (f.label.endsWith("(con Sincronía)") || mm.label.endsWith("(con Sincronía)"))) continue
                     val everSteps = if (ever && !haveEverstone && everCatch != null) listOf(everstoneStep(everCatch)) else emptyList()
                     val everSecs = if (ever && !haveEverstone && everCatch != null) everCatch.seconds else 0.0
                     val everOrder = if (ever && !haveEverstone && everCatch != null) everCatch.view.order else 0
-                    val combo = Combo(f, mm, ever, everSteps, everSecs, everOrder)
-                    val breedSecs = expected(solver(ever, fbOwned), f, mm)
-                    if (breedSecs >= Double.MAX_VALUE / 2) continue
-                    combos += combo to (f.seconds + mm.seconds + everSecs + breedSecs)
+                    // Qué buscar en los salvajes (0.19.2), y lo que tarda todo con eso.
+                    val sel = select(solver(ever, fbOwned), f, mm) ?: continue
+                    val combo = Combo(sel.f, sel.m, ever, everSteps, everSecs, everOrder, f, mm)
+                    combos += combo to (sel.f.seconds + sel.m.seconds + everSecs + sel.breed)
                 }
             }
             if (combos.isEmpty()) return emptyList()
             val dayOrder = input.game.dayCare?.order ?: 0
             fun orderOf(c: Combo) = maxOf(c.f.order, c.m.order, c.everOrder, dayOrder)
-            val ranked = combos.sortedWith(compareBy({ !reachable(orderOf(it.first)) }, { it.second }))
+            val sorted = combos.sortedWith(compareBy({ !reachable(orderOf(it.first)) }, { it.second }))
+            // Lo que ya tienes, si cuesta casi lo mismo (menos de 5 minutos o del 3 % más): no compensa atrapar otro
+            // para ganar un par de minutos (0.19.2).
+            val top = sorted.first()
+            fun ownedCount(c: Combo) = listOf(c.f, c.m).count { it.owned != null }
+            val keep = sorted.filter { (c, secs) ->
+                reachable(orderOf(c)) == reachable(orderOf(top.first)) && secs <= top.second + maxOf(300.0, 0.03 * top.second)
+            }.maxWithOrNull(compareBy<Pair<Combo, Double>>({ ownedCount(it.first) }, { -it.second })) ?: top
+            val ranked = listOf(keep) + sorted.filter { it !== keep }
 
             // Las mejores formas distintas (por su etiqueta), con su detalle.
             val out = ArrayList<PlanOption>()
@@ -1111,12 +1538,18 @@ object BreedPlanner {
             if (!fbOwned) {
                 val fbCatch = hatchCatch()
                 if (fbCatch != null) {
-                    val withFb = option(first, solver(first.everstone, true), true, comboLabel(first), egg, fbCatch)
+                    // Con huevos más baratos, compensa escoger distinto: se vuelve a mirar qué buscar en cada padre.
+                    val fbSolver = solver(first.everstone, true)
+                    val firstFb = select(fbSolver, first.f0, first.m0)?.let {
+                        Combo(it.f, it.m, first.everstone, first.everSteps, first.everSecs, first.everOrder, first.f0, first.m0)
+                    } ?: first
+                    val withFb = option(firstFb, fbSolver, true, comboLabel(firstFb), egg, fbCatch)
                     if (withFb.seconds < out.first().seconds && withFb.now == out.first().now) {
                         // Las demás, sin él: que se vea en qué se diferencian de la buena.
                         for (i in out.indices) out[i] = out[i].copy(label = out[i].label + ", sin Cuerpo Llama")
                         out.add(0, withFb)
-                        bestSolver = solver(first.everstone, true)
+                        bestSolver = fbSolver
+                        bestCombo = firstFb
                     }
                 }
             }
@@ -1250,9 +1683,17 @@ object BreedPlanner {
                 val name = "Tu ${o.label}$sex" + (o.nature?.let { " (${it.label})" } ?: "")
                 val alt = ranked.firstOrNull { it.first.f.owned == o || it.first.m.owned == o }
                 if (alt != null) {
+                    val probs = goodProbs(o)
+                    // Lo que le falta frente al que se busca (0.19.2: "si le registro un Ferroseed malo...").
+                    val none = probs != null && statIdx.isNotEmpty() && probs.all { it <= 0.0 }
+                    val picky = listOf(best.f, best.m).firstOrNull { it.picky && it.slot.kind == (if (g == 'F') SlotKind.FEMALE else if (g == 'M') SlotKind.MALE else it.slot.kind) }
                     val why = listOfNotNull(
                         if (target.natures.isNotEmpty() && o.nature != null && o.nature !in target.natures) "no es ${joinNatures()}" else null,
-                        if (maskOfProbs(goodProbs(o)) == null && statIdx.isNotEmpty()) "no sé sus IV" else null,
+                        if (none) "no tiene ninguno de los IV que pides (" + statIdx.joinToString(", ") { "${STAT_NAMES[it]} ${target.ivs[it].label}" } + ")" else null,
+                        if (maskOfProbs(probs) == null && statIdx.isNotEmpty() && !none) {
+                            if (picky != null) "no sé sus IV: si cumple lo del paso de atrapar, apúntalos y cuento con ${if (g == 'F') "ella" else "él"}"
+                            else "no sé sus IV"
+                        } else null,
                     )
                     val diff = alt.second - bestTotal
                     val with = if (g == 'F') "ella" else "él"
@@ -1287,8 +1728,12 @@ object BreedPlanner {
                 val runs = (2_000_000 / estEggs.coerceAtLeast(1.0)).toInt().coerceIn(0, 400)
                 if (runs >= 40) {
                     val rnd = Random(17)
+                    val sf = states(c.f, p)
+                    val sm = states(c.m, p)
                     val sim = solver.simulate(c.f.slot, c.m.slot, {
-                        Triple(c.f.mask ?: randomMask(p, rnd, c.f.probs), c.m.mask ?: randomMask(p, rnd, c.m.probs), randomNat(p, c.f, c.m, rnd))
+                        val a = sample(sf, rnd)
+                        val b = sample(sm, rnd)
+                        Triple(a shr 1, b shr 1, natIdx(a, b))
                     }, runs, rnd)
                     p50 = sim.secondsAt(0.5)
                     p90 = sim.secondsAt(0.9)
@@ -1386,7 +1831,7 @@ object BreedPlanner {
             val brings = buildList {
                 if (par.mover && eggMoves.isNotEmpty()) add("Pasa $eggMoveNames a todas las crías.")
                 if (o != null && par.mask == null && statIdx.isNotEmpty()) add("No sé sus IV: ponlos en Tus Pokémon.")
-                if (o == null && statIdx.isNotEmpty()) add("Sus IV, al azar: míralos al conseguirlo.")
+                if (o == null && statIdx.isNotEmpty()) add(if (par.picky) "Escogido al atraparlo: lo que pide su paso." else "Sus IV, al azar: míralos al conseguirlo.")
                 if (o?.otherOt == true) add("De otro entrenador: más huevos.")
             }
             return BreedParent(role, name, monId, o != null, nature, natureGood, ivs, item, why, brings)
@@ -1394,18 +1839,17 @@ object BreedPlanner {
 
         fun rules0() = rules
 
-        fun randomMask(p: IvProblem, rnd: Random, probs: DoubleArray? = null): Int {
-            val qs = probs ?: p.q
-            var mask = 0
-            for (j in 0 until p.k) if (rnd.nextDouble() < qs[j]) mask = mask or (1 shl j)
-            return mask
-        }
-
-        fun randomNat(p: IvProblem, f: Parent, m: Parent, rnd: Random): Int {
-            if (!p.trackNature) return 0
-            val nf = if (rnd.nextDouble() < f.natOk) 1 else 0
-            val nm = if (rnd.nextDouble() < m.natOk) 1 else 0
-            return (nf shl 1) or nm
+        /** Un estado al azar con su probabilidad. */
+        fun sample(d: DoubleArray, rnd: Random): Int {
+            var x = rnd.nextDouble()
+            var last = 0
+            for (i in d.indices) {
+                if (d[i] <= 0) continue
+                last = i
+                x -= d[i]
+                if (x <= 0) return i
+            }
+            return last
         }
 
         /** "de la madre", "del padre", "del Ditto". */
@@ -1482,15 +1926,10 @@ object BreedPlanner {
          * de media sobre lo que no se sabe de los padres; null si hay demasiado sin saber para calcularlo.
          */
         fun evaluateItems(c: Combo, p: IvProblem, solver: IvSolver, l: IvSolver.Layer, have: List<Int>): Pair<Int, Pair<Int, Int>?>? {
-            val pf = maskDist(c.f, p)
-            val pm = maskDist(c.m, p)
-            val support = pf.count { it > 0 } * pm.count { it > 0 }
-            if (support > 256) return null
-            val nats = if (!p.trackNature) listOf(0 to 1.0) else (0..3).map { nat ->
-                val nf = (nat shr 1) and 1
-                val nm = nat and 1
-                nat to (if (nf == 1) c.f.natOk else 1 - c.f.natOk) * (if (nm == 1) c.m.natOk else 1 - c.m.natOk)
-            }.filter { it.second > 0 }
+            val sf = states(c.f, p)
+            val sm = states(c.m, p)
+            val support = sf.count { it > 0 } * sm.count { it > 0 }
+            if (support > (if (p.trackNature) 1024 else 256)) return null
             // La piedra, solo en quien seguro tiene la naturaleza buena.
             val everSlots = buildList {
                 add(-1)
@@ -1508,19 +1947,19 @@ object BreedPlanner {
                         if (slot == ever) continue
                         // Solo en quien puede tenerlo bueno.
                         val j = statIdx.indexOf(s)
-                        val dist = if (slot == 0) pf else pm
-                        if ((0 until p.masks).none { m -> dist[m] > 0 && (m shr j) and 1 == 1 }) continue
+                        val dist = if (slot == 0) sf else sm
+                        if (dist.indices.none { st -> dist[st] > 0 && ((st shr 1) shr j) and 1 == 1 }) continue
                         add(s to slot)
                     }
                 }
                 for (pw in powers) {
                     val items = IvSolver.Items(ever, pw?.first ?: -1, pw?.second ?: -1)
                     var v = 0.0
-                    for ((nat, pn) in nats) for (a in 0 until p.masks) {
-                        if (pf[a] <= 0) continue
-                        for (b in 0 until p.masks) {
-                            if (pm[b] <= 0) continue
-                            v += pn * pf[a] * pm[b] * minOf(solver.valueWith(l, a, b, nat, items), 1e15)
+                    for (a in sf.indices) {
+                        if (sf[a] <= 0) continue
+                        for (b in sm.indices) {
+                            if (sm[b] <= 0) continue
+                            v += sf[a] * sm[b] * minOf(solver.valueWith(l, a shr 1, b shr 1, natIdx(a, b), items), 1e15)
                         }
                     }
                     // A la par, con menos objetos.
@@ -1645,12 +2084,15 @@ object BreedPlanner {
                 val s = IvSolver(problem, egg.number)
                 // Los padres, con sus stats en la nueva lista.
                 val keep = problem.stats.map { statIdx.indexOf(it) }
+                fun newMask(mask: Int) = keep.withIndex().fold(0) { acc, (j, old) -> if ((mask shr old) and 1 == 1) acc or (1 shl j) else acc }
                 fun remap(p: Parent) = when {
-                    p.mask != null -> Parent(p.label, p.slot, p.steps, p.seconds, p.order,
-                        keep.withIndex().fold(0) { acc, (j, old) -> if ((p.mask shr old) and 1 == 1) acc or (1 shl j) else acc },
-                        p.natOk, p.needsCheck, p.owned, p.mover)
-                    p.probs != null -> Parent(p.label, p.slot, p.steps, p.seconds, p.order, null, p.natOk, p.needsCheck, p.owned, p.mover,
-                        DoubleArray(keep.size) { j -> p.probs[keep[j]] })
+                    p.dist != null -> {
+                        val d = DoubleArray((1 shl keep.size) * 2)
+                        for (st in p.dist.indices) d[newMask(st shr 1) * 2 + (st and 1)] += p.dist[st]
+                        p.copy(dist = d)
+                    }
+                    p.mask != null -> p.copy(mask = newMask(p.mask))
+                    p.probs != null -> p.copy(probs = DoubleArray(keep.size) { j -> p.probs[keep[j]] })
                     else -> p
                 }
                 return base + expected(s, remap(c.f), remap(c.m))

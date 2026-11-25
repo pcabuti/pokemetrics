@@ -60,6 +60,8 @@ data class Access(val phase: Phase, val order: Int?) : Comparable<Access> {
  * Una forma de tener un movimiento en el juego: cuándo ([access]) y con quién
  * ([mon]: quien lo aprende; en el huevo, la cría). [level]: a qué nivel;
  * [source]: dónde está la MT/MO o el tutor; [father]: el padre que se lo pasa.
+ * [bredMale]: como padre, en el juego solo llega hembra (el Cottonee del
+ * intercambio de Ciudad Esmalte): un macho, solo criándolo (0.19.2).
  */
 data class MoveRoute(
     val way: LearnWay,
@@ -68,6 +70,7 @@ data class MoveRoute(
     val level: Int? = null,
     val source: MoveSourceJson? = null,
     val father: Mon? = null,
+    val bredMale: Boolean = false,
 )
 
 /** Las formas de tener un movimiento en el juego (la mejor de cada una) y cuándo, como pronto. */
@@ -128,8 +131,24 @@ object MoveAccessCalc {
     fun computeAll(ls: Learnsets, game: GameJson, mons: List<Mon>): GameMoves {
         val version = game.vg
         val byId = mons.associateBy { it.id }
-        val breeding = Breeding(mons)
+        val breeding = Breeding(mons, version)
         val dayCare = game.dayCare?.let { Access(Phase.PRE, it.order) } ?: Access.NONE
+        // Para criar un macho de los que solo llegan hembra (0.19.2): lo antes que se tiene un macho de cada
+        // grupo huevo (o un Ditto) para dejarlo con ella.
+        val ditto = mons.firstOrNull { it.number == 132 && !it.isForm }?.let { Access.of(it.availability) } ?: Access.NONE
+        val firstMale = HashMap<String, Access>()
+        for (m in mons) {
+            if (m.isForm || !breeding.breedable(m) || !breeding.canBeMale(m) || breeding.onlySex(m) == 'F') continue
+            val a = Access.of(m.availability)
+            if (!a.obtainable) continue
+            for (g in breeding.eggGroups(m)) if (firstMale[g]?.let { a < it } != false) firstMale[g] = a
+        }
+        /** Lo antes que se tiene un macho de [m] (si solo llega hembra, criándolo). */
+        fun maleAccess(m: Mon): Access? {
+            if (breeding.onlySex(m) != 'F') return null
+            val partner = (breeding.eggGroups(m).mapNotNull { firstMale[it] } + ditto).minOrNull() ?: Access.NONE
+            return dayCare and partner
+        }
         fun descendants(m: Mon) = breeding.descendants(m)
         fun breedable(m: Mon) = breeding.breedable(m)
         fun canBeMale(m: Mon) = breeding.canBeMale(m)
@@ -177,8 +196,12 @@ object MoveAccessCalc {
             val fathers = HashMap<String, Pair<Access, Mon>>()
             // Cómo lo sabe cada padre (lo mejor de cada uno).
             val fatherHow = HashMap<Int, MoveRoute>()
-            fun offerFather(m: Mon, acc: Access, how: MoveRoute): Boolean {
+            fun offerFather(m: Mon, acc0: Access, how0: MoveRoute): Boolean {
                 if (!canBeMale(m) || !breedable(m)) return false
+                // Si en el juego solo llega hembra, el macho hay que criarlo (salvo que ya sea una cría).
+                val bred = if (how0.way == LearnWay.EGG) null else maleAccess(m)
+                val acc = if (bred != null) acc0 and bred else acc0
+                val how = if (bred != null) how0.copy(bredMale = true) else how0
                 val known = fatherHow[m.id]
                 if (known == null || acc < known.access) fatherHow[m.id] = how.copy(access = acc)
                 var changed = false
@@ -273,9 +296,48 @@ class GameMoves(
     fun tutorOf(move: Int): MoveSourceJson? = game.moveSources[move].orEmpty().firstOrNull { it.key == "tutor" }
 }
 
-/** Familias y cría: quién puede ser madre de quién y quién puede ser padre. */
-class Breeding(mons: List<Mon>) {
+/**
+ * Familias y cría: quién puede ser madre de quién y quién puede ser padre. [vg]: el juego (su version group),
+ * para lo que en él solo llega de un sexo ([onlySex]).
+ */
+class Breeding(mons: List<Mon>, vg: Int = 0) {
     private val species = mons.filter { !it.isForm }.associateBy { it.number }
+
+    /**
+     * Lo que en el juego solo llega de un sexo, por número: el Pokémon de un intercambio del juego que no sale de
+     * otra forma, y lo que evoluciona de él (0.19.2: el Cottonee de Ciudad Esmalte es hembra; Serebii, "In-Game
+     * Trades"). El otro sexo, solo criándolo.
+     */
+    private val fixedSex: Map<Int, Char> = buildMap {
+        for ((n, sex) in TRADE_SEX[vg].orEmpty()) {
+            val s = species[n] ?: continue
+            val av = s.availability ?: continue
+            if (!av.how.all { it.how.startsWith("Intercambio en el juego") }) continue
+            val queue = ArrayDeque(listOf(n))
+            while (queue.isNotEmpty()) {
+                val cur = species[queue.removeFirst()] ?: continue
+                // Lo que evoluciona de él cuenta solo si no sale por su cuenta.
+                if (cur.number != n && cur.availability?.how?.isNotEmpty() == true) continue
+                put(cur.number, sex)
+                queue.addAll(cur.next)
+            }
+        }
+    }
+
+    /** El único sexo con el que [m] llega en el juego (null: cualquiera). */
+    fun onlySex(m: Mon): Char? = fixedSex[m.number]
+
+    /** De dónde llega así ("del intercambio de Ciudad Esmalte"), para decirlo. */
+    fun onlySexWhere(m: Mon): String? {
+        if (onlySex(m) == null) return null
+        var cur: Mon? = m
+        var guard = 0
+        while (cur != null && guard++ < 4) {
+            cur.availability?.how?.firstOrNull { it.how.startsWith("Intercambio en el juego") }?.let { return "del intercambio de ${it.where}" }
+            cur = cur.pre?.let { species[it] }
+        }
+        return null
+    }
 
     /** La especie de la que viene toda la familia. */
     fun root(n: Int): Int {
@@ -316,5 +378,11 @@ class Breeding(mons: List<Mon>) {
     private companion object {
         /** Nidoran♂ y Volbeat nacen de hembras de otra especie (Nidoran♀, Illumise). */
         val EXTRA_MOTHERS = mapOf(32 to listOf(29), 313 to listOf(314))
+
+        /**
+         * Los intercambios del juego de sexo fijo, por juego (version group): número → sexo. Negro/Blanco (11):
+         * Cottonee "Fluffee" ♀ (Ciudad Esmalte, en Blanco) y Munchlax "Gorge" ♂ (Pueblo Arenisca); Serebii.
+         */
+        val TRADE_SEX = mapOf(11 to mapOf(546 to 'F', 446 to 'M'))
     }
 }

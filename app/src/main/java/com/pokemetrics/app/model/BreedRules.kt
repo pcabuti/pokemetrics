@@ -154,3 +154,29 @@ class BreedRules private constructor(val gen: Int) {
 
 /** Unos stats (bits en el orden de los stats) que la cría hereda de un padre al azar, con su peso. */
 data class Inherit(val bits: Int, val weight: Double)
+
+/**
+ * Lo que sabe un Pokémon salvaje (Gen 3-5): los cuatro últimos movimientos que habría aprendido subiendo de nivel
+ * hasta el suyo (Bulbapedia, "Wild Pokémon"; si ya lo sabía, no se repite). 0.19.2: si un padre atrapado ya sabe el
+ * movimiento huevo, no hace falta el Recordador de Movimientos.
+ */
+object WildMoves {
+    /** Lo que sabe a [level], de [levelUp] (en el orden del juego). */
+    fun at(levelUp: List<com.pokemetrics.app.data.LevelMove>, level: Int): List<Int> {
+        val known = ArrayList<Int>()
+        for (lm in levelUp) {
+            if (lm.level > level || lm.move in known) continue
+            if (known.size == 4) known.removeAt(0)
+            known += lm.move
+        }
+        return known
+    }
+
+    /** El nivel más alto entre [from] y [to] al que aún sabe [move] (null si a [from] ya no lo sabe). */
+    fun knowsUntil(levelUp: List<com.pokemetrics.app.data.LevelMove>, move: Int, from: Int, to: Int): Int? {
+        if (move !in at(levelUp, from)) return null
+        var lv = from
+        while (lv < to && move in at(levelUp, lv + 1)) lv++
+        return lv
+    }
+}

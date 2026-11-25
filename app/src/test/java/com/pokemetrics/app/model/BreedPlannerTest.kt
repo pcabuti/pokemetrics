@@ -306,4 +306,97 @@ class BreedPlannerTest {
         assertEquals(child.ivLow, cb.ivLow)
         assertEquals(child.ivHigh, cb.ivHigh)
     }
+
+    // ---- 0.19.2: el padre de la ficha y el del plan; qué buscar al atrapar.
+
+    private val tepig by lazy { TestDex.white(starter = "tepig") }
+    private val tepigMoves by lazy { MoveAccessCalc.computeAll(ls, whiteGame, tepig) }
+    private fun tw(name: String) = tepig.first { it.name == name }
+    private val leechSeed by lazy { dex.moves.first { it.n == "Drenadoras" }.id }
+
+    private fun tepigPlan(target: BreedTarget, owned: List<OwnedMon> = emptyList(), items: Set<String> = emptySet()) =
+        BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, target, owned, items, Progress.FINISHED, BreedTimes(), 11, true))
+
+    @Test
+    fun theTradedCottoneeIsFemale() {
+        // Suyo: "la app me dice que Drenadoras lo aprende con un Cottonee, pero la sección de crianza me dice que
+        // con Sunkern". El Cottonee de Ciudad Esmalte es hembra: de padre, solo criando un macho.
+        val ferrothorn = tw("Ferrothorn")
+        val route = MonLearn.routesOf(ferrothorn, tepig.filter { !it.isForm }.associateBy { it.number }, ls, whiteGame.vg, dex, tepigMoves)[leechSeed]!!
+            .first { it.way == MonLearnWay.EGG }
+        assertEquals("Cottonee", route.father?.name)
+        assertTrue(route.fatherHow!!.bredMale)
+        val lines = route.explain(ferrothorn, tepigMoves.breeding, "Guardería").second
+        assertTrue(lines.toString(), lines.any { "Ciudad Esmalte es hembra" in it })
+        // Los demás que lo saben, sin su propia familia ni la del elegido; Sunkern entre ellos.
+        val others = route.fathers.map { it.first.name }
+        assertTrue(others.toString(), "Sunkern" in others && "Ferroseed" !in others && "Whimsicott" !in others)
+        // Munchlax solo llega macho; un macho de Cottonee, criándolo.
+        assertEquals('F', tepigMoves.breeding.onlySex(tw("Cottonee")))
+        assertEquals('F', tepigMoves.breeding.onlySex(tw("Whimsicott")))
+        assertEquals('M', tepigMoves.breeding.onlySex(tw("Munchlax")))
+        assertNull(tepigMoves.breeding.onlySex(tw("Petilil")))
+    }
+
+    @Test
+    fun thePlanSaysWhyItsFather() {
+        val p = tepigPlan(BreedTarget(tw("Ferrothorn").id, ivs = ivs(2 to IvRange.PERFECT), moves = listOf(leechSeed)))
+        val father = p.best!!.steps.single { it.kind == StepKind.FATHER }
+        assertTrue(father.lines.toString(), father.lines.any { it.startsWith("Por qué Sunkern") })
+        assertTrue(father.lines.toString(), father.lines.any { "Cottonee (el de la ficha)" in it && "solo llega hembra" in it })
+        // A su nivel (47) ya no sabe Drenadoras: el Recordador, con una Escama Corazón.
+        assertTrue(father.lines.any { "Recordador de Movimientos de Ciudad Loza" in it })
+        // Con Ditto, el huevo sería de Sunkern: nunca "un Ditto + un Sunkern".
+        assertTrue((listOf(p.best!!) + p.others).none { "Ditto + un Sunkern" in it.label })
+        // Con una Escama Corazón, el Recordador cuesta menos.
+        val withScale = tepigPlan(BreedTarget(tw("Ferrothorn").id, ivs = ivs(2 to IvRange.PERFECT), moves = listOf(leechSeed)), items = setOf(BreedItems.HEART_SCALE))
+        assertTrue(withScale.best!!.seconds < p.best!!.seconds)
+        assertTrue(withScale.best!!.steps.single { it.kind == StepKind.FATHER }.lines.any { "(tienes)" in it })
+    }
+
+    @Test
+    fun aWildFatherThatAlreadyKnowsIt() {
+        // Un Stunfisk salvaje sabe Bomba Fango si es de nivel bajo (los cuatro últimos de su nivel).
+        val stunfisk = w("Stunfisk")
+        val lv = ls.of(stunfisk.id, whiteGame.vg)!!.levelUp
+        val until = WildMoves.knowsUntil(lv, mud, 30, 60)!!
+        assertTrue(mud in WildMoves.at(lv, until) && mud !in WildMoves.at(lv, until + 1))
+        val father = plan(seismitoad).best!!.steps.single { it.kind == StepKind.FATHER }
+        assertTrue(father.lines.toString(), father.lines.any { "ya lo sabe" in it })
+        assertTrue(father.lines.none { "Recordador" in it })
+    }
+
+    @Test
+    fun whatToLookForWhenCatching() {
+        // Solo Df 31: compensa escoger el padre (1 de cada 32) y lo dice en concreto.
+        val p = tepigPlan(BreedTarget(tw("Ferrothorn").id, ivs = ivs(2 to IvRange.PERFECT), moves = listOf(leechSeed)))
+        val steps = p.best!!.steps
+        val picky = steps.mapNotNull { it.look }.single { !it.any }
+        assertEquals(listOf("Df 31"), picky.items)
+        assertTrue(picky.notes.toString(), picky.notes.any { "1 de cada 32" in it } && picky.notes.any { "antes que quedándote" in it })
+        // El total cuenta las capturas de más.
+        assertEquals(steps.sumOf { it.seconds }, p.best!!.seconds, 1.0)
+        // Con naturaleza y tres IV: vale la primera, y dice lo poco que ahorraría escoger.
+        val three = tepigPlan(BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED), moves = listOf(leechSeed),
+            ivs = ivs(0 to IvRange.PERFECT, 2 to IvRange.PERFECT, 4 to IvRange.PERFECT)), items = setOf(BreedItems.EVERSTONE))
+        val mother = three.best!!.steps.first { it.kind == StepKind.CATCH && it.mon == tw("Ferroseed").id }.look!!
+        assertTrue(mother.any)
+        assertTrue(mother.notes.toString(), mother.notes.any { "ahorraría" in it && "no compensa" in it })
+    }
+
+    @Test
+    fun aBadFerroseedOfYours() {
+        // Suyo: "si le registro un Ferroseed malo, ¿me seguirá diciendo que capture un Ferroseed?". Cuesta casi lo
+        // mismo que uno nuevo: se usa el tuyo. Y si no, se dice qué le falta.
+        val target = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED), moves = listOf(leechSeed),
+            ivs = ivs(0 to IvRange.PERFECT, 2 to IvRange.PERFECT, 4 to IvRange.PERFECT))
+        val bad = OwnedMon(1, tw("Ferroseed"), "Ferroseed", 'F', Nature.BRAVE, null, listOf(10, 10, 10, 10, 10, 10), emptySet(), false)
+        val p = tepigPlan(target, listOf(bad), setOf(BreedItems.EVERSTONE))
+        assertTrue(p.best!!.steps.any { it.kind == StepKind.HAVE && "Ferroseed" in it.title })
+        // Solo con el Df: uno escogido ahorra mucho más que el tuyo, que no tiene nada.
+        val df = tepigPlan(BreedTarget(tw("Ferrothorn").id, ivs = ivs(2 to IvRange.PERFECT), moves = listOf(leechSeed)),
+            listOf(bad.copy(ivs = listOf(31, 31, 0, 31, 31, 31))))
+        assertTrue(df.unused.toString(), df.best!!.steps.any { it.kind == StepKind.HAVE && "Ferroseed" in it.title } ||
+            df.unused.any { "no tiene ninguno de los IV que pides" in it })
+    }
 }

@@ -87,6 +87,7 @@ import com.pokemetrics.app.model.Nature
 import com.pokemetrics.app.model.PlanAsk
 import com.pokemetrics.app.model.PlanOption
 import com.pokemetrics.app.model.PlanStep
+import com.pokemetrics.app.model.StepLook
 import com.pokemetrics.app.model.Progress
 import com.pokemetrics.app.model.Sprites
 import com.pokemetrics.app.model.StepKind
@@ -760,6 +761,8 @@ private fun HaveCard(
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Pill(BreedItems.name(BreedItems.EVERSTONE), BreedItems.EVERSTONE in items) { onItem(BreedItems.EVERSTONE) }
+            // Para el Recordador de Movimientos, si el padre que se atrapa ya no sabe el movimiento huevo (0.19.2).
+            Pill(BreedItems.name(BreedItems.HEART_SCALE), BreedItems.HEART_SCALE in items) { onItem(BreedItems.HEART_SCALE) }
             if (BreedRules.of(gen).powerItems) {
                 BreedItems.POWER.forEachIndexed { s, key ->
                     Pill("${BreedItems.name(key)} (${STATS[s]})", key in items) { onItem(key) }
@@ -946,12 +949,63 @@ private fun StepCard(
                     Text(line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            step.look?.let { LookBox(it) }
             if (onZone != null || onDone != null) {
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (onZone != null) TextButton(onClick = onZone) { Text("Ver la zona") }
                     if (onDone != null) TextButton(onClick = onDone) { Text(doneLabel) }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Qué buscar al atrapar un padre (0.19.2: "que fuera más concreto con lo que buscamos"): con cuál quedarse, en
+ * fichas, y las cuentas (cuántos cumplen, lo que ahorra). Si vale el primero, más discreto, y por qué.
+ */
+@Composable
+private fun LookBox(look: StepLook) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (look.any) 0.3f else 0.6f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(
+            look.title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        if (look.items.isNotEmpty()) {
+            FlowRow(
+                Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                look.items.forEach {
+                    Text(
+                        it,
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+        look.notes.forEach {
+            Text(
+                it,
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -209,7 +209,8 @@ private fun fatherText(r: MonRoute): String {
     val where = when (r.fatherHow?.access?.phase) {
         Phase.TRADE -> " · por intercambio"
         Phase.NONE -> " · no está"
-        else -> ""
+        // Solo llega hembra (el Cottonee de Ciudad Esmalte): el macho, criándolo (0.19.2).
+        else -> if (r.fatherHow?.bredMale == true) " · criándolo" else ""
     }
     return "♂ ${f.name}" + (how?.let { ", $it" } ?: "") + where
 }

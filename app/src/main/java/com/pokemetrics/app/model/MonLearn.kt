@@ -29,6 +29,12 @@ data class MonRoute(
     val source: MoveSourceJson? = null,
     val father: Mon? = null,
     val fatherHow: MoveRoute? = null,
+    /**
+     * En el huevo, los demás padres posibles del juego (los que se pueden conseguir, de un grupo huevo que sirve),
+     * de lo antes que se tienen a lo después; cada uno, cómo lo sabe (0.19.2: "la app me dice Cottonee y la cría,
+     * Sunkern").
+     */
+    val fathers: List<Pair<Mon, MoveRoute>> = emptyList(),
 ) {
     /** Se tiene con lo que hay en el juego, sin intercambios ni nada de otro juego. */
     val inGame: Boolean get() = access?.obtainable == true
@@ -133,6 +139,13 @@ data class MonRoute(
                     if (f != null) {
                         lines += "Deja $mother y un ${f.name} macho que lo sepa$where: nace ${child.name} con él."
                         fatherHow?.let { lines += fatherLine(f, it) }
+                        if (fatherHow?.bredMale == true) {
+                            val from = breeding?.onlySexWhere(f)?.let { " $it" } ?: ""
+                            lines += "El ${f.name}$from es hembra: un macho, solo criándolo (con ella y un macho de su grupo huevo o un Ditto)."
+                        }
+                        if (fathers.isNotEmpty()) {
+                            lines += "Es el que antes se tiene. El plan de cría (Partida → Criar) elige el que menos tarda con tus medallas: puede ser otro de los que lo saben."
+                        }
                     } else {
                         lines += "Nace ${child.name} con él si el padre lo sabe (deja $mother con un macho que lo sepa$where)."
                         if (access != null) {
@@ -201,6 +214,7 @@ object MonLearn {
         }
         fun machineOf(move: Int) = dex.moveJson(move)?.mt?.get(version)
         val monAccess = Access.of(mon.availability)
+        val byId = species.values.associateBy { it.id }
 
         fun withAccess(r: MonRoute, move: Int, holder: Mon, way: LearnWay, evolves: Boolean): MonRoute {
             if (game == null) return r
@@ -219,10 +233,26 @@ object MonLearn {
             val r = game.egg[move]?.get(child.id)
                 ?: return base.copy(access = Access.NONE)
             val acc = if (child.id != mon.id) r.access and monAccess else r.access
+            // Los demás padres que sirven: de un grupo huevo de sus madres, que se consiguen en el juego.
+            val groups = game.breeding.mothers(child).flatMap { game.breeding.eggGroups(it) }.toSet()
+            val others = game.fatherHow[move].orEmpty().entries
+                .filter { (id, how) ->
+                    id != r.father?.id && how.access.obtainable &&
+                        (r.father == null || byId[id]?.let { game.breeding.root(it.number) } != game.breeding.root(r.father.number)) &&
+                        // Los de su propia familia (un macho que ya lo heredó) no son otra forma de empezar.
+                        byId[id]?.let { game.breeding.root(it.number) } != game.breeding.root(child.number) &&
+                        byId[id]?.let { f -> game.breeding.eggGroups(f).any { it in groups } } == true
+                }
+                .map { (id, how) -> byId.getValue(id) to how }
+                // De cada familia, el primero (Cottonee antes que Whimsicott si van a la par).
+                .sortedWith(compareBy({ it.second.access }, { it.first.number }))
+                .distinctBy { game.breeding.root(it.first.number) }
+                .take(8)
             return base.copy(
                 access = acc,
                 father = r.father,
                 fatherHow = r.father?.let { game.fatherHow[move]?.get(it.id) },
+                fathers = others,
             )
         }
 

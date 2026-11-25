@@ -847,6 +847,8 @@ class CapturasTest {
     @Config(qualifiers = DARK_TALL)
     fun fichaDrenadorasDeFerrothorn() {
         val vm = vm()
+        // Su partida (0.19.2): sin Snivy, el padre que antes se tiene es Cottonee, que solo llega hembra.
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
         waitRoutes(vm, 598)
         screen { MoveDetailScreen(vm, 73, {}, {}, {}, monId = 598) }
         shot("76-ficha-drenadoras-ferrothorn")
@@ -1741,6 +1743,42 @@ class CapturasTest {
         shot("148-plan-scraggy")
         scrollToItem(5)
         shot("149-plan-scraggy-abajo")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun planFerrothornDrenadoras() {
+        // Suyo, 0.19.2: el Ferrothorn con Drenadoras ("la app me dice Cottonee y la cría, Sunkern") y qué buscar al
+        // atrapar los padres ("como mínimo el primer Ferroseed debería tener alguno de los IV que quiero").
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
+        waitRoutes(vm, 598)
+        val seed = vm.dex.value!!.moves.first { it.k == "leech-seed" }.id
+        val id = vm.newPlan(598)
+        vm.updatePlan(id) {
+            it.copy(ivs = List(6) { IvRange.ANY }.toMutableList().also { l -> l[2] = IvRange.PERFECT }, moves = listOf(seed))
+        }
+        screen { PlanScreen(vm, id, {}, {}, {}) }
+        waitPlan(vm, id)
+        scrollToItem(2)
+        shot("185-plan-ferrothorn-que-buscar")
+        // Con naturaleza y tres IV: escoger no compensa, y lo dice.
+        val before = vm.planResult.value
+        vm.updatePlan(id) {
+            it.copy(natures = setOf(Nature.RELAXED), ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                l[0] = IvRange.PERFECT
+                l[2] = IvRange.PERFECT
+                l[4] = IvRange.PERFECT
+            })
+        }
+        val end = System.currentTimeMillis() + 180_000
+        while (System.currentTimeMillis() < end && (vm.planResult.value === before || vm.planBusy.value)) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(50)
+        }
+        waitPlan(vm, id)
+        scrollToItem(2)
+        shot("186-plan-ferrothorn-vale-cualquiera")
     }
 
     @Test

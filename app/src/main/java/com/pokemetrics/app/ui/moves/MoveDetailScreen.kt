@@ -517,6 +517,42 @@ private fun LearnerCard(info: LearnerInfo, onOpenMon: (Int) -> Unit) {
                     }
                 }
             }
+            // Los demás padres posibles (0.19.2: la ficha decía Cottonee y el plan de cría, Sunkern).
+            if (r.way == MonLearnWay.EGG && r.fathers.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "También lo saben:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    r.fathers.forEach { (f, how) ->
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f))
+                                .clickable { onOpenMon(f.id) }
+                                .padding(start = 2.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PokeImage(Sprites.icon(f.id, f.gen), Modifier.size(26.dp))
+                            Spacer(Modifier.width(2.dp))
+                            Text(
+                                f.displayName + when (how.way) {
+                                    LearnWay.LEVEL -> how.level?.takeIf { it > 1 }?.let { " · Nv. $it" } ?: ""
+                                    LearnWay.MACHINE -> how.source?.key?.let { " · $it" } ?: ""
+                                    LearnWay.TUTOR -> " · tutor"
+                                    LearnWay.EGG -> " · por cría"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            AccessTag(how.access)
+                        }
+                    }
+                }
+            }
         }
     }
 }

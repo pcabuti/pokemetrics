@@ -110,11 +110,15 @@ data class OwnedMon(
 object BreedItems {
     const val EVERSTONE = "everstone"
 
+    /** Para el Recordador de Movimientos: un padre atrapado que ya no sabe el movimiento huevo (0.19.2). */
+    const val HEART_SCALE = "heart-scale"
+
     /** Los objetos recios, por stat (en el orden de los stats). */
     val POWER = listOf("power-weight", "power-bracer", "power-belt", "power-lens", "power-band", "power-anklet")
 
     val NAMES = mapOf(
         EVERSTONE to "Piedra Eterna",
+        HEART_SCALE to "Escama Corazón",
         "power-weight" to "Pesa Recia",
         "power-bracer" to "Brazal Recio",
         "power-belt" to "Cinto Recio",
@@ -149,7 +153,26 @@ data class PlanStep(
     /** Uno tuyo al que se le enseña algo ([moves]): "Ya lo sabe" se los apunta. */
     val buildId: Long? = null,
     val moves: List<Int> = emptyList(),
+    /** Al atrapar un padre: con cuál quedarse (0.19.2). */
+    val look: StepLook? = null,
 )
+
+/**
+ * Qué buscar al atrapar un padre (0.19.2: "como mínimo el primer Ferroseed debería tener alguno de los IV que
+ * quiero... que fuera más concreto con lo que buscamos"): con cuál quedarse, cuántos lo cumplen y lo que se gana.
+ * Sale de lo que tarda la cría desde cada salvaje posible: se queda con los que la acortan más de lo que cuesta
+ * seguir atrapando (la regla que menos tarda en total).
+ */
+data class StepLook(
+    /** "Quédatela si cumple una:", "Quédatela solo si:" o "Vale la primera que salga". */
+    val title: String,
+    /** Las condiciones ("Es Plácida", "Tiene PS 31"...); vacío si vale cualquiera. */
+    val items: List<String>,
+    /** Las cuentas: cuántos cumplen y cuánto se atrapa, lo que ahorra, de qué depende. */
+    val notes: List<String>,
+) {
+    val any: Boolean get() = items.isEmpty()
+}
 
 /** Lo de la cría de IVs: cuántos huevos, cuánto tarda y qué crías quedarse. */
 data class BreedDetail(

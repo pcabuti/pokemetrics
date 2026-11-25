@@ -254,6 +254,47 @@ banco de ideas.
   cada 10. Comprobado a mano (un stat, la piedra) y contra la simulación
   (`IvBreederTest`). Conclusión que importa: en Blanco, 6×31 es imposible
   en la práctica (con padres perfectos, 1 de 32 768 huevos).
+  QUÉ BUSCAR AL ATRAPAR (suyo, 0.19.2: "me dice capturar un Ferroseed, pero
+  no me dice que deba tener buenos IV o naturaleza... como mínimo el primer
+  Ferroseed debería tener alguno de los IV que quiero... que fuera más
+  concreto con lo que buscamos"): cada padre salvaje (`Parent.wild`: `Wild`,
+  lo que cuesta cada uno que se atrapa) se escoge con una regla de PARADA
+  ÓPTIMA (`stop`): con lo que tarda la cría desde cada estado (máscara de
+  IV buenos × naturaleza buena, del `IvSolver`), se queda con los que menos
+  dejan, tantos como compense (cada uno que se suelta cuesta otra captura y
+  mirarle los IV si su naturaleza no lo decide ya). Las dos reglas de una
+  pareja, una contando con la otra (`select`, se repite 3 veces; no depende
+  de lo que salga en el otro: al apuntarlo en Tus Pokémon se rehace). El
+  padre escogido lleva su `dist` (lo que se sabe de él: manda en el cálculo,
+  el juez de las crías, los objetos y la simulación: `states`). El paso
+  lleva `PlanStep.look` (`StepLook`, el recuadro de la página: "Quédatela si
+  cumple una:" con fichas —"Naturaleza Plácida", "PS 31"—, cuántos cumplen y
+  cuánto se atrapa, lo que se ahorra, "cuando apuntes X, se ajusta"). Si
+  ahorra menos de 5 min o del 3 %, "Vale la primera que salga" y dice lo que
+  ahorraría escoger ("Quedarte solo una con PS 31, Df 31 o DfE 31 ahorraría ≈
+  4 min: no compensa atrapar tantos"). La conclusión, para él: con tres IV y
+  naturaleza, buscar un Ferroseed bueno casi no ahorra; con solo Df 31,
+  escoger un Sunkern con Df 31 (1 de cada 32) ahorra una hora. Uno tuyo que
+  cuesta casi lo mismo (5 min o el 3 %) se usa antes que atrapar otro; si no,
+  "Lo tuyo que no usa el plan" dice qué le falta ("no tiene ninguno de los IV
+  que pides"). Sincronía va como otra forma de atrapar (la mitad salen con la
+  naturaleza); ya no hay formas "con la naturaleza buena" aparte.
+  EL PADRE DE LA FICHA Y EL DEL PLAN (suyo, 0.19.2: "la app me dice que
+  Drenadoras lo aprende con un Cottonee, pero la sección de crianza me dice
+  que con Sunkern... ¿qué pasa?"): la ficha dice el que ANTES se tiene; el
+  plan, el que MENOS TARDA con tus medallas. Ahora se dice en los dos: la
+  ficha (`MonRoute.fathers`, "También lo saben:" con su cuándo; y que el plan
+  elige el que menos tarda) y el paso del padre (`whyFather`: por qué él, los
+  siguientes con lo que tardarías de más, y por qué no el de la ficha). Y era
+  un fallo: el Cottonee de Blanco solo llega del intercambio de Ciudad
+  Esmalte, HEMBRA (`Breeding.onlySex`, ver "Los datos"): de padre, solo
+  criando un macho. Al atrapar un padre, si a su nivel ya sabe el movimiento
+  (`WildMoves`: los cuatro últimos de su nivel) no hace falta nada ("Atrápalo
+  de nivel 39 o menos": el Stunfisk que él atrapó con Bomba Fango); si no, el
+  Recordador de Movimientos (Ciudad Loza / Ciudad Pradera) con una Escama
+  Corazón (en "Lo que tienes"; sin ella, 20 min de conseguirla). Arreglado de
+  paso: con Ditto, el macho tiene que ser de la familia (salía "un Ditto +
+  un Sunkern" para criar Ferroseed).
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -465,6 +506,9 @@ banco de ideas.
   aprende X" explicado (se abre así desde la tabla y desde la ficha del
   Pokémon); en la ficha del Pokémon, bajo cada movimiento huevo, el padre en
   Blanco. En la lista de Pokémon, "Aprende... Sin intercambios" (`Query.movesInGame`).
+  Desde la 0.19.2, en el huevo, los demás padres posibles (`MonRoute.fathers`,
+  "También lo saben:", sin su familia ni la del elegido) y, si el padre solo
+  llega hembra, "criándolo" (`MoveRoute.bredMale`).
 - CUÁNDO SE TIENE UN MOVIMIENTO EN EL JUEGO (`model/MoveAccess.kt`, de Claude,
   0.6.0; Perla desde la 0.14.0): con quién lo aprende (su `availability`) y cómo: nivel (o forma de
   Rotom), MT/MO o tutor (y dónde están: `games.<juego>.msrc`), o huevo (una
@@ -1070,6 +1114,19 @@ banco de ideas.
   Nacional (WikiDex, Bulbapedia). Perla, al ser Campeón; la Nacional, con los
   150 primeros de Sinnoh vistos (Manaphy no cuenta), del Profesor Oak en el
   laboratorio de Serbal, Pueblo Arena (Bulbapedia, WikiDex).
+- **Intercambios de sexo fijo** (0.19.2, `Breeding.TRADE_SEX`, en Kotlin: son
+  dos): en Blanco, el Cottonee "Fluffee" de Ciudad Esmalte es HEMBRA (Modesta,
+  ya sabe Drenadoras) y el Munchlax "Gorge" de Pueblo Arenisca es MACHO
+  (Serebii, "In-Game Trades"); con su familia si no sale de otra forma
+  (Whimsicott, Snorlax). De padre, un macho de Cottonee solo criándolo
+  (guardería, con un macho de su grupo huevo o Ditto: `maleAccess`). En Perla
+  ningún intercambio es la única forma.
+- **Lo que sabe un salvaje** (0.19.2, `WildMoves` en `BreedRules.kt`): Gen
+  3-5, los cuatro últimos movimientos que habría aprendido subiendo hasta su
+  nivel (Bulbapedia). El Recordador de Movimientos pide una Escama Corazón en
+  Ciudad Loza (Blanco) y Ciudad Pradera (Perla) (WikiDex); en Blanco, una
+  mujer de Ciudad Fayenza da una al día y los Luvdisc llevan una el 50 %
+  (Bulbapedia).
 - **Reglas de la cría y la captura** (0.17.0, `model/BreedRules.kt`): IV
   heredados según PokéFinder (EggGenerator5/4: en Blanco 3 stats DISTINTOS,
   cada uno de un padre al azar; con recio, ese + 2; en DPPt el fallo de
@@ -1198,7 +1255,9 @@ banco de ideas.
   `PlanOption`, `BreedPlan`) y `model/BreedPlanner.kt` (`PlanInput`,
   `BreedPlanner.plan`); en el ViewModel, `plans`, `breedItems`, `breedTimes`,
   `planResult` (el plan abierto, en segundo plano) y `addMine`.
-  `ui/game/PlanScreen.kt` (la página y `AddMineDialog`).
+  `ui/game/PlanScreen.kt` (la página y `AddMineDialog`; `LookBox`, qué buscar).
+  0.19.2: `StepLook` (qué buscar), `WildMoves`; en el planner, `Wild`,
+  `Rule`, `stop`, `select`, `applyRule`, `conditions`, `states`, `whyFather`.
 - Fórmulas (0.19.0): `model/Formula.kt` (`StatFormula`, `FormulaVar`,
   `FormulaFn`, `Formula.compile`/`format`, `CompiledFormula`,
   `FormulaError`, `FormulaBook`, `FormulaInfo`, `FormulaColumn`,
@@ -1220,6 +1279,16 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.19.2** (`versionCode` 53; ARREGLO). Sus dos cosas (en
+  castellano), criando un Ferrothorn con Drenadoras: la ficha decía Cottonee
+  y el plan Sunkern (ver "EL PADRE DE LA FICHA Y EL DEL PLAN": criterios
+  distintos y, además, el Cottonee de Blanco es hembra); y qué buscar en el
+  Ferroseed que se atrapa (ver "QUÉ BUSCAR AL ATRAPAR"). De Claude: la regla
+  de parada óptima con lo que ahorra (y, si no compensa, lo que ahorraría),
+  "También lo saben" en la ficha, por qué ese padre en el plan, si el salvaje
+  ya sabe el movimiento a su nivel, el Recordador y la Escama Corazón en "Lo
+  que tienes", lo tuyo antes que atrapar otro si cuesta casi lo mismo; y el
+  arreglo de Ditto con un macho de otra especie. Espera que la pruebe.
 - Versión **0.19.1** (`versionCode` 52; se publicó antes como 51 y se rehízo
   tras mirar las capturas: la columna del rival, más ancha, para que quepa
   "Df 151 · DfE 136"; ARREGLO). Le propuse un cálculo de
@@ -1575,10 +1644,14 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   ordenar por ello; columnas de movimientos en la lista (aprende X: sí/no).
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
 - Cadenas de cría enteras en la explicación (ahora: el padre y cómo lo sabe
-  él; si lo hereda, de quién, pero no la cadena completa) y las alternativas
-  de padre (Servine/Serperior además de Snivy).
-- El sexo de los Pokémon de intercambios del juego (el Cottonee de Ciudad
-  Esmalte es hembra): la app razona por especie.
+  él; si lo hereda, de quién, pero no la cadena completa).
+- CRÍA, de la 0.19.2: que el plan cuente también criar un padre macho de uno
+  que solo llega hembra (el Cottonee de Ciudad Esmalte con un Audino macho);
+  las reglas de los dos salvajes que dependan de lo que salga en el primero
+  (ahora, al apuntarlo, se rehace); escoger también al criar el padre de una
+  cadena; ver el juez de "Cría nueva" al apuntar un salvaje ("¿esta vale?");
+  el nivel del salvaje para saber si sabe el movimiento (ahora, el más bajo
+  de su zona).
 - En la ficha del Pokémon, también lo que aprende antes de evolucionar (como
   pestaña de sus movimientos).
 - "Lo aprende" con varios Pokémon (un equipo: lo que aprende alguno / todos).
@@ -1731,3 +1804,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   filtros: con la oculta, solo normal o solo oculta.
 - 0.19.1 — en la cobertura del build, "Pokémon": tus rivales, cada uno una
   fila, con su Defensa y su Def. Esp. (la más baja ×1, la otra × la baja / esa).
+- 0.19.2 — el plan de cría dice qué buscar al atrapar cada padre (con cuál
+  quedarse, cuántos cumplen, lo que ahorra) y por qué ese padre; la ficha,
+  los demás padres posibles; el Cottonee de Blanco es hembra (de padre,
+  criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
