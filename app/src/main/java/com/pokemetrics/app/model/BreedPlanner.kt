@@ -598,11 +598,11 @@ object BreedPlanner {
         fun reminderLine(names: String): String {
             val where = if (isWhite) "Ciudad Loza" else "Ciudad Pradera"
             val scale = when {
-                BreedItems.HEART_SCALE in input.items -> "por una Escama Corazón (tienes)"
-                isWhite -> "por una Escama Corazón: una mujer de Ciudad Fayenza da una al día si le enseñas un Pokémon con el movimiento que pide, y los Luvdisc salvajes llevan una la mitad de las veces"
-                else -> "por una Escama Corazón (se sacan en el Subsuelo)"
+                BreedItems.HEART_SCALE in input.items -> " (tienes)"
+                isWhite -> " (una al día de una mujer de Ciudad Fayenza; los Luvdisc salvajes llevan una el 50 %)"
+                else -> " (se sacan en el Subsuelo)"
             }
-            return "A ese nivel ya no sabe $names: el Recordador de Movimientos de $where se lo enseña $scale."
+            return "A ese nivel ya no sabe $names: se lo enseña el Recordador de Movimientos de $where por una Escama Corazón$scale."
         }
 
         /**
@@ -1806,10 +1806,15 @@ object BreedPlanner {
                 else -> "Naturaleza: al azar" to null
             }
             val ranges = o?.let(::rangesOf)
-            val probs = o?.let(::goodProbs)
+            // Uno escogido al atraparlo (0.19.2): lo que seguro tiene, por la regla de su paso.
+            val probs = o?.let(::goodProbs) ?: par.dist?.let { d ->
+                DoubleArray(statIdx.size) { j -> d.indices.sumOf { st -> if (((st shr 1) shr j) and 1 == 1) d[st] else 0.0 } }
+            }
             val ivs = statIdx.mapIndexed { j, s ->
                 val r = ranges?.get(s)
+                val sure = o == null && (probs?.get(j) ?: 0.0) >= 1 - 1e-9
                 val text = when {
+                    sure -> target.ivs[s].label
                     r == null || (r.first <= 0 && r.last >= 31) -> "?"
                     r.first == r.last -> "${r.first}"
                     r.last >= 31 -> "≥${r.first}"
@@ -1817,9 +1822,10 @@ object BreedPlanner {
                     else -> "${r.first}-${r.last}"
                 }
                 val pj = probs?.get(j)
-                BreedIv(STAT_NAMES[s], text, when (pj) {
-                    1.0 -> true
-                    0.0 -> false
+                BreedIv(STAT_NAMES[s], text, when {
+                    pj == null -> null
+                    pj >= 1 - 1e-9 -> true
+                    pj <= 1e-9 -> false
                     else -> null
                 })
             }

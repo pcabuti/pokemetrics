@@ -506,7 +506,8 @@ private fun LearnerCard(info: LearnerInfo, onOpenMon: (Int) -> Unit) {
                     PokeImage(Sprites.icon(who.id, who.gen), Modifier.size(32.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        (if (r.way == MonLearnWay.EGG) "Padre: " else "Antes: ") + who.displayName,
+                        (if (r.way == MonLearnWay.EGG) "Padre: " else "Antes: ") + who.displayName +
+                            (if (r.way == MonLearnWay.EGG && r.fatherHow?.bredMale == true) ", criándolo" else ""),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )

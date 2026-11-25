@@ -1279,7 +1279,10 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.19.2** (`versionCode` 53; ARREGLO). Sus dos cosas (en
+- Versión **0.19.2** (`versionCode` 54; se publicó antes como 53 y se rehízo
+  tras mirar las capturas: "Padre: Cottonee, criándolo", el padre escogido
+  con su Df 31 en la ficha de la cría, la línea del Recordador más corta;
+  ARREGLO). Sus dos cosas (en
   castellano), criando un Ferrothorn con Drenadoras: la ficha decía Cottonee
   y el plan Sunkern (ver "EL PADRE DE LA FICHA Y EL DEL PLAN": criterios
   distintos y, además, el Cottonee de Blanco es hembra); y qué buscar en el
