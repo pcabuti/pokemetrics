@@ -1346,8 +1346,10 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.20.0** (`versionCode` 56; MENOR: qué crías sirven y leer los
-  IV de lo que se ve). Su petición (en castellano): no sabía qué esperaba la
+- Versión **0.20.0** (`versionCode` 57; se publicó antes como 56 y se rehízo
+  tras mirar las capturas: "de el padre", la nota de "A tener en cuenta" que
+  ahora lleva a «Cría nueva»; MENOR: qué crías sirven y leer los IV de lo que
+  se ve). Su petición (en castellano): no sabía qué esperaba la
   app al apuntar una cría; que dijera todo lo que sirve y los stats a nivel 1
   que descartan, si subirla de nivel o llevarla al juez; a media ronda, solo
   poner stats, naturaleza y sexo y que diga qué hacer, y contar sus Caramelos

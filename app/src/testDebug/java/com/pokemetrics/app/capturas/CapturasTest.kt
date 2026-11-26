@@ -1971,17 +1971,18 @@ class CapturasTest {
         val target = vm.plans.value.first { it.id == id }.target
         val ferroseed = vm.mons.value.first { it.id == 597 }
         val child = androidx.compose.runtime.mutableStateOf(com.pokemetrics.app.model.NewChild('F', Nature.RELAXED, null, emptyMap()))
-        val form = androidx.compose.runtime.mutableStateOf(false)
+        // El juez y lo que sirve, guardados al llegar el plan (al quitar la página, el plan abierto se cierra).
+        val judge = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.ChildJudge?>(null)
+        val useful = androidx.compose.runtime.mutableStateOf<List<com.pokemetrics.app.model.UsefulChild>>(emptyList())
         screen {
-            val res = vm.planResult.collectAsStateWithLifecycle().value
-            val j = res?.second?.judge
-            if (!form.value || j == null) {
+            val j = judge.value
+            if (j == null) {
                 PlanScreen(vm, id, {}, {}, {})
             } else {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
                         NewChildForm(child.value, ferroseed, target, j.verdict(child.value), false, { child.value = it }, {},
-                            res?.second?.best?.breed?.useful.orEmpty(), hasJudge = true, candies = child.value.candies,
+                            useful.value, hasJudge = true, candies = child.value.candies,
                             onCandies = { n -> child.value = child.value.copy(candies = n) })
                     }
                 }
@@ -2002,7 +2003,8 @@ class CapturasTest {
         scrollToItem(3 + (if (plan.asks.isNotEmpty()) 1 else 0) + breed)
         shot("189-plan-que-crias-sirven")
         // Cría nueva: sexo y naturaleza, nada más; qué mirar y cómo saberlo.
-        form.value = true
+        useful.value = plan.best!!.breed!!.useful
+        judge.value = plan.judge
         compose.waitForIdle()
         shot("190-cria-nueva-que-mirar")
         // Sus stats a nivel 1 (PS 12, Df 7, DfE 6) y su característica: la DfE no vale; lo demás, a mirar.

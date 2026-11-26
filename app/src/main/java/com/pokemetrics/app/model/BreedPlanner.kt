@@ -1522,11 +1522,11 @@ object BreedPlanner {
             if (statIdx.isEmpty()) return null
             val missing = listOf(c.f, c.m).mapIndexedNotNull { slot, par ->
                 if (par.mask != null) null
-                else par.owned?.let { "tu ${it.label}" } ?: (slotName(slot, c) + " (por conseguir)")
+                else par.owned?.let { "de tu ${it.label}" } ?: (ofSlot(slot, c) + " (por conseguir)")
             }
             if (missing.isEmpty()) return null
-            val who = if (missing.size == 2 && c.f.owned == null && c.m.owned == null) "los dos padres (por conseguir)" else joinAnd(missing)
-            return "Es de media: aún no sé los IV de $who. Cuando los apuntes en Tus Pokémon, se afina."
+            val who = if (missing.size == 2 && c.f.owned == null && c.m.owned == null) "de los dos padres (por conseguir)" else joinAnd(missing)
+            return "Es de media: aún no sé los IV $who. Cuando los apuntes en Tus Pokémon, se afina."
         }
 
         /**
@@ -1750,9 +1750,9 @@ object BreedPlanner {
         fun judgeNote() {
             if (statIdx.isEmpty()) return
             notes += if (isWhite) {
-                "Para saber los IV: se sacan de sus stats y su nivel o, tras los créditos, el Juez de la Estación Engranaje (Metro Batalla) dice cuál es el mejor stat y si es 31."
+                "Para saber los IV de una cría: en «Cría nueva», apunta sus stats (y, si quieres, su característica o lo que dice el juez de la Estación Engranaje, tras los créditos) y te digo lo que se sabe y cómo saber el resto."
             } else {
-                "En Perla no hay juez de IV (llega en Platino): los IV se sacan de sus stats y su nivel."
+                "En Perla no hay juez de IV (llega en Platino): los IV se sacan de sus stats y su característica. En «Cría nueva», apúntalos y te digo lo que se sabe y a qué nivel mirar el resto."
             }
         }
 
