@@ -1153,6 +1153,12 @@ object BreedPlanner {
                 }
             }
 
+            /** "de la madre (tu Palpitoad)", "del padre (tu Ferroseed)", "del Ditto". */
+            private fun ofWho(slot: Int): String {
+                val w = who(slot)
+                return if (w.startsWith("el ")) "del " + w.removePrefix("el ") else "de $w"
+            }
+
             private fun who(slot: Int): String {
                 val par = if (slot == 0) c.f else c.m
                 val role = slotName(slot, c)
@@ -1266,8 +1272,8 @@ object BreedPlanner {
                 var layer = l
                 var a = sf.indices.maxByOrNull { sf[it] } ?: return emptyList()
                 var b = sm.indices.maxByOrNull { sm[it] } ?: return emptyList()
-                var fWho = c.f.owned?.let { "tu ${it.label}" } ?: c.f.label
-                var mWho = c.m.owned?.let { "tu ${it.label}" } ?: c.m.label
+                var fWho = c.f.owned?.let { "tu ${it.label}" } ?: "${c.f.label} (por conseguir)"
+                var mWho = c.m.owned?.let { "tu ${it.label}" } ?: "${c.m.label} (por conseguir)"
                 val out = ArrayList<RecipeStage>()
                 for (stage in 0 until 10) {
                     val mf = a shr 1
@@ -1394,7 +1400,7 @@ object BreedPlanner {
             private fun parentChips(state: Int): List<String> = buildList {
                 if (p.trackNature && target.natures.isNotEmpty()) add(if (state and 1 == 1) shortNatures() else "Otra naturaleza")
                 val good = (0 until p.k).filter { ((state shr 1) shr it) and 1 == 1 }.map { statChip(it) }
-                if (good.isEmpty()) add("Sin IV de los que buscas") else addAll(good)
+                if (good.isEmpty()) add("Ningún IV") else addAll(good)
             }
 
             /** "la madre", "el padre", "el Ditto": quien está ahora en ese sitio. */
@@ -1650,7 +1656,14 @@ object BreedPlanner {
                 val v = decide(child.copy(good = merged))
                 val unknown = statIdx.filter { merged[it] == null }
                 val checks = if (v.kind == VerdictKind.DEPENDS) checks(child, unknown) else emptyList()
-                return v.copy(reads = reads, checks = checks)
+                return v.copy(reads = reads, checks = checks, against = against())
+            }
+
+            /** Contra qué pareja se juzga: la de la guardería (si la has dicho) o la del plan. */
+            private fun against(): String {
+                val fromDaycare = target.daycare.size == 2 && target.daycare.toSet() == setOf(c.f.owned?.buildId, c.m.owned?.buildId)
+                return (if (fromDaycare) "Con los de la guardería: " else "Con la pareja del plan: ") + "${who(0)} y ${who(1)}." +
+                    (if (fromDaycare) "" else " Si tienes otros en la guardería, dilo en «Lo que tienes».")
             }
 
             private fun decide(child: NewChild): ChildVerdict {
@@ -1696,8 +1709,8 @@ object BreedPlanner {
                 val la = if (g == 0) "la" else "lo"
                 fun actionText(a: Int): String = when (a) {
                     2 -> "¡es la buena!"
-                    0 -> "quédate$la en lugar de ${who(0)}"
-                    1 -> "quédate$la en lugar de ${who(1)}"
+                    0 -> "quédate$la en lugar ${ofWho(0)}"
+                    1 -> "quédate$la en lugar ${ofWho(1)}"
                     else -> "descárta$la"
                 }
                 fun replaced(a: Int): Pair<Long?, String?> = when (a) {
@@ -1713,7 +1726,7 @@ object BreedPlanner {
                         2 -> ChildVerdict(VerdictKind.FINAL, "¡Es la buena!", listOf("Cumple todo lo que pides: apúnta$la y el plan acaba aquí."))
                         -1 -> ChildVerdict(VerdictKind.DISCARD, "Descárta$la", listOf(discardWhy(g, good, unknown.isEmpty())))
                         else -> ChildVerdict(VerdictKind.KEEP, actionText(a).replaceFirstChar { it.uppercase() },
-                            listOf("Lo que queda, de ≈ ${fmtSeconds(before)} a ≈ ${fmtSeconds(after)}."), id, name)
+                            listOf("Lo que queda, de ≈ ${fmtSeconds(before)} a ≈ ${fmtSeconds(after)}."), replaces = id, replacedName = name)
                     }
                 }
                 // Depende de lo que no se sabe: qué mirar y qué hacer en cada caso.
@@ -1738,7 +1751,7 @@ object BreedPlanner {
                 val (id, name) = if (keeps.size == 1) replaced(keeps[0]) else null to null
                 val each = unknown.map { "${STAT_NAMES[statIdx[it]]} ${target.ivs[statIdx[it]].label}" }
                 val what = if (each.size == 1) "Mira su ${each[0]}" else "Mira sus IV: " + each.dropLast(1).joinToString(", ") + " y " + each.last()
-                return ChildVerdict(VerdictKind.DEPENDS, what, lines, id, name)
+                return ChildVerdict(VerdictKind.DEPENDS, what, lines, replaces = id, replacedName = name)
             }
         }
 
@@ -2118,9 +2131,16 @@ object BreedPlanner {
             // para ganar un par de minutos (0.19.2).
             val top = sorted.first()
             fun ownedCount(c: Combo) = listOf(c.f, c.m).count { it.owned != null }
-            val keep = sorted.filter { (c, secs) ->
+            // Los dos que tienes en la guardería (0.21.0): se cría con ellos; si otra pareja es más rápida, se dice.
+            val inDaycare = daycarePair(sorted)
+            val keep = inDaycare ?: sorted.filter { (c, secs) ->
                 reachable(orderOf(c)) == reachable(orderOf(top.first)) && secs <= top.second + maxOf(300.0, 0.03 * top.second)
             }.maxWithOrNull(compareBy<Pair<Combo, Double>>({ ownedCount(it.first) }, { -it.second })) ?: top
+            if (inDaycare != null && top !== inDaycare && top.second < inDaycare.second - maxOf(300.0, 0.03 * inDaycare.second) &&
+                reachable(orderOf(top.first))
+            ) {
+                notes += "Con ${comboLabel(top.first)} tardarías ≈ ${fmtSeconds(inDaycare.second - top.second)} menos que con los de la guardería (en «Otras formas»)."
+            }
             val ranked = listOf(keep) + sorted.filter { it !== keep }
 
             // Las mejores formas distintas (por su etiqueta), con su detalle.
@@ -2158,6 +2178,32 @@ object BreedPlanner {
             }
             bestLabel = out.first().label
             return out
+        }
+
+        /**
+         * La pareja de la guardería entre las posibles (con o sin Piedra Eterna, la más rápida); si los dos que dices
+         * no pueden criarlo, null y se dice por qué.
+         */
+        fun daycarePair(combos: List<Pair<Combo, Double>>): Pair<Combo, Double>? {
+            val ids = target.daycare
+            if (ids.size < 2) return null
+            val owned = ids.mapNotNull { id -> input.owned.firstOrNull { it.buildId == id } }
+            if (owned.size < 2) return null
+            val hit = combos.filter { (c, _) ->
+                val pair = setOf(c.f.owned?.buildId, c.m.owned?.buildId)
+                pair == ids.toSet()
+            }.minByOrNull { it.second }
+            if (hit == null) {
+                val names = owned.joinToString(" y ") { "tu ${it.label}" }
+                notes += "Los de la guardería ($names) no pueden criarlo así" + when {
+                    eggMoves.isNotEmpty() && owned.none { it.gender == 'M' && it.moves.containsAll(eggMoves) } ->
+                        ": ninguno es un macho que sepa $eggMoveNames (solo los pasa el padre)."
+                    owned.none { it.gender == 'F' || it.mon.number == DITTO || it.gender == 'N' } -> ": hace falta una hembra (o un Ditto)."
+                    owned.any { it.gender == null } -> ": dime el sexo de cada uno en Tus Pokémon."
+                    else -> ": no son de la misma familia o de grupos huevo compatibles."
+                } + " El plan cuenta con otra pareja."
+            }
+            return hit
         }
 
         fun everstoneStep(c: Catch): PlanStep {

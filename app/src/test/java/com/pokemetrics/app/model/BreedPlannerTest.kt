@@ -490,6 +490,38 @@ class BreedPlannerTest {
     }
 
     @Test
+    fun theTwoInYourDaycare() {
+        // Suyo, 0.21.0: "tengo dos Ferroseed con DfE 31 en la guarde, el macho con Drenadoras, ninguno con la
+        // naturaleza... ha salido una cría con At 31 además de la DfE y me dice que la tire si no tiene la Vel 0".
+        // El plan contaba con otra pareja (un Ditto con Vel 0); con los de la guardería, esa cría vale.
+        val zero = IvRange(0, 0)
+        val f = OwnedMon(1, tw("Ferroseed"), "Ferroseed", 'F', Nature.HARDY, null, listOf(10, 10, 10, 10, 31, 10), emptySet(), false)
+        val m = OwnedMon(2, tw("Ferroseed"), "Ferroseed", 'M', Nature.HARDY, null, listOf(10, 10, 10, 10, 31, 10), setOf(leechSeed), false)
+        val t = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED), moves = listOf(leechSeed),
+            ivs = ivs(1 to IvRange.PERFECT, 4 to IvRange.PERFECT, 5 to zero), daycare = listOf(1L, 2L))
+        val p = BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, t, listOf(f, m), setOf(BreedItems.EVERSTONE),
+            Progress.FINISHED, BreedTimes(), 11, true, 40))
+        val breed = p.best!!.steps.single { it.kind == StepKind.BREED }
+        assertTrue(breed.lines.first(), breed.lines.first().startsWith("Tu Ferroseed ♀") && "tu Ferroseed ♂" in breed.lines.first())
+        val v = p.judge!!.verdict(NewChild('F', Nature.HARDY, null, mapOf(1 to true, 4 to true)))
+        assertEquals(VerdictKind.KEEP, v.kind)
+        assertEquals(1L, v.replaces)
+        assertTrue(v.title, v.title.endsWith("en lugar de la madre (tu Ferroseed)"))
+        assertTrue(v.against!!.startsWith("Con los de la guardería"))
+        val male = p.judge!!.verdict(NewChild('M', Nature.HARDY, null, mapOf(1 to true, 4 to true)))
+        assertTrue(male.title, male.title.endsWith("en lugar del padre (tu Ferroseed)"))
+        // Si otra pareja es más rápida, se dice aparte.
+        assertTrue(p.notes.toString(), p.notes.any { "menos que con los de la guardería" in it })
+        // Sin decir la guardería, la pareja del plan, y se dice contra cuál se juzga.
+        val free = BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, t.copy(daycare = emptyList()), listOf(f, m),
+            setOf(BreedItems.EVERSTONE), Progress.FINISHED, BreedTimes(), 11, true, 40))
+        assertTrue(free.judge!!.verdict(NewChild('F', Nature.HARDY, null, emptyMap())).against!!.startsWith("Con la pareja del plan"))
+        // Se guarda con el plan.
+        val back = StateCodec.decodePlans(StateCodec.encodePlans(listOf(BreedPlanSpec(7, t)))).single()
+        assertEquals(listOf(1L, 2L), back.target.daycare)
+    }
+
+    @Test
     fun yourFemaleThatKnowsTheEggMove() {
         // Suyo, 0.19.3: "le tengo puesto que tengo un Ferroseed con Drenadoras, y me sigue diciendo que capture un
         // Sunkern con Drenadoras". Si es hembra, no la pasa (Gen 5: solo el padre): el paso del padre lo dice arriba.

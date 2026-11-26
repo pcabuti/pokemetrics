@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,15 +120,6 @@ import kotlinx.coroutines.withContext
 
 private val STATS = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
 
-/** Lo que se ofrece en cada stat: da igual, 31, de 30, 25 o 20 para arriba, y 0 (Espacio Raro). */
-private val IV_PRESETS = listOf(
-    IvRange.ANY to "—",
-    IvRange.PERFECT to "31",
-    IvRange(30, 31) to "≥30",
-    IvRange(25, 31) to "≥25",
-    IvRange(20, 31) to "≥20",
-    IvRange.ZERO to "0",
-)
 
 /**
  * La página de un plan de cría (0.17.0): lo que quieres (Pokémon, sexo,
@@ -156,6 +149,7 @@ fun PlanScreen(
     val times by vm.breedTimes.collectAsStateWithLifecycle()
     val learnerRoutes by vm.learnerRoutes.collectAsStateWithLifecycle()
     val candies by vm.rareCandies.collectAsStateWithLifecycle()
+    val builds by vm.builds.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<AddPrefill?>(null) }
     // "Cría nueva" (0.18.2): la especie que nace.
@@ -264,6 +258,16 @@ fun PlanScreen(
                     onAdd = { adding = AddPrefill(null, null, emptyList()) },
                     candies = game?.let { candies[it] },
                     onCandies = { n -> game?.let { vm.setRareCandies(it, n) } },
+                    owned = builds.filter { it.mine }.mapNotNull { b ->
+                        val m = byId[b.mon] ?: return@mapNotNull null
+                        b.id to ((b.nick ?: m.name) + when (b.gender) {
+                            'F' -> " ♀"
+                            'M' -> " ♂"
+                            else -> ""
+                        })
+                    },
+                    daycare = target.daycare,
+                    onDaycare = { ids -> update { it.copy(daycare = ids) } },
                 )
             }
             // Lo que falta saber de lo tuyo (0.18.1): se contesta aquí mismo y el plan (debajo) se rehace.
@@ -339,7 +343,7 @@ fun PlanScreen(
                     -1 -> null
                     else -> c.gender
                 }
-                vm.addChild(
+                val newId = vm.addChild(
                     mon = childMon.id,
                     gender = g,
                     nature = c.nature,
@@ -348,6 +352,11 @@ fun PlanScreen(
                     moves = plan?.eggMoves.orEmpty(),
                     removeId = if (removeOld) verdict.replaces else null,
                 )
+                // Si ocupa el sitio de uno de la guardería, ahora está ella.
+                val out = verdict.replaces
+                if (verdict.kind == VerdictKind.KEEP && out != null && out in judged.daycare) {
+                    update { t -> t.copy(daycare = t.daycare.map { d -> if (d == out) newId else d }) }
+                }
                 judging = null
             },
         )
@@ -527,6 +536,9 @@ internal fun NewChildForm(
         Column(Modifier.padding(12.dp)) {
             Text(verdict.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fg)
             verdict.lines.forEach { Text(it, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium, color = fg) }
+            verdict.against?.let {
+                Text(it, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f))
+            }
         }
     }
     if (verdict.checks.isNotEmpty()) {
@@ -771,7 +783,7 @@ private fun TargetCard(
         }
 
         // IV.
-        FieldLabel("IV", hint = "Con lo que te conformas en cada stat. Cada cosa que pides multiplica el tiempo: abajo ves cuánto.")
+        FieldLabel("IV", hint = "De cuánto a cuánto te vale cada uno (0 – 31 es que da igual; 31 – 31, perfecto; 0 – 0, para Espacio Raro). Cada cosa que pides multiplica el tiempo: abajo ves cuánto.")
         target.ivs.forEachIndexed { s, r ->
             IvRow(STATS[s], r) { nr -> update { t -> t.copy(ivs = t.ivs.toMutableList().also { it[s] = nr }) } }
         }
@@ -822,14 +834,27 @@ private fun routeShort(r: MonRoute): String = when (r.way) {
 }
 
 /** Un stat: da igual, 31, ≥30, ≥25, ≥20 o 0 (y, si viene de un build, el suyo). */
+/**
+ * Un IV de lo que quieres, como rango (suyo, 0.21.0: "en los IV que quiero, dame un rango, o sea que ponga yo el
+ * rango más que ir poniendo botones para 31, 30, ≥25 o 0"): "de" y "a" (0-31 es que da igual), la barra de 0 a 31
+ * con lo que vale y cuántos de cada 32 IV al azar entran. Hasta que los dos números cuadran (de ≤ a), no cambia.
+ */
 @Composable
 private fun IvRow(label: String, current: IvRange, onPick: (IvRange) -> Unit) {
-    val options = IV_PRESETS.toMutableList()
-    if (options.none { it.first == current }) options.add(current to current.label.replace(" ", ""))
+    var lo by remember(current) { mutableStateOf<Int?>(current.min) }
+    var hi by remember(current) { mutableStateOf<Int?>(current.max) }
+    val l = lo
+    val h = hi
+    val valid = l != null && h != null && l <= h
+    fun push() {
+        val a = lo
+        val b = hi
+        if (a != null && b != null && a <= b) onPick(IvRange(a, b))
+    }
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -839,33 +864,57 @@ private fun IvRow(label: String, current: IvRange, onPick: (IvRange) -> Unit) {
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        options.forEach { (r, text) ->
-            val on = r == current
-            Box(
-                Modifier
-                    .weight(1f)
-                    .padding(2.dp)
-                    .heightIn(min = 34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        when {
-                            on -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                        },
-                    )
-                    .clickable { onPick(r) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text,
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1,
-                    softWrap = false,
+        OptionalNumberField(l, 0..31, Modifier.width(44.dp)) {
+            lo = it
+            push()
+        }
+        Text("–", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium)
+        OptionalNumberField(h, 0..31, Modifier.width(44.dp)) {
+            hi = it
+            push()
+        }
+        Spacer(Modifier.width(10.dp))
+        // La barra de 0 a 31: lo que vale, en color.
+        val on = if (valid) current else null
+        Row(
+            Modifier
+                .weight(1f)
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        ) {
+            if (on != null && !on.any) {
+                val before = on.min.toFloat()
+                val width = (on.max - on.min + 1).toFloat()
+                val after = (31 - on.max).toFloat()
+                if (before > 0) Spacer(Modifier.weight(before))
+                Box(
+                    Modifier
+                        .weight(width)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(MaterialTheme.colorScheme.primary),
                 )
+                if (after > 0) Spacer(Modifier.weight(after))
             }
         }
+        Text(
+            when {
+                !valid -> "de ≤ a"
+                current.any -> "da igual"
+                else -> "${current.count} de 32"
+            },
+            Modifier.width(64.dp),
+            style = MaterialTheme.typography.labelMedium.tabular(),
+            color = when {
+                !valid -> MaterialTheme.colorScheme.error
+                current.any -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> MaterialTheme.colorScheme.primary
+            },
+            fontWeight = if (valid && !current.any) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+        )
     }
 }
 
@@ -937,6 +986,9 @@ private fun HaveCard(
     onAdd: () -> Unit,
     candies: Int? = null,
     onCandies: (Int?) -> Unit = {},
+    owned: List<Pair<Long, String>> = emptyList(),
+    daycare: List<Long> = emptyList(),
+    onDaycare: (List<Long>) -> Unit = {},
 ) {
     Section("Lo que tienes", subtitle = "Lo cuenta todo: tus medallas, tus objetos y Tus Pokémon (con su sexo, naturaleza e IV)") {
         if (game == null) {
@@ -971,6 +1023,28 @@ private fun HaveCard(
             }
         }
         CandiesRow(candies, onCandies)
+        // Los dos que tienes ahora en la guardería (0.21.0): el plan cría con ellos y juzga las crías contra ellos.
+        if (owned.isNotEmpty()) {
+            FieldLabel(
+                "En la guardería ahora",
+                hint = "Toca los dos que tienes dejados: el plan cría con ellos y «Cría nueva» compara cada cría con ellos.",
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                owned.forEach { (id, name) ->
+                    Pill(name, id in daycare) {
+                        onDaycare(if (id in daycare) daycare - id else (daycare + id).takeLast(2))
+                    }
+                }
+            }
+            if (daycare.size == 1) {
+                Text(
+                    "Falta el otro.",
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         FieldLabel("Tus Pokémon")
         Text(
             "Los de Tus Pokémon (en Partida) cuentan solos: los que pueden ser padres (con su sexo), un Ditto, uno con Cuerpo Llama, Sincronía o Gran Encanto (con su habilidad puesta) y un macho que ya sepa los movimientos huevo (puestos en sus movimientos).",
@@ -1389,7 +1463,7 @@ private fun RecipeStageView(n: Int, st: RecipeStage, expanded: Boolean, onToggle
                 Text("Llevan: $it", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
             }
             Text(
-                st.likely?.let { "Lo más probable: $it." } ?: "Lo más probable ya es la buena: sigue hasta que salga.",
+                st.likely?.let { "Lo más probable: ${it.replaceFirstChar { c -> c.lowercase() }}." } ?: "Lo más probable ya es la buena: sigue hasta que salga.",
                 Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (st.final) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -1423,7 +1497,7 @@ private fun RecipeParentRow(p: RecipeParent) {
         )
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             p.chips.forEach { chip ->
-                val good = chip != "Otra naturaleza" && chip != "Sin IV de los que buscas"
+                val good = chip != "Otra naturaleza" && chip != "Ningún IV"
                 Surface(shape = RoundedCornerShape(6.dp), color = if (good) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Text(
                         chip,

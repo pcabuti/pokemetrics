@@ -155,7 +155,7 @@ banco de ideas.
   (`BreedPlanSpec`, `StateCodec.encodePlans`) y su página (`plan/{id}`,
   `ui/game/PlanScreen.kt`). Lo que quieres (`BreedTarget`): Pokémon, sexo,
   naturalezas que valen (varias), habilidad, IV por stat como rango (`IvRange`:
-  —, 31, ≥30, ≥25, ≥20, 0) y movimientos. Lo que tienes: medallas, objetos
+  de y a, desde la 0.21.0; antes, botones —, 31, ≥30, ≥25, ≥20, 0) y movimientos. Lo que tienes: medallas, objetos
   (Piedra Eterna y recios, por juego: `breedItems`) y Tus Pokémon (con sexo,
   "IV de verdad" y "de otro entrenador": campos nuevos de `Build`, tarjeta
   "Para criar" en su página). El plan (`model/BreedPlanner.kt`): pasos en
@@ -372,6 +372,25 @@ banco de ideas.
   Arriba, cómo se heredan los IV en el juego (`recipeIntro`: 3 de los padres,
   el recio fuerza uno, los otros al azar; con más de 3, los dos padres con
   todos; en Perla, el reparto de la Gen 4 y sin recios) y por qué el orden.
+  LOS DE LA GUARDERÍA (suyo, 0.21.0, a media ronda: "tengo dos Ferroseed con
+  DfE 31 en la guarde, el macho con Drenadoras... ha salido una cría con At 31
+  y me dice que la tire si no tiene la Vel 0... ¿Ditto de Vel 0? No sé de
+  dónde sacas eso"): era un fallo de verdad. El plan elegía la pareja más
+  rápida (un Ditto con Vel 0 por atrapar) y «Cría nueva» juzgaba sus crías
+  contra ESA pareja, no contra la suya. Ahora `BreedTarget.daycare` (los dos
+  builds que tiene dejados; "En la guardería ahora" en «Lo que tienes»): el
+  plan cría con ellos (`daycarePair`, sobre `keep`), juzga contra ellos, y si
+  otra pareja es más rápida lo dice en una nota ("con X tardarías ≈ 1 h
+  menos"); si no pueden criarlo, dice por qué. Al quedarse una cría en lugar
+  de uno de la guardería, ocupa su sitio en la lista sola. El veredicto dice
+  siempre contra qué pareja (`ChildVerdict.against`: "Con los de la
+  guardería: ..." / "Con la pareja del plan: ..."). En la receta, lo que no es
+  tuyo lleva "(por conseguir)". De paso: "en lugar del padre" (no "de el").
+  LOS IV COMO RANGO (suyo, 0.21.0, a media ronda: "en los IV que quiero,
+  dame un rango, o sea que ponga yo el rango más que ir poniendo botones"):
+  en «Lo que quieres», cada stat con "de" y "a" (`IvRow`: dos
+  `OptionalNumberField`, 0-31 es da igual), la barra de 0 a 31 con lo que
+  vale y "7 de 32"; hasta que cuadran (de ≤ a), no cambia el plan.
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1377,9 +1396,12 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.21.0** (`versionCode` 58; MENOR: lo que cuesta mirar cada IV
-  y la receta). Pedida tras publicar la 0.20.0, para después (ver "LO QUE
-  CUESTA MIRAR CADA IV Y LA RECETA"). De Claude: el recio en el IV difícil
+- Versión **0.21.0** (`versionCode` 59; se publicó antes como 58 y se rehízo
+  con lo de la guardería y los IV como rango, pedidos mientras, y tras mirar
+  las capturas: "lo más probable: un macho", "Ningún IV", "(por conseguir)";
+  MENOR: lo que cuesta mirar cada IV y la receta). Pedida tras publicar la
+  0.20.0, para después (ver "LO QUE CUESTA MIRAR CADA IV Y LA RECETA", "LOS
+  DE LA GUARDERÍA" y "LOS IV COMO RANGO"). De Claude: el recio en el IV difícil
   de mirar (más que dejarlo al final, cuando se puede), subir solo las crías
   que aún pueden servir tras el juez, sin el juez todo se sube, sin caramelos
   la guardería, los Caramelos Raros en el cálculo, cómo se heredan los IV
@@ -1734,7 +1756,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   (tiempo en el Metro Batalla); la habilidad oculta de una hembra del Dream
   World; Ojo Compuesto para la Piedra Eterna; legendarios y estáticos
   (reiniciar); la tasa de encuentros de cada zona (ahora, un tiempo por
-  combate); rangos de IV a mano (ahora, —/31/≥30/≥25/≥20/0); Nidoran y
+  combate); Nidoran y
   Volbeat (la cría sale de dos especies); bebés con incienso; Tus Pokémon por
   juego (ahora cuentan todos en el juego del contexto).
 
@@ -1949,7 +1971,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
 - 0.21.0 — la cría cuenta lo que cuesta mirar cada IV (los 31, el juez; los
   demás, subiendo la cría; lo del recio, seguro) y "Cómo se hará, fase a
-  fase": los padres, los objetos, lo más probable y cómo mirar las crías.
+  fase": los padres, los objetos, lo más probable y cómo mirar las crías;
+  "En la guardería ahora": el plan cría y juzga con los tuyos; los IV que
+  quieres, como rango.
 - 0.20.0 — "Qué crías te sirven" en el paso de la cría (la buena, en lugar de
   quién, cada cuántos huevos); "Cría nueva" lee los IV de sus stats, su
   característica y lo que dice el juez, y dice cómo saber lo que falta (subirla

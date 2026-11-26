@@ -52,6 +52,11 @@ data class BreedTarget(
     val ivs: List<IvRange> = List(6) { IvRange.ANY },
     /** Los movimientos que tiene que saber (hasta cuatro). */
     val moves: List<Int> = emptyList(),
+    /**
+     * Los dos tuyos que tienes ahora en la guardería (sus builds; 0.21.0, suyo: "tengo dos Ferroseed... en la
+     * guarde... me acaba de decir que lo tire"): el plan cría con ellos y juzga las crías contra ellos.
+     */
+    val daycare: List<Long> = emptyList(),
 )
 
 /** Un plan guardado. */
@@ -321,6 +326,8 @@ data class ChildVerdict(
     val kind: VerdictKind,
     val title: String,
     val lines: List<String> = emptyList(),
+    /** Contra qué pareja se juzga ("la madre (tu Ferroseed) y el padre (tu Ferroseed)"). */
+    val against: String? = null,
     /** El tuyo al que sustituye (su build), si es tuyo. */
     val replaces: Long? = null,
     val replacedName: String? = null,

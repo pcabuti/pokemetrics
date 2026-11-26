@@ -2067,6 +2067,65 @@ class CapturasTest {
 
     @Test
     @Config(qualifiers = TALL)
+    fun criaConLosDeLaGuarderia() {
+        // Suyo, 0.21.0: dos Ferroseed con DfE 31 en la guardería (el macho con Drenadoras), ninguno Plácido; una cría
+        // con At 31 y DfE 31 "me dice que la tire". Con los de la guardería dichos, se queda en lugar de la madre.
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
+        waitRoutes(vm, 598)
+        val seed = vm.dex.value!!.moves.first { it.k == "leech-seed" }.id
+        val mom = vm.addMine(597, 'F', Nature.HARDY, null, listOf(10, 10, 10, 10, 31, 10), emptyList(), false)
+        val dad = vm.addMine(597, 'M', Nature.HARDY, null, listOf(10, 10, 10, 10, 31, 10), listOf(seed), false)
+        vm.toggleBreedItem("white", "everstone")
+        val id = vm.newPlan(598)
+        vm.updatePlan(id) {
+            it.copy(
+                natures = setOf(Nature.RELAXED),
+                ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                    l[1] = IvRange.PERFECT
+                    l[4] = IvRange.PERFECT
+                    l[5] = IvRange(0, 0)
+                },
+                moves = listOf(seed),
+                daycare = listOf(mom, dad),
+            )
+        }
+        val target = vm.plans.value.first { it.id == id }.target
+        val ferroseed = vm.mons.value.first { it.id == 597 }
+        val judge = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.ChildJudge?>(null)
+        val useful = androidx.compose.runtime.mutableStateOf<List<com.pokemetrics.app.model.UsefulChild>>(emptyList())
+        val child = com.pokemetrics.app.model.NewChild('F', Nature.HARDY, null, mapOf(1 to true, 4 to true))
+        screen {
+            val j = judge.value
+            if (j == null) {
+                PlanScreen(vm, id, {}, {}, {})
+            } else {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+                        NewChildForm(child, ferroseed, target, j.verdict(child), false, {}, {}, useful.value, hasJudge = true)
+                    }
+                }
+            }
+        }
+        val end = System.currentTimeMillis() + 240_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val r = vm.planResult.value?.second
+            if (r?.target == target && r.judge != null && !vm.planBusy.value) break
+            Thread.sleep(50)
+        }
+        val plan = vm.planResult.value!!.second
+        check(plan.judge != null) { "El plan tendría que poder juzgar las crías" }
+        scrollToItem(1)
+        shot("196-lo-que-tienes-guarderia")
+        useful.value = plan.best!!.breed!!.useful
+        judge.value = plan.judge
+        compose.waitForIdle()
+        shot("197-cria-con-los-de-la-guarderia")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
     fun apuntarUnoTuyo() {
         val vm = vm()
         val mons = vm.mons.value

@@ -532,6 +532,7 @@ object StateCodec {
                 put("ivMin", ints(t.ivs.map { it.min }))
                 put("ivMax", ints(t.ivs.map { it.max }))
                 put("moves", ints(t.moves))
+                if (t.daycare.isNotEmpty()) put("daycare", JsonArray(t.daycare.map { JsonPrimitive(it) }))
             }
         },
     ).toString()
@@ -555,6 +556,7 @@ object StateCodec {
                     ability = o.int("ability"),
                     ivs = ivs,
                     moves = o.list("moves").mapNotNull { (it as? JsonPrimitive)?.intOrNull }.distinct().take(4),
+                    daycare = o.list("daycare").mapNotNull { (it as? JsonPrimitive)?.longOrNull }.distinct().take(2),
                 ),
             )
         }.distinctBy { it.id }
