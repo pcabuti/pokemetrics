@@ -43,14 +43,29 @@ class IvProblem(
     val abilityChance: Double,
     /** Segundos por huevo según la probabilidad de huevo de la pareja (producir, eclosionar, recoger). */
     val eggSeconds: (Double) -> Double,
-    /** Segundos para saber los IV de una cría que puede servir. */
+    /** Segundos para saber los IV de una cría que puede servir (con el juez, o mirándola). */
     val checkSeconds: Double,
     /** Segundos para cambiar un padre en la guardería. */
     val swapSeconds: Double,
+    /**
+     * Los stats (bits de [stats]) que dice el juez (los de 31, si ya está): se miran todos de una vez por
+     * [checkSeconds]. Los demás hay que verlos subiendo la cría de nivel (0.21.0, suyo: "tener un IV fuera de 31
+     * dificulta su detección; los de 31 te los dice el juez, pero los otros no"). Por defecto, todos al juez.
+     */
+    val judgeMask: Int = (1 shl stats.size) - 1,
+    /** Por stat de [stats], lo que cuesta verlo subiendo la cría de nivel (si no lo dice el juez). */
+    val levelSeconds: DoubleArray = DoubleArray(stats.size),
 ) {
     val k: Int = stats.size
     val masks: Int = 1 shl k
     val full: Int = masks - 1
+
+    /** Lo que cuesta subir una cría para ver los stats [mask] (el nivel del que más pide: se ven todos al pasar). */
+    fun levelCost(mask: Int): Double {
+        var c = 0.0
+        for (j in 0 until k) if ((mask shr j) and 1 == 1 && levelSeconds[j] > c) c = levelSeconds[j]
+        return c
+    }
 
     /** Se sigue la naturaleza de cada padre (solo con Piedra Eterna y si la naturaleza importa). */
     val trackNature: Boolean = everstone && natureRate < 1.0
@@ -232,13 +247,46 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     // Buffers de un estado.
     private val ws = DoubleArray(K * 6)
     private val bs = DoubleArray(K * 6)
+    // Lo de subir de nivel las crías (0.21.0): el peso de cada salida que se mira, y si con lo que no se ve aún
+    // (lo bueno de lo que hay que subirla para ver) serviría: su mejor cambio y si sería la buena.
+    private val lw = DoubleArray(K * 6)
+    private val lb = DoubleArray(K * 6)
+    private val lf = BooleanArray(K * 6)
+
+    /** Los stats (bits) que la cría tiene seguro, sin mirarlos: el del recio, si quien lo lleva lo tiene bueno. */
+    fun certainMask(items: Items, mf: Int, mm: Int): Int {
+        if (items.powerStat < 0) return 0
+        val j = p.stats.indexOf(items.powerStat)
+        if (j < 0) return 0
+        val holder = if (items.powerSlot == 0) mf else mm
+        return if ((holder shr j) and 1 == 1) 1 shl j else 0
+    }
+
+    /** Lo que hay que mirar de cada cría: [0] los stats que dice el juez, [1] los que hay que subirla para ver. */
+    fun toCheck(items: Items, mf: Int, mm: Int): IntArray {
+        val unc = p.full and certainMask(items, mf, mm).inv()
+        return intArrayOf(unc and p.judgeMask, unc and p.judgeMask.inv())
+    }
+
+    /** La mejor salida de quedarse una cría [cm] en un estado (MAX si no puede ocupar ningún sitio). */
+    private fun bestReplace(l: Layer, g: Int, mf: Int, mm: Int, nat: Int, cm: Int, cn: Int, canF: Boolean, canM: Boolean): Double {
+        var b = Double.MAX_VALUE
+        if (canF) b = minOf(b, replaceValue(l, g, mf, mm, nat, cm, if (p.trackNature) cn else 0, 0))
+        if (canM) b = minOf(b, replaceValue(l, g, mf, mm, nat, cm, if (p.trackNature) cn else 0, 1))
+        return b
+    }
 
     /** El valor de un estado con unas asignaciones; también rellena [ws] y [bs] (devuelve cuántas salidas). */
     private fun evalState(l: Layer, mf: Int, mm: Int, nat: Int, items: Items, start: Double): Double {
         val d = dist(items.power)
         val base = (mf * K + mm) * K
         val pn = natureOk(items.everstone)
+        val check = toCheck(items, mf, mm)
+        val judgeC = if (check[0] != 0) p.checkSeconds else 0.0
+        val nU = check[1]
+        val levelC = if (nU != 0) p.levelCost(nU) else 0.0
         var n = 0
+        var nl = 0
         var pCand = 0.0
         for (g in 0 until 3) {
             val pg = genders[g]
@@ -249,22 +297,35 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
                 val canF = l.afterF != null && ((g == 0 && l.f.kind != SlotKind.GENDERLESS) || (g == 2 && l.f.kind == SlotKind.GENDERLESS))
                 val canM = l.afterM != null && g == 1
                 val eligible = genderOk(g) && cn == 1
-                if (canF || canM || eligible) pCand += pg * pnat
+                val cand = canF || canM || eligible
+                if (cand) pCand += pg * pnat
                 for (cm in 0 until K) {
                     val pm = d[base + cm]
                     if (pm <= 0.0) continue
                     var w = pg * pnat * pm
+                    if (cand && levelC > 0) {
+                        // Solo se sube de nivel la que, con lo que aún no se ve bueno, serviría (lo del juez ya se sabe).
+                        val opt = cm or nU
+                        lw[nl] = w
+                        lf[nl] = check[0] == 0 || (eligible && opt == p.full)
+                        lb[nl] = if (lf[nl]) 0.0 else bestReplace(l, g, mf, mm, nat, opt, cn, canF, canM)
+                        nl++
+                    }
                     if (eligible && cm == p.full) w *= (1 - p.abilityChance)
-                    var b = Double.MAX_VALUE
-                    if (canF) b = minOf(b, replaceValue(l, g, mf, mm, nat, cm, if (p.trackNature) cn else 0, 0))
-                    if (canM) b = minOf(b, replaceValue(l, g, mf, mm, nat, cm, if (p.trackNature) cn else 0, 1))
                     ws[n] = w
-                    bs[n] = b
+                    bs[n] = bestReplace(l, g, mf, mm, nat, cm, cn, canF, canM)
                     n++
                 }
             }
         }
-        val c = p.eggSeconds(l.eggChance) + pCand * p.checkSeconds
+        val c0 = p.eggSeconds(l.eggChance) + pCand * judgeC
+        // Lo de subirlas de nivel depende de lo que quede por delante (v): las que servirían.
+        fun cost(v: Double): Double {
+            if (nl == 0) return c0
+            var c = c0
+            for (i in 0 until nl) if (lf[i] || lb[i] < v) c += lw[i] * levelC
+            return c
+        }
         // v = c + Σ w·min(v, b), con v desconocido: se itera desde arriba (desde [start] o, sin él, desde
         // el valor con todos los cambios posibles), y baja hasta el punto fijo en pocos pasos.
         var v = start
@@ -275,20 +336,41 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
                 if (bs[i] == Double.MAX_VALUE) never += ws[i] else low += ws[i] * bs[i]
             }
             if (never >= 1.0 - 1e-15) return Double.MAX_VALUE
-            v = (c + low) / (1 - never)
+            v = (cost(Double.MAX_VALUE) + low) / (1 - never)
         }
-        repeat(30) {
+        repeat(40) {
             var low = 0.0
             var high = 0.0
             for (i in 0 until n) {
                 if (bs[i] < v) low += ws[i] * bs[i] else high += ws[i]
             }
-            val nv = if (high >= 1.0) Double.MAX_VALUE else (c + low) / (1 - high)
+            val nv = if (high >= 1.0) Double.MAX_VALUE else (cost(v) + low) / (1 - high)
             if (nv == Double.MAX_VALUE) return nv
             if (kotlin.math.abs(nv - v) <= 1e-9 * v) return nv
             v = nv
         }
         return v
+    }
+
+    /**
+     * Lo que cuesta mirar una cría en un estado (la que puede servir): el juez si hay stats suyos que no se saben,
+     * y subirla de nivel si con lo que aún no se ve podría servir.
+     */
+    fun checkCost(l: Layer, mf: Int, mm: Int, nat: Int, items: Items, g: Int, cm: Int, cn: Int): Double {
+        val n = if (p.trackNature) nat else 0
+        val canF = l.afterF != null && ((g == 0 && l.f.kind != SlotKind.GENDERLESS) || (g == 2 && l.f.kind == SlotKind.GENDERLESS))
+        val canM = l.afterM != null && g == 1
+        val eligible = genderOk(g) && cn == 1
+        if (!(canF || canM || eligible)) return 0.0
+        val check = toCheck(items, mf, mm)
+        var c = if (check[0] != 0) p.checkSeconds else 0.0
+        if (check[1] != 0) {
+            val opt = cm or check[1]
+            val v = l.v[idx(mf, mm, n)]
+            val need = check[0] == 0 || (eligible && opt == p.full) || bestReplace(l, g, mf, mm, n, opt, cn, canF, canM) < v
+            if (need) c += p.levelCost(check[1])
+        }
+        return c
     }
 
     private fun solve(l: Layer) {
@@ -462,9 +544,7 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
                     else -> 1
                 }
                 val cn = if (rnd.nextDouble() < natureOk(items.everstone)) 1 else 0
-                val canF = l.afterF != null && ((g == 0 && l.f.kind != SlotKind.GENDERLESS) || (g == 2 && l.f.kind == SlotKind.GENDERLESS))
-                val canM = l.afterM != null && g == 1
-                if (canF || canM || (genderOk(g) && cn == 1)) t += p.checkSeconds
+                t += checkCost(l, mf, mm, nat, items, g, cm, cn)
                 if (cm == p.full && cn == 1 && genderOk(g) && rnd.nextDouble() < p.abilityChance) break
                 when (decide(l, mf, mm, nat, g, cm, cn)) {
                     0 -> {

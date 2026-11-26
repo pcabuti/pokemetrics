@@ -70,6 +70,8 @@ import com.pokemetrics.app.model.ChildVerdict
 import com.pokemetrics.app.model.NewChild
 import com.pokemetrics.app.model.VerdictKind
 import com.pokemetrics.app.model.UsefulChild
+import com.pokemetrics.app.model.RecipeStage
+import com.pokemetrics.app.model.RecipeParent
 import com.pokemetrics.app.model.StatRead
 import com.pokemetrics.app.model.ChildSeen
 import com.pokemetrics.app.model.Characteristic
@@ -291,6 +293,11 @@ fun PlanScreen(
                         onAnswer = answerAsk,
                     )
                 }
+            }
+            // La receta, fase a fase (0.21.0).
+            val recipe = best?.breed
+            if (recipe != null && recipe.recipe.isNotEmpty()) {
+                item(key = "receta") { RecipeCard(recipe) }
             }
             if (plan != null && plan.unused.isNotEmpty()) {
                 item(key = "no-usado") { UnusedCard(plan.unused) }
@@ -1326,6 +1333,111 @@ internal fun BreedBody(b: BreedDetail) {
     }
 }
 
+/**
+ * La receta, fase a fase (0.21.0, suyo: "entiendo que conseguir varios IVs se trata de ir metiendo esos IVs en los 2
+ * padres... Quiero que esté todo contemplado, y sea más claro en cómo se hará"): cómo se heredan los IV y, fase a
+ * fase, los dos padres, lo que llevan, lo más probable que salga y, al abrirla, qué crías sirven y cómo mirarlas.
+ */
+@Composable
+internal fun RecipeCard(b: BreedDetail) {
+    Section("Cómo se hará, fase a fase", subtitle = "Lo más probable: los IV se van juntando en los dos padres hasta la buena") {
+        b.recipeIntro.forEach {
+            Text(it, Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        var open by rememberSaveable { mutableStateOf(0) }
+        b.recipe.forEachIndexed { i, st ->
+            RecipeStageView(i + 1, st, open == i) { open = if (open == i) -1 else i }
+        }
+    }
+}
+
+@Composable
+private fun RecipeStageView(n: Int, st: RecipeStage, expanded: Boolean, onToggle: () -> Unit) {
+    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+        Surface(
+            Modifier.size(26.dp),
+            shape = CircleShape,
+            color = if (st.final) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    "$n",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (st.final) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (st.final) "Hasta la buena" else "Fase $n",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "≈ ${BreedPlanner.round(st.eggs)} huevo${if (st.eggs < 1.5) "" else "s"} · ${BreedPlanner.fmtSeconds(st.seconds)}",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            RecipeParentRow(st.mother)
+            RecipeParentRow(st.father)
+            st.items?.let {
+                Text("Llevan: $it", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                st.likely?.let { "Lo más probable: $it." } ?: "Lo más probable ya es la buena: sigue hasta que salga.",
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (st.final) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (st.final) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            TextButton(onClick = onToggle, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                Text(if (expanded) "Ocultar" else "Qué crías sirven y cómo mirarlas", style = MaterialTheme.typography.labelLarge)
+            }
+            if (expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { st.wants.forEach { UsefulRow(it) } }
+                if (st.checks.isNotEmpty()) {
+                    Text("Cómo mirarlas", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    st.checks.forEach { Text("• $it", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        }
+    }
+}
+
+/** Un padre en una fase: "Madre · tu Ferroseed" y lo que tiene en fichas. */
+@Composable
+private fun RecipeParentRow(p: RecipeParent) {
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "${p.role} · ${p.who}",
+            Modifier.width(132.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            p.chips.forEach { chip ->
+                val good = chip != "Otra naturaleza" && chip != "Sin IV de los que buscas"
+                Surface(shape = RoundedCornerShape(6.dp), color = if (good) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    Text(
+                        chip,
+                        Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (good) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (good) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Lo que sale de cada huevo: "1 de cada 8" debajo del %, si es poco. */
 internal fun chanceLabel(p: Double): Pair<String, String?> {
     val main = BreedPlanner.pctText(p * 100)
@@ -1650,7 +1762,8 @@ private fun TimesCard(times: BreedTimes, onChange: (BreedTimes) -> Unit) {
         TimeRow("Dejarlo a punto para atraparlo (s)", "Bajarle los PS, sin contar las bolas.", times.catchSeconds, 0..600) { onChange(times.copy(catchSeconds = it)) }
         TimeRow("Cada bola (s)", null, times.ballSeconds, 1..120) { onChange(times.copy(ballSeconds = it)) }
         TimeRow("Cada huevo (s)", "Recogerlo, verlo nacer y soltar la cría que no sirve.", times.eggSeconds, 0..600) { onChange(times.copy(eggSeconds = it)) }
-        TimeRow("Saber los IV de uno (s)", "Una cría o un salvaje que puede servir.", times.checkSeconds, 0..1800) { onChange(times.copy(checkSeconds = it)) }
+        TimeRow("Saber los IV de uno (s)", "Una cría o un salvaje que puede servir: el juez, o guardar y reiniciar si hay que subirla.", times.checkSeconds, 0..1800) { onChange(times.copy(checkSeconds = it)) }
+        TimeRow("Cada Caramelo Raro (s)", "Para subir una cría y ver sus stats.", times.candySeconds, 0..60) { onChange(times.copy(candySeconds = it)) }
         TimeRow("Cambiar un padre (s)", null, times.swapSeconds, 0..600) { onChange(times.copy(swapSeconds = it)) }
         TimeRow("Subir un nivel (s)", "A un padre que tiene que aprender un movimiento.", times.levelSeconds, 0..1800) { onChange(times.copy(levelSeconds = it)) }
         TextButton(onClick = { onChange(BreedTimes.DEFAULT) }) { Text("Volver a lo de antes") }

@@ -461,6 +461,35 @@ class BreedPlannerTest {
     }
 
     @Test
+    fun whatIsHardToSeeAndTheRecipe() {
+        // Suyo, 0.21.0: "tener un IV fuera de 31 dificulta su detección: los de 31 te los dice el juez, pero los
+        // otros no... Quiero que esté todo contemplado, y sea más claro en cómo se hará".
+        val zero = IvRange(0, 0)
+        fun target(vel: IvRange) = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED), ivs = ivs(0 to IvRange.PERFECT, 2 to IvRange.PERFECT, 5 to vel))
+        fun plan(t: BreedTarget, items: Set<String>, badges: Int? = Progress.FINISHED, candies: Int? = 40) =
+            BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, t, emptyList(), items, badges, BreedTimes(), 11, true, candies))
+        // La Vel 0 cuesta más que la Vel 31: el juez no la ve, hay que subir las crías.
+        val ever = setOf(BreedItems.EVERSTONE)
+        assertTrue(plan(target(zero), ever).best!!.seconds > plan(target(IvRange.PERFECT), ever).best!!.seconds)
+        // Sin el juez (antes de los créditos), los 31 también cuestan más.
+        assertTrue(plan(target(IvRange.PERFECT), ever, badges = 5).best!!.seconds > plan(target(IvRange.PERFECT), ever).best!!.seconds)
+        // Con la Franja Recia, la Vel 0 va fija en quien la lleva: no hay que mirarla.
+        val fixed = plan(target(zero), ever + "power-anklet").best!!.breed!!
+        assertTrue(fixed.recipeIntro.any { "Vel 0 solo se ve subiendo" in it })
+        assertTrue(fixed.recipe.toString(), fixed.recipe.any { st -> st.items?.contains("Franja Recia") == true && st.checks.any { "pasa seguro" in it } })
+        // La receta: de lo que hay a la buena, fase a fase, cada una con lo que sirve.
+        assertTrue(fixed.recipe.last().final)
+        assertTrue(fixed.recipe.all { it.eggs > 0 && it.wants.isNotEmpty() })
+        assertTrue(fixed.recipe.dropLast(1).all { it.likely != null })
+        // Sin caramelos bastantes, subirlas es en la guardería: más caro.
+        assertTrue(plan(target(zero), ever, candies = 0).best!!.seconds > plan(target(zero), ever).best!!.seconds)
+        // Lo que se guarda: la Escama Corazón y el tiempo de cada caramelo.
+        val items = mapOf(GameContext.WHITE to setOf(BreedItems.EVERSTONE, BreedItems.HEART_SCALE))
+        assertEquals(items, StateCodec.decodeBreedItems(StateCodec.encodeBreedItems(items)))
+        assertEquals(5, StateCodec.decodeBreedTimes(StateCodec.encodeBreedTimes(BreedTimes(candySeconds = 5))).candySeconds)
+    }
+
+    @Test
     fun yourFemaleThatKnowsTheEggMove() {
         // Suyo, 0.19.3: "le tengo puesto que tengo un Ferroseed con Drenadoras, y me sigue diciendo que capture un
         // Sunkern con Drenadoras". Si es hembra, no la pasa (Gen 5: solo el padre): el paso del padre lo dice arriba.

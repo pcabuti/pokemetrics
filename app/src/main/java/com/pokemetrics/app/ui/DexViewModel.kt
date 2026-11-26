@@ -838,6 +838,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         val items: Map<String, Set<String>>,
         val badges: Map<String, Int>,
         val times: BreedTimes,
+        val candies: Map<String, Int>,
     )
 
     /** El plan abierto, calculado (con su id); se recalcula al cambiar algo (lo que quieres, lo que tienes...). */
@@ -846,8 +847,8 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         combine(_dex.filterNotNull(), _context, mons) { d, c, ms -> Triple(d, c, ms) },
         combine(_learnsets, gameMoves, _builds) { ls, g, b -> Triple(ls, g, b) },
         combine(_plans, _openPlan) { ps, id -> id?.let { i -> ps.firstOrNull { it.id == i } } },
-        combine(_breedItems, _badges, _breedTimes) { it, b, t -> Triple(it, b, t) },
-    ) { a, b, spec, c -> PlanArgs(a.first, a.second, a.third, b.first, b.second, b.third, spec, c.first, c.second, c.third) }
+        combine(_breedItems, _badges, _breedTimes, _rareCandies) { it, b, t, rc -> Pair(Triple(it, b, t), rc) },
+    ) { a, b, spec, c -> PlanArgs(a.first, a.second, a.third, b.first, b.second, b.third, spec, c.first.first, c.first.second, c.first.third, c.second) }
         .mapLatest { args ->
             val spec = args.spec ?: return@mapLatest null
             _planBusy.value = true
@@ -903,6 +904,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
                 badges = a.badges[gameKey],
                 times = a.times,
                 month = java.time.LocalDate.now().monthValue,
+                candies = a.candies[gameKey],
             ),
         )
     }

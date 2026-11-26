@@ -344,6 +344,34 @@ banco de ideas.
   cuadra". Al quedártela, lo que dicen sus stats (de cuánto a cuánto) va a sus
   IV en Tus Pokémon (`childRanges` con `reads`). Ferroseed Plácida, por
   ejemplo: Df 31 se ve a nivel 8 (24 o más), PS a nivel 11 (34), DfE a 34 (74).
+  LO QUE CUESTA MIRAR CADA IV Y LA RECETA (suyo, 0.21.0: "si le pongo un IV a
+  0 como requisito entre varios IV, que sea capaz de concluir que es el último
+  IV que se le debe añadir a la receta, ya que tener un IV fuera de 31
+  dificulta su detección. Los de 31 te los dice el juez, pero los otros no.
+  Entiendo que conseguir varios IVs se trata de ir metiendo esos IVs en los 2
+  padres, y objeto recio al nuevo IV a meter, y esperar que salga uno con
+  todos del sexo opuesto... hasta 3 (los máximos heredables)... Quiero que
+  esté todo contemplado. Y sea más claro en cómo se hará"). En el cálculo
+  (`IvProblem.judgeMask`, `levelSeconds`, `levelCost`; `IvSolver.toCheck`,
+  `certainMask`, `checkCost`): los stats que dice el juez (los de 31, en
+  Blanco tras los créditos: `judgeNow`, `judgeReads`) se miran de una vez
+  (`checkSeconds`); los demás, subiendo la cría al nivel al que se leen
+  (`levelRead`: con tus Caramelos Raros, guardar y reiniciar, `candySeconds`;
+  sin bastantes, la guardería) y SOLO si, con lo que dijo el juez, aún puede
+  servir (dentro del punto fijo: depende de lo que queda por delante); lo que
+  pasa seguro con un recio (de quien lo tiene bueno) no se mira. Así el
+  cálculo pone el recio en el IV que cuesta mirar o lo deja para cuando lo
+  demás ya está. Los Caramelos Raros entran en el plan (`PlanInput.candies`).
+  "Cómo se hará, fase a fase" (`RecipeCard`, `BreedDetail.recipe`,
+  `RecipeStage`, `RecipeParent`; `Judge.recipe`): desde lo más probable de
+  cada padre, cada fase con los dos padres en fichas, lo que llevan (los
+  objetos mejores en ese estado), cuántos huevos y cuánto, lo más probable
+  ("Una hembra Plácida con PS 31 → nueva madre (44 % de las veces)") y, al
+  abrirla, qué crías sirven y cómo mirarlas (pasa seguro con el recio / con el
+  juez / subiéndola a nivel N); se sigue lo más probable hasta la buena.
+  Arriba, cómo se heredan los IV en el juego (`recipeIntro`: 3 de los padres,
+  el recio fuerza uno, los otros al azar; con más de 3, los dos padres con
+  todos; en Perla, el reparto de la Gen 4 y sin recios) y por qué el orden.
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1321,6 +1349,9 @@ banco de ideas.
   `ui/game/PlanScreen.kt` (la página y `AddMineDialog`; `LookBox`, qué buscar).
   0.19.2: `StepLook` (qué buscar), `WildMoves`; en el planner, `Wild`,
   `Rule`, `stop`, `select`, `applyRule`, `conditions`, `states`, `whyFather`.
+  0.21.0: `IvProblem.judgeMask/levelSeconds`, `IvSolver.checkCost`; en el
+  planner, `LevelRead`, `levelRead`, `judgeNow`, `Judge.recipe`, `groups`,
+  `recipeIntro`; en `PlanScreen.kt`, `RecipeCard`, `RecipeStageView`.
   0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
   `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
   `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
@@ -1346,6 +1377,15 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.21.0** (`versionCode` 58; MENOR: lo que cuesta mirar cada IV
+  y la receta). Pedida tras publicar la 0.20.0, para después (ver "LO QUE
+  CUESTA MIRAR CADA IV Y LA RECETA"). De Claude: el recio en el IV difícil
+  de mirar (más que dejarlo al final, cuando se puede), subir solo las crías
+  que aún pueden servir tras el juez, sin el juez todo se sube, sin caramelos
+  la guardería, los Caramelos Raros en el cálculo, cómo se heredan los IV
+  explicado, cada fase con lo que sirve y cómo mirarlo, el tiempo de cada
+  caramelo en "Lo que tardas"; arreglado: la Escama Corazón no se guardaba.
+  Espera que la pruebe.
 - Versión **0.20.0** (`versionCode` 57; se publicó antes como 56 y se rehízo
   tras mirar las capturas: "de el padre", la nota de "A tener en cuenta" que
   ahora lleva a «Cría nueva»; MENOR: qué crías sirven y leer los IV de lo que
@@ -1733,6 +1773,10 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
 - Cadenas de cría enteras en la explicación (ahora: el padre y cómo lo sabe
   él; si lo hereda, de quién, pero no la cadena completa).
+- CRÍA, de la 0.21.0: leer los IV de un salvaje a su nivel (se atrapan
+  altos: muchos se ven sin subirlos) en "qué buscar al atrapar"; la receta con
+  otras ramas (no solo lo más probable); mirar con los stats a nivel 1 antes
+  del juez (descarta gratis) en el cálculo.
 - CRÍA, de la 0.20.0: el tipo de su Poder Oculto como otra pista (dice la
   paridad de los IV; quién lo dice en Blanco, por comprobar);
   todos los stats (no solo los que pides) para afinar la característica y el
@@ -1903,6 +1947,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
 - 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
+- 0.21.0 — la cría cuenta lo que cuesta mirar cada IV (los 31, el juez; los
+  demás, subiendo la cría; lo del recio, seguro) y "Cómo se hará, fase a
+  fase": los padres, los objetos, lo más probable y cómo mirar las crías.
 - 0.20.0 — "Qué crías te sirven" en el paso de la cría (la buena, en lugar de
   quién, cada cuántos huevos); "Cría nueva" lee los IV de sus stats, su
   característica y lo que dice el juez, y dice cómo saber lo que falta (subirla

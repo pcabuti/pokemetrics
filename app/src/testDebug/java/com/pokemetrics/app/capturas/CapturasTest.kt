@@ -2025,6 +2025,48 @@ class CapturasTest {
 
     @Test
     @Config(qualifiers = TALL)
+    fun recetaFerrothornVel0() {
+        // Suyo, 0.21.0: "si le pongo un IV a 0 entre varios IV, que sea capaz de concluir que es el último IV que se
+        // debe añadir... Quiero que esté todo contemplado, y sea más claro en cómo se hará". Ferrothorn para Espacio
+        // Raro: Plácida, PS 31, Df 31 y Vel 0, con la Piedra Eterna, la Franja Recia y 40 Caramelos Raros.
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
+        waitRoutes(vm, 598)
+        vm.toggleBreedItem("white", "everstone")
+        vm.toggleBreedItem("white", "power-anklet")
+        vm.setRareCandies("white", 40)
+        val id = vm.newPlan(598)
+        vm.updatePlan(id) {
+            it.copy(
+                natures = setOf(Nature.RELAXED),
+                ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                    l[0] = IvRange.PERFECT
+                    l[2] = IvRange.PERFECT
+                    l[5] = IvRange(0, 0)
+                },
+            )
+        }
+        val target = vm.plans.value.first { it.id == id }.target
+        screen { PlanScreen(vm, id, {}, {}, {}) }
+        val end = System.currentTimeMillis() + 240_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val r = vm.planResult.value?.second
+            if (r?.target == target && !vm.planBusy.value && r.best != null) break
+            Thread.sleep(50)
+        }
+        val plan = vm.planResult.value!!.second
+        check(plan.best?.breed?.recipe?.isNotEmpty() == true) { "La cría tendría que llevar su receta" }
+        scrollToItem(3 + (if (plan.asks.isNotEmpty()) 1 else 0) + plan.best!!.steps.size)
+        shot("194-receta-fase-a-fase")
+        // La primera fase cerrada y la segunda abierta.
+        compose.onAllNodesWithText("Qué crías sirven y cómo mirarlas").onFirst().performClick()
+        compose.waitForIdle()
+        shot("195-receta-otra-fase-abierta")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
     fun apuntarUnoTuyo() {
         val vm = vm()
         val mons = vm.mons.value

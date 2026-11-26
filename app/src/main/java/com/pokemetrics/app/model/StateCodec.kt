@@ -566,7 +566,7 @@ object StateCodec {
 
     fun decodeBreedItems(text: String?): Map<String, Set<String>> {
         val o = text?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return emptyMap()
-        return o.keys.associateWith { k -> o.stringSet(k).filter { it == BreedItems.EVERSTONE || it in BreedItems.POWER }.toSet() }
+        return o.keys.associateWith { k -> o.stringSet(k).filter { it == BreedItems.EVERSTONE || it == BreedItems.HEART_SCALE || it in BreedItems.POWER }.toSet() }
             .filterValues { it.isNotEmpty() }
     }
 
@@ -579,6 +579,7 @@ object StateCodec {
         put("check", t.checkSeconds)
         put("swap", t.swapSeconds)
         put("level", t.levelSeconds)
+        put("candy", t.candySeconds)
     }.toString()
 
     fun decodeBreedTimes(text: String?): BreedTimes {
@@ -594,6 +595,7 @@ object StateCodec {
             checkSeconds = sec("check", d.checkSeconds),
             swapSeconds = sec("swap", d.swapSeconds),
             levelSeconds = sec("level", d.levelSeconds),
+            candySeconds = sec("candy", d.candySeconds),
         )
     }
 

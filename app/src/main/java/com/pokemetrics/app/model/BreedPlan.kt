@@ -78,6 +78,8 @@ data class BreedTimes(
     val swapSeconds: Int = 40,
     /** Subir un nivel a un padre que tiene que aprender un movimiento. */
     val levelSeconds: Int = 60,
+    /** Dar un Caramelo Raro a una cría para ver sus stats (0.21.0). */
+    val candySeconds: Int = 3,
 ) {
     companion object {
         val DEFAULT = BreedTimes()
@@ -209,7 +211,38 @@ data class BreedDetail(
     val usefulNote: String? = null,
     /** Lo que se puede mirar nada más nacer: la característica y los stats a nivel 1. */
     val atBirth: List<String> = emptyList(),
+    /** La receta, fase a fase (0.21.0): el camino más probable de los padres hasta la buena. */
+    val recipe: List<RecipeStage> = emptyList(),
+    /** Cómo se heredan los IV y por qué ese orden, para leer la receta. */
+    val recipeIntro: List<String> = emptyList(),
 )
+
+/**
+ * Una fase de la receta (0.21.0, suyo: "entiendo que conseguir varios IVs se trata de ir metiendo esos IVs en los 2
+ * padres, y objeto recio al nuevo IV a meter, y esperar que salga uno con todos del sexo opuesto... Quiero que esté
+ * todo contemplado, y sea más claro en cómo se hará"): los dos padres como están, lo que llevan, qué crías sirven
+ * (con cada cuántos huevos), lo más probable que pase y cómo mirar las crías.
+ */
+data class RecipeStage(
+    val mother: RecipeParent,
+    val father: RecipeParent,
+    /** "Piedra Eterna en la madre · Franja Recia en el padre". */
+    val items: String?,
+    /** Huevos y tiempo de esta fase, de media. */
+    val eggs: Double,
+    val seconds: Double,
+    /** Las crías que hacen avanzar (la buena y en lugar de quién), con lo que salen. */
+    val wants: List<UsefulChild>,
+    /** Lo más probable: "Una hembra con PS 31 · Df 31: será la madre"; null si lo más probable es la buena. */
+    val likely: String?,
+    /** Cómo mirar las crías de esta fase: el juez, subirlas de nivel, lo que pasa seguro. */
+    val checks: List<String>,
+    /** Acaba con la buena. */
+    val final: Boolean,
+)
+
+/** Un padre en una fase: su papel ("Madre"), quién es ("tu Ferroseed", "una cría") y lo que tiene en fichas. */
+data class RecipeParent(val role: String, val who: String, val chips: List<String>)
 
 /**
  * Las crías que te sirven (0.20.0, suyo: "me gustaría que al menos me diera todo lo que puede salir que nos sirva, o
