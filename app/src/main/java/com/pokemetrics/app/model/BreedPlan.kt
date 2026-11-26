@@ -155,6 +155,13 @@ data class PlanStep(
     val moves: List<Int> = emptyList(),
     /** Al atrapar un padre: con cuál quedarse (0.19.2). */
     val look: StepLook? = null,
+    /**
+     * Lo que hay que saber antes de hacer el paso, arriba y resaltado (0.19.3: "tengo un Ferroseed con Drenadoras y
+     * me sigue diciendo que capture un Sunkern"): por qué uno tuyo no sirve aquí, o la pregunta que lo haría sobrar
+     * ([ask], con sus respuestas en el mismo paso).
+     */
+    val alert: String? = null,
+    val ask: PlanAsk? = null,
 )
 
 /**

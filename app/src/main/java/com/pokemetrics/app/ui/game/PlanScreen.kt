@@ -222,6 +222,17 @@ fun PlanScreen(
             value = if (r == null || m == null) null else withContext(Dispatchers.Default) { r(m.id) }
         }
         val gen = mon?.gen ?: 5
+        // Contestar lo que falta saber de lo tuyo (arriba del plan o en el paso que sobraría): se apunta en Tus
+        // Pokémon y el plan se rehace.
+        val answerAsk: (PlanAsk, AskAnswer) -> Unit = { ask, answer ->
+            vm.updateBuild(ask.buildId) { b ->
+                when {
+                    answer.gender != null -> b.copy(gender = answer.gender)
+                    answer.ability != null -> b.copy(ability = answer.ability)
+                    else -> b
+                }
+            }
+        }
         LazyColumn(
             Modifier
                 .padding(padding)
@@ -246,17 +257,7 @@ fun PlanScreen(
             }
             // Lo que falta saber de lo tuyo (0.18.1): se contesta aquí mismo y el plan (debajo) se rehace.
             if (plan != null && plan.asks.isNotEmpty()) {
-                item(key = "preguntas") {
-                    AsksCard(plan.asks) { ask, answer ->
-                        vm.updateBuild(ask.buildId) { b ->
-                            when {
-                                answer.gender != null -> b.copy(gender = answer.gender)
-                                answer.ability != null -> b.copy(ability = answer.ability)
-                                else -> b
-                            }
-                        }
-                    }
-                }
+                item(key = "preguntas") { AsksCard(plan.asks, answerAsk) }
             }
             item(key = "plan") { PlanHeader(plan, busy) }
             val best = plan?.best
@@ -278,6 +279,7 @@ fun PlanScreen(
                             StepKind.TEACH -> "Ya lo sabe"
                             else -> "Ya lo tengo"
                         },
+                        onAnswer = answerAsk,
                     )
                 }
             }
@@ -883,6 +885,7 @@ private fun StepCard(
     onMon: (() -> Unit)?,
     onDone: (() -> Unit)?,
     doneLabel: String,
+    onAnswer: (PlanAsk, AskAnswer) -> Unit = { _, _ -> },
 ) {
     Surface(
         Modifier.fillMaxWidth(),
@@ -939,6 +942,8 @@ private fun StepCard(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+            // Lo tuyo que parece que sirve y no (0.19.3): por qué, o la pregunta que haría sobrar el paso.
+            step.alert?.let { StepAlert(it, step.ask, onAnswer) }
             // La cría (0.18.1: "las dos fichas de los dos Pokémon a criar... lo que aporta cada lado, su objeto"):
             // los dos, lado a lado; los huevos en cifras; qué crías quedarse.
             val breed = option.breed?.takeIf { step.kind == StepKind.BREED && it.parents.size == 2 }
@@ -955,6 +960,38 @@ private fun StepCard(
                     if (onZone != null) TextButton(onClick = onZone) { Text("Ver la zona") }
                     if (onDone != null) TextButton(onClick = onDone) { Text(doneLabel) }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Arriba de un paso, resaltado (0.19.3: "tengo un Ferroseed con Drenadoras y me sigue diciendo que capture un
+ * Sunkern"): por qué uno tuyo no sirve para él o, si falta saber su sexo, la pregunta con sus respuestas.
+ */
+@Composable
+private fun StepAlert(text: String, ask: PlanAsk?, onAnswer: (PlanAsk, AskAnswer) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+        if (ask != null) {
+            FlowRow(
+                Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ask.answers.forEach { ans -> Pill(ans.label, false) { onAnswer(ask, ans) } }
             }
         }
     }

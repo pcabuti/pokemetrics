@@ -1783,6 +1783,36 @@ class CapturasTest {
 
     @Test
     @Config(qualifiers = TALL)
+    fun planFerrothornConTuFerroseed() {
+        // Suyo, 0.19.3: "le tengo puesto que tengo un Ferroseed con Drenadoras, y me sigue diciendo que capture un
+        // Sunkern". Hembra: el paso del padre dice por qué, arriba. Sin sexo: la pregunta, en el mismo paso.
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
+        waitRoutes(vm, 598)
+        val seed = vm.dex.value!!.moves.first { it.k == "leech-seed" }.id
+        val ferroseed = vm.addMine(597, 'F', null, null, null, listOf(seed), false)
+        val id = vm.newPlan(598)
+        vm.updatePlan(id) {
+            it.copy(ivs = List(6) { IvRange.ANY }.toMutableList().also { l -> l[2] = IvRange.PERFECT }, moves = listOf(seed))
+        }
+        screen { PlanScreen(vm, id, {}, {}, {}) }
+        waitPlan(vm, id)
+        scrollToItem(3)
+        shot("187-plan-ferrothorn-tu-ferroseed-hembra")
+        val before = vm.planResult.value
+        vm.updateBuild(ferroseed) { it.copy(gender = null) }
+        val end = System.currentTimeMillis() + 180_000
+        while (System.currentTimeMillis() < end && (vm.planResult.value === before || vm.planBusy.value)) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(50)
+        }
+        waitPlan(vm, id)
+        scrollToItem(4)
+        shot("188-plan-ferrothorn-tu-ferroseed-sin-sexo")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
     fun planSeismitoadConLoTuyo() {
         // Suyo, 0.18.1: "si le marco que tengo un Pokémon ya con el movimiento huevo, que no me haga pillar al otro";
         // "que no me diga de pillar un Tympole si ya le digo que tengo un Seismitoad".

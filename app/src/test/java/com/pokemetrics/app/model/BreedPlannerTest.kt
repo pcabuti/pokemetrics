@@ -113,10 +113,10 @@ class BreedPlannerTest {
         assertEquals(5L, ask.buildId)
         assertTrue("Bomba Fango" in ask.why)
         assertEquals(listOf('M', 'F'), ask.answers.map { it.gender })
-        // Hembra: no lo pasa (Gen 5: solo el padre), y el plan lo dice en el paso del padre.
+        // Hembra: no lo pasa (Gen 5: solo el padre), y el plan lo dice arriba del paso del padre (0.19.3).
         val female = plan(seismitoad, listOf(tympole.copy(gender = 'F'))).best!!
         val father = female.steps.single { it.kind == StepKind.FATHER }
-        assertTrue(father.lines.any { "solo los pasa el padre" in it })
+        assertTrue(father.alert.toString(), "solo los pasa el padre" in father.alert!!)
     }
 
     @Test
@@ -398,5 +398,23 @@ class BreedPlannerTest {
             listOf(bad.copy(ivs = listOf(31, 31, 0, 31, 31, 31))))
         assertTrue(df.unused.toString(), df.best!!.steps.any { it.kind == StepKind.HAVE && "Ferroseed" in it.title } ||
             df.unused.any { "no tiene ninguno de los IV que pides" in it })
+    }
+
+    @Test
+    fun yourFemaleThatKnowsTheEggMove() {
+        // Suyo, 0.19.3: "le tengo puesto que tengo un Ferroseed con Drenadoras, y me sigue diciendo que capture un
+        // Sunkern con Drenadoras". Si es hembra, no la pasa (Gen 5: solo el padre): el paso del padre lo dice arriba.
+        val target = BreedTarget(tw("Ferrothorn").id, ivs = ivs(2 to IvRange.PERFECT), moves = listOf(leechSeed))
+        val her = OwnedMon(7, tw("Ferroseed"), "Ferroseed", 'F', null, null, null, setOf(leechSeed), false)
+        val father = tepigPlan(target, listOf(her)).best!!.steps.single { it.kind == StepKind.FATHER }
+        assertTrue(father.alert.toString(), father.alert!!.contains("solo los pasa el padre") && father.alert!!.startsWith("Tu Ferroseed ♀"))
+        assertNull(father.ask)
+        // Sin el sexo apuntado: la pregunta, en el mismo paso; contestada "macho", el paso sobra.
+        val unknown = tepigPlan(target, listOf(her.copy(gender = null))).best!!.steps.single { it.kind == StepKind.FATHER }
+        assertEquals(7L, unknown.ask!!.buildId)
+        assertTrue(unknown.alert!!.startsWith("¿Tu Ferroseed es macho?"))
+        val male = tepigPlan(target, listOf(her.copy(gender = 'M'))).best!!
+        assertTrue(male.steps.none { it.kind == StepKind.FATHER })
+        assertTrue(male.steps.any { it.kind == StepKind.HAVE && "Ferroseed" in it.title })
     }
 }

@@ -1652,12 +1652,30 @@ object BreedPlanner {
                     else -> {}
                 }
             }
-            if (p.mover) for (k in femaleKnowers) {
-                extra += "Tu ${k.label} ♀ ya sabe $eggMoveNames, pero en ${input.game.n} los movimientos huevo solo los pasa el padre."
+            // Uno tuyo que sabe los movimientos huevo y no hace de padre: por qué, arriba del paso (0.19.3).
+            var alert: String? = null
+            var ask: PlanAsk? = null
+            if (p.mover) {
+                val knowers = input.owned.filter { eggMoves.isNotEmpty() && it.moves.containsAll(eggMoves) && breeding.breedable(it.mon) }
+                val unknown = knowers.firstNotNullOfOrNull { k -> asks.firstOrNull { it.buildId == k.buildId && it.answers.any { a -> a.gender != null } }?.let { k to it } }
+                val female = femaleKnowers.firstOrNull()
+                when {
+                    unknown != null -> {
+                        alert = "¿Tu ${unknown.first.label} es macho? Sabe $eggMoveNames: si es macho, es el padre y este paso sobra. " +
+                            "Si es hembra, no vale: en ${input.game.n} los movimientos huevo solo los pasa el padre."
+                        ask = unknown.second
+                    }
+                    female != null -> {
+                        val it = if (eggMoves.size == 1) "lo" else "los"
+                        alert = "Tu ${female.label} ♀ sabe $eggMoveNames, pero no $it pasa: en ${input.game.n} los movimientos huevo " +
+                            "solo los pasa el padre (la madre, desde la sexta generación). Por eso hace falta este macho. " +
+                            "Los machos que nazcan ya $it sabrán: apunta uno y la próxima vez será tu padre."
+                    }
+                }
             }
-            if (extra.isEmpty()) return p.steps
+            if (extra.isEmpty() && alert == null) return p.steps
             val last = p.steps.last()
-            return p.steps.dropLast(1) + last.copy(lines = last.lines + extra)
+            return p.steps.dropLast(1) + last.copy(lines = last.lines + extra, alert = alert, ask = ask)
         }
 
         /**

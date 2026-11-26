@@ -295,6 +295,16 @@ banco de ideas.
   Corazón (en "Lo que tienes"; sin ella, 20 min de conseguirla). Arreglado de
   paso: con Ditto, el macho tiene que ser de la familia (salía "un Ditto +
   un Sunkern" para criar Ferroseed).
+  LO TUYO QUE SABE EL MOVIMIENTO HUEVO, EN EL PASO (suyo, 0.19.3: "le tengo
+  puesto que tengo un Ferroseed con Drenadoras, y me sigue diciendo que
+  capture un Sunkern con Drenadoras. Algo está mal"): no estaba mal (si es
+  hembra no lo pasa: Gen 5, solo el padre; sin sexo apuntado, el plan no
+  cuenta con él), pero el porqué quedaba escondido (una línea al final del
+  paso, o la pregunta arriba del plan). Ahora va ARRIBA del paso del padre,
+  resaltado (`PlanStep.alert`, `StepAlert`): la hembra, por qué no vale y
+  que los machos que nazcan ya lo sabrán; sin sexo, "¿Tu Ferroseed es
+  macho?" con Macho/Hembra en el mismo paso (`PlanStep.ask`): un toque y el
+  plan se rehace (macho: el paso desaparece).
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1279,6 +1289,11 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.19.3** (`versionCode` 55; ARREGLO). Su queja (en castellano):
+  con su Ferroseed con Drenadoras apuntado, el plan seguía pidiendo un
+  Sunkern (ver "LO TUYO QUE SABE EL MOVIMIENTO HUEVO, EN EL PASO"). De
+  Claude: la pregunta del sexo dentro del paso, y que las crías macho ya lo
+  sabrán. Espera que diga si su Ferroseed es hembra o no tenía el sexo.
 - Versión **0.19.2** (`versionCode` 54; se publicó antes como 53 y se rehízo
   tras mirar las capturas: "Padre: Cottonee, criándolo", el padre escogido
   con su Df 31 en la ficha de la cría, la línea del Recordador más corta;
@@ -1811,3 +1826,5 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   quedarse, cuántos cumplen, lo que ahorra) y por qué ese padre; la ficha,
   los demás padres posibles; el Cottonee de Blanco es hembra (de padre,
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
+- 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
+  Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
