@@ -355,6 +355,15 @@ object StateCodec {
         return o.entries.mapNotNull { (g, v) -> (v as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..Progress.FINISHED }?.let { g to it } }.toMap()
     }
 
+    /** Los Caramelos Raros que tienes, por juego (0.20.0). */
+    fun encodeCounts(map: Map<String, Int>): String =
+        JsonObject(map.entries.associate { (g, n) -> g to JsonPrimitive(n) }).toString()
+
+    fun decodeCounts(text: String?): Map<String, Int> {
+        val o = parse(text) ?: return emptyMap()
+        return o.entries.mapNotNull { (g, v) -> (v as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..999 }?.let { g to it } }.toMap()
+    }
+
     fun encode(q: ZoneQuery): String = buildJsonObject {
         put("text", q.text)
         pickStrings("methods", Pick(q.methods.yes.map { it.key }.toSet(), q.methods.no.map { it.key }.toSet()))

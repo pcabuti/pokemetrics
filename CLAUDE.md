@@ -305,6 +305,45 @@ banco de ideas.
   que los machos que nazcan ya lo sabrán; sin sexo, "¿Tu Ferroseed es
   macho?" con Macho/Hembra en el mismo paso (`PlanStep.ask`): un toque y el
   plan se rehace (macho: el paso desaparece).
+  QUÉ CRÍAS TE SIRVEN Y LO QUE VES AL NACER (suyo, 0.20.0: "no sé qué es lo
+  que espera la app. Me gustaría que al menos me diera todo lo que puede salir
+  que nos sirva... darme los stats a nivel 1 que me puedan descartar o no, que
+  deba subirlo de nivel para comprobar sus stats, o si mandarla al juez"; a
+  media ronda: "poder simplemente poner los stats, naturaleza y sexo y la app
+  ya me diga si debo investigar más" y "que contemple cuántos caramelos raros
+  tengo, para poder hacer soft reset"). En el paso de la cría, "Qué crías te
+  sirven" (`BreedDetail.useful`, `UsefulChild`; `Judge.useful`): cada cría
+  posible (sexo × naturaleza buena × qué stats valen) con su probabilidad por
+  huevo (`IvSolver.maskChance`, `genderChance`; los objetos del paso:
+  `Planner.choices`; de media sobre lo que no se sabe de los padres,
+  `usefulNote`) y qué hacer con ella (`Judge.best`): "¡La buena!", "Hembra, en
+  lugar de la madre" con lo mínimo en fichas ("Df 31" o "Plácida"), "Las
+  demás: descártalas"; cada una "6,3 % · 1 de cada 16". Debajo, "Para
+  descartar nada más nacer" (`atBirth`): la característica (solo pueden tener
+  un 31 las de resto 1) y los stats a nivel 1 que descartan (con la naturaleza
+  que pides, si es una). "Cría nueva" (`NewChildForm`): arriba "Te sirve si
+  es"; sexo, naturaleza (siempre: con ella se leen los stats), habilidad; "Sus
+  stats" (nivel, de primeras 1, y el valor de cada stat que pides), la
+  característica (`CharacteristicPicker`: las 30, por stat, con sus IV) y, en
+  Blanco, lo que dice el juez (`JudgeInput`: a quién nombra, «bueno» 0-15 /
+  «bastante bueno» 16-25 / «fantástico» 26-30 / «inmejorable» 31 y el
+  potencial, la suma). El plan lo deduce (`model/IvDeduce.kt`, `ChildSeen`,
+  `Characteristic`, `JudgeSaid`): los IV posibles de cada stat (`possible`:
+  fórmula de `StatCalc` sin EVs; la característica = el IV más alto y su resto
+  mod 5; el juez = los que empatan en lo más alto, su tramo y la suma), y por
+  stat "Vale"/"No vale" solo (`ReadChip`, `StatRead`) o "?" con qué mirar ("Su
+  Df a nivel 1: con 6, no vale"). Lo que falta, en "Cómo saberlo"
+  (`ChildVerdict.checks`): la característica; el juez de la Estación Engranaje
+  (`judgeTells`: si lo diría seguro, con qué palabras); subirla de nivel sin
+  combatir (`levelToTell`, `tellsAt`: a qué nivel se lee cada stat y con qué
+  valor vale; Caramelos Raros o pasos de guardería, `IvDeduce.experience`).
+  Con los Caramelos Raros que tienes (`vm.rareCandies`, por juego, en "Lo que
+  tienes" y en el cuadro: `CandiesRow`): guardar, subirla, mirar y reiniciar
+  sin guardar (L + R + Start + Select), a qué nivel llegas, qué se ve ahí y lo
+  que falta; si llegas a todo, va lo primero. Lo que no cuadra: "Algo no
+  cuadra". Al quedártela, lo que dicen sus stats (de cuánto a cuánto) va a sus
+  IV en Tus Pokémon (`childRanges` con `reads`). Ferroseed Plácida, por
+  ejemplo: Df 31 se ve a nivel 8 (24 o más), PS a nivel 11 (34), DfE a 34 (74).
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1137,6 +1176,20 @@ banco de ideas.
   Ciudad Loza (Blanco) y Ciudad Pradera (Perla) (WikiDex); en Blanco, una
   mujer de Ciudad Fayenza da una al día y los Luvdisc llevan una el 50 %
   (Bulbapedia).
+- **Lo que dice de los IV lo que se ve** (0.20.0, `model/IvDeduce.kt`):
+  características de Diamante/Perla y Negro/Blanco (Bulbapedia,
+  "Characteristic": el stat del IV más alto, empates por el PID, y su resto
+  mod 5; los textos en castellano de la Gen 4-5); el juez de Blanco
+  (Bulbapedia "Stats judge"; Smogon, "B/W Tips and Tricks"): Estación
+  Engranaje tras los créditos, nombra todos los stats empatados en lo más alto,
+  ese IV en 0-15 / 16-25 / 26-30 / 31 y la suma en 0-90 / 91-120 / 121-150 /
+  151-186; las palabras, de WikiDex ("Ciudad Mayólica", Negro 2/Blanco 2): «Es
+  ~ en ese aspecto» con bueno, bastante bueno, fantástico, inmejorable, y el
+  potencial no está nada mal, superior a la media, excelente, extraordinario.
+  La guardería da 1 de experiencia por paso, no da EVs y, con cuatro
+  movimientos, al aprender uno olvida el primero (Bulbapedia, "Pokémon Day
+  Care"); la experiencia por nivel, las fórmulas de Bulbapedia
+  ("Experience"), el nivel 1 en 0.
 - **Reglas de la cría y la captura** (0.17.0, `model/BreedRules.kt`): IV
   heredados según PokéFinder (EggGenerator5/4: en Blanco 3 stats DISTINTOS,
   cada uno de un padre al azar; con recio, ese + 2; en DPPt el fallo de
@@ -1268,6 +1321,10 @@ banco de ideas.
   `ui/game/PlanScreen.kt` (la página y `AddMineDialog`; `LookBox`, qué buscar).
   0.19.2: `StepLook` (qué buscar), `WildMoves`; en el planner, `Wild`,
   `Rule`, `stop`, `select`, `applyRule`, `conditions`, `states`, `whyFather`.
+  0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
+  `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
+  `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
+  `ReadChip`, `CharacteristicPicker`, `JudgeInput`, `CandiesRow`.
 - Fórmulas (0.19.0): `model/Formula.kt` (`StatFormula`, `FormulaVar`,
   `FormulaFn`, `Formula.compile`/`format`, `CompiledFormula`,
   `FormulaError`, `FormulaBook`, `FormulaInfo`, `FormulaColumn`,
@@ -1289,6 +1346,17 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.20.0** (`versionCode` 56; MENOR: qué crías sirven y leer los
+  IV de lo que se ve). Su petición (en castellano): no sabía qué esperaba la
+  app al apuntar una cría; que dijera todo lo que sirve y los stats a nivel 1
+  que descartan, si subirla de nivel o llevarla al juez; a media ronda, solo
+  poner stats, naturaleza y sexo y que diga qué hacer, y contar sus Caramelos
+  Raros para subirla y reiniciar (ver "QUÉ CRÍAS TE SIRVEN Y LO QUE VES AL
+  NACER"). De Claude: cada cuántos huevos sale cada cría que sirve, la
+  característica y lo que dice el juez como datos que se cruzan, a qué nivel
+  se lee cada stat, el juez antes si ya está, la DfE que a tu alcance ya
+  descarta en parte, "Algo no cuadra", los IV deducidos a Tus Pokémon.
+  Espera que la pruebe.
 - Versión **0.19.3** (`versionCode` 55; ARREGLO). Su queja (en castellano):
   con su Ferroseed con Drenadoras apuntado, el plan seguía pidiendo un
   Sunkern (ver "LO TUYO QUE SABE EL MOVIMIENTO HUEVO, EN EL PASO"). De
@@ -1663,6 +1731,11 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
 - Cadenas de cría enteras en la explicación (ahora: el padre y cómo lo sabe
   él; si lo hereda, de quién, pero no la cadena completa).
+- CRÍA, de la 0.20.0: el tipo de su Poder Oculto como otra pista (dice la
+  paridad de los IV; quién lo dice en Blanco, por comprobar);
+  todos los stats (no solo los que pides) para afinar la característica y el
+  juez; recordar lo apuntado de una cría al cerrar el cuadro; los EVs si ya ha
+  combatido (con el contador).
 - CRÍA, de la 0.19.2: que el plan cuente también criar un padre macho de uno
   que solo llega hembra (el Cottonee de Ciudad Esmalte con un Audino macho);
   las reglas de los dos salvajes que dependan de lo que salga en el primero
@@ -1828,3 +1901,7 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
 - 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
+- 0.20.0 — "Qué crías te sirven" en el paso de la cría (la buena, en lugar de
+  quién, cada cuántos huevos); "Cría nueva" lee los IV de sus stats, su
+  característica y lo que dice el juez, y dice cómo saber lo que falta (subirla
+  con tus Caramelos Raros y reiniciar, o el juez).

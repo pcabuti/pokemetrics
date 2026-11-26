@@ -634,6 +634,17 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_BADGES, StateCodec.encodeBadges(m)).apply()
     }
 
+    // Los Caramelos Raros que tienes, por juego (0.20.0, suyo: "que contemple cuántos caramelos raros tengo, para
+    // poder hacer soft reset usando caramelos y ver mejor sus IV").
+    private val _rareCandies = MutableStateFlow(StateCodec.decodeCounts(prefs.getString(KEY_RARE_CANDIES, null)))
+    val rareCandies: StateFlow<Map<String, Int>> = _rareCandies.asStateFlow()
+
+    fun setRareCandies(game: String, n: Int?) {
+        val m = if (n == null) _rareCandies.value - game else _rareCandies.value + (game to n)
+        _rareCandies.value = m
+        prefs.edit().putString(KEY_RARE_CANDIES, StateCodec.encodeCounts(m)).apply()
+    }
+
     private val _zoneQuery = MutableStateFlow(StateCodec.decodeZoneQuery(prefs.getString(KEY_ZONE_QUERY, null)))
     val zoneQuery: StateFlow<ZoneQuery> = _zoneQuery.asStateFlow()
 
@@ -1069,6 +1080,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_ABILITY_QUERY = "abilityQuery"
         const val KEY_BUILDS = "builds"
         const val KEY_BADGES = "badges"
+        const val KEY_RARE_CANDIES = "rareCandies"
         const val KEY_ZONE_QUERY = "zoneQuery"
         const val KEY_GAME_TAB = "gameTab"
         const val KEY_PLANS = "plans"

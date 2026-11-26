@@ -1945,6 +1945,84 @@ class CapturasTest {
 
     @Test
     @Config(qualifiers = TALL)
+    fun criaNuevaFerroseed() {
+        // Suyo, 0.20.0: "no sé qué es lo que espera la app... darme los stats a nivel 1 que me puedan descartar o no,
+        // que deba subirlo de nivel para comprobar sus stats, o si mandarla al juez"; y "poder simplemente poner los
+        // stats, naturaleza y sexo y la app ya me diga si debo investigar más". Su Ferrothorn Plácida con PS, Df y
+        // DfE 31 y Drenadoras, con una Ferroseed Plácida con Df 31 de madre.
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
+        waitRoutes(vm, 598)
+        val seed = vm.dex.value!!.moves.first { it.k == "leech-seed" }.id
+        vm.addMine(597, 'F', Nature.RELAXED, null, listOf(10, 10, 31, 10, 10, 10), emptyList(), false)
+        vm.toggleBreedItem("white", "everstone")
+        val id = vm.newPlan(598)
+        vm.updatePlan(id) {
+            it.copy(
+                natures = setOf(Nature.RELAXED),
+                ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                    l[0] = IvRange.PERFECT
+                    l[2] = IvRange.PERFECT
+                    l[4] = IvRange.PERFECT
+                },
+                moves = listOf(seed),
+            )
+        }
+        val target = vm.plans.value.first { it.id == id }.target
+        val ferroseed = vm.mons.value.first { it.id == 597 }
+        val child = androidx.compose.runtime.mutableStateOf(com.pokemetrics.app.model.NewChild('F', Nature.RELAXED, null, emptyMap()))
+        val form = androidx.compose.runtime.mutableStateOf(false)
+        screen {
+            val res = vm.planResult.collectAsStateWithLifecycle().value
+            val j = res?.second?.judge
+            if (!form.value || j == null) {
+                PlanScreen(vm, id, {}, {}, {})
+            } else {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+                        NewChildForm(child.value, ferroseed, target, j.verdict(child.value), false, { child.value = it }, {},
+                            res?.second?.best?.breed?.useful.orEmpty(), hasJudge = true, candies = child.value.candies,
+                            onCandies = { n -> child.value = child.value.copy(candies = n) })
+                    }
+                }
+            }
+        }
+        // El plan con todo puesto (el primero puede ser el de antes de poner lo que quieres).
+        val end = System.currentTimeMillis() + 240_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val r = vm.planResult.value?.second
+            if (r?.target == target && r.judge != null && !vm.planBusy.value) break
+            Thread.sleep(50)
+        }
+        val plan = vm.planResult.value!!.second
+        check(plan.best?.breed?.useful?.isNotEmpty() == true) { "El paso de la cría tendría que decir qué crías sirven" }
+        // El paso de la cría: qué crías te sirven y qué mirar al nacer.
+        val breed = plan.best!!.steps.indexOfFirst { it.kind == com.pokemetrics.app.model.StepKind.BREED }
+        scrollToItem(3 + (if (plan.asks.isNotEmpty()) 1 else 0) + breed)
+        shot("189-plan-que-crias-sirven")
+        // Cría nueva: sexo y naturaleza, nada más; qué mirar y cómo saberlo.
+        form.value = true
+        compose.waitForIdle()
+        shot("190-cria-nueva-que-mirar")
+        // Sus stats a nivel 1 (PS 12, Df 7, DfE 6) y su característica: la DfE no vale; lo demás, a mirar.
+        child.value = child.value.copy(seen = com.pokemetrics.app.model.ChildSeen(1, mapOf(0 to 12, 2 to 7, 4 to 6), com.pokemetrics.app.model.Characteristic(2, 1)))
+        compose.waitForIdle()
+        shot("191-cria-nueva-sus-stats")
+        // Lo que dice el juez: nombra PS y Defensa, «inmejorable».
+        child.value = child.value.copy(seen = com.pokemetrics.app.model.ChildSeen(1, mapOf(0 to 12, 2 to 7, 4 to 7),
+            judge = com.pokemetrics.app.model.JudgeSaid(setOf(0, 2), 3)))
+        compose.waitForIdle()
+        shot("192-cria-nueva-el-juez")
+        // Suyo: "que contemple cuántos caramelos raros tengo, para poder hacer soft reset". Con 10: la Df y los PS
+        // se ven; la DfE, a nivel 34.
+        child.value = com.pokemetrics.app.model.NewChild('F', Nature.RELAXED, null, emptyMap(), com.pokemetrics.app.model.ChildSeen(1, mapOf(0 to 12, 2 to 7)), candies = 10)
+        compose.waitForIdle()
+        shot("193-cria-nueva-con-tus-caramelos")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
     fun apuntarUnoTuyo() {
         val vm = vm()
         val mons = vm.mons.value

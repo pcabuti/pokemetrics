@@ -389,6 +389,26 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         )
     }
 
+    /**
+     * La probabilidad de que la cría salga con la máscara [cm] de padres con [mf] y [mm], con el recio [power]
+     * ([Items.power]; -1 ninguno). Para decir cada cuántos huevos sale cada cría que sirve (0.20.0).
+     */
+    fun maskChance(power: Int, mf: Int, mm: Int, cm: Int): Double = dist(power)[(mf * K + mm) * K + cm]
+
+    /** La probabilidad de cada sexo de la cría: 0 hembra, 1 macho, 2 sin sexo. */
+    fun genderChance(g: Int): Double = genders[g]
+
+    /** Lo de [actionValues] sin crear listas: [which] 0 quedarse, 1 en lugar de F, 2 en lugar de M. */
+    fun actionValue(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int, which: Int): Double {
+        val n = if (p.trackNature) nat else 0
+        val c = if (p.trackNature) cn else 0
+        return when (which) {
+            0 -> l.v[idx(mf, mm, n)]
+            1 -> replaceValue(l, g, mf, mm, n, cm, c, 0)
+            else -> replaceValue(l, g, mf, mm, n, cm, c, 1)
+        }
+    }
+
     /** El número de huevos esperado desde un estado (siguiendo la mejor política), por simulación. */
     fun simulate(
         f: SlotInfo,

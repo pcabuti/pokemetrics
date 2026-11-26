@@ -401,6 +401,66 @@ class BreedPlannerTest {
     }
 
     @Test
+    fun whatChildrenServe() {
+        // Suyo, 0.20.0: "me gustaría que al menos me diera todo lo que puede salir que nos sirva". Ferrothorn Plácida
+        // con PS, Df y DfE 31 y Drenadoras, sin nada tuyo: la buena, las que mejoran a un padre, y las demás.
+        val target = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED), moves = listOf(leechSeed),
+            ivs = ivs(0 to IvRange.PERFECT, 2 to IvRange.PERFECT, 4 to IvRange.PERFECT))
+        val b = tepigPlan(target, items = setOf(BreedItems.EVERSTONE)).best!!.breed!!
+        println(b.useful.joinToString("\n") { "${it.title} · ${it.lead} ${it.options} ${it.more} ${BreedPlanner.pctText(it.chance * 100)}" })
+        println(b.usefulNote)
+        println(b.atBirth)
+        assertEquals(1.0, b.useful.sumOf { it.chance }, 1e-6)
+        assertEquals(VerdictKind.FINAL, b.useful.first().kind)
+        assertEquals(VerdictKind.DISCARD, b.useful.last().kind)
+        assertTrue(b.useful.any { it.kind == VerdictKind.KEEP && it.options.isNotEmpty() })
+        // Lo que se mira al nacer: la característica y su Df a nivel 1 (Plácida): con 6, no vale.
+        assertTrue(b.atBirth.toString(), b.atBirth.any { "«Buen fajador»" in it })
+        assertTrue(b.atBirth.toString(), b.atBirth.any { "A nivel 1, Plácida" in it && "Df 6" in it })
+    }
+
+    @Test
+    fun aNewChildByWhatYouSee() {
+        // Suyo, 0.20.0: "poder simplemente poner los stats, naturaleza y sexo y la app ya me diga si debo investigar
+        // más o qué debo hacer". Con su Ferroseed madre (Plácida, Df 31) y un padre con Drenadoras.
+        val target = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED), moves = listOf(leechSeed),
+            ivs = ivs(0 to IvRange.PERFECT, 2 to IvRange.PERFECT, 4 to IvRange.PERFECT))
+        val mom = OwnedMon(1, tw("Ferroseed"), "Ferroseed", 'F', Nature.RELAXED, null, listOf(10, 10, 31, 10, 10, 10), emptySet(), false)
+        val p = tepigPlan(target, listOf(mom), setOf(BreedItems.EVERSTONE))
+        val judge = p.judge!!
+        fun v(c: NewChild) = judge.verdict(c).also { println("${c.gender} ${c.nature?.label} ${c.seen} → ${it.kind} ${it.title} ${it.lines} ${it.checks} ${it.reads}") }
+        // Df 6 a nivel 1: no vale (IV 0-17), lo dice solo.
+        val low = v(NewChild('F', Nature.RELAXED, null, emptyMap(), ChildSeen(1, mapOf(2 to 6))))
+        assertEquals(false, low.reads[2]!!.good)
+        assertTrue(low.reads[2]!!.deduced)
+        assertEquals("IV 0-17", low.reads[2]!!.possible)
+        // Sin stats: qué mirar a nivel 1 y cómo saber el resto (la característica, el juez, subirla de nivel).
+        val none = v(NewChild('F', Nature.RELAXED, null, emptyMap()))
+        assertEquals(VerdictKind.DEPENDS, none.kind)
+        assertTrue(none.reads[2]!!.hint.toString(), none.reads[2]!!.hint!!.contains("con 6, no vale"))
+        assertTrue(none.checks.toString(), none.checks.any { "característica" in it })
+        assertTrue(none.checks.toString(), none.checks.any { "juez" in it && "«inmejorable»" in it })
+        assertTrue(none.checks.toString(), none.checks.any { it.startsWith("A nivel 8") && "Df 24 o más" in it })
+        // "Duerme mucho": ningún 31; el juez lo confirma de la Df.
+        val sleepy = v(NewChild('F', Nature.RELAXED, null, emptyMap(), ChildSeen(characteristic = Characteristic(0, 2))))
+        assertTrue(sleepy.reads.values.all { it.good == false })
+        val named = v(NewChild('F', Nature.RELAXED, null, emptyMap(), ChildSeen(judge = JudgeSaid(setOf(0, 2, 4), 3))))
+        assertEquals(VerdictKind.FINAL, named.kind)
+        // Lo apuntado que no cuadra.
+        assertEquals("Algo no cuadra", v(NewChild('F', Nature.RELAXED, null, emptyMap(), ChildSeen(1, mapOf(2 to 9)))).title)
+        // Suyo: "que contemple cuántos caramelos raros tengo, para poder hacer soft reset". Con 10, llega a nivel 11:
+        // la Df y los PS se ven; la DfE (nivel 34), no del todo. Con 40, todo de una vez, antes que el juez.
+        val ten = v(NewChild('F', Nature.RELAXED, null, emptyMap(), ChildSeen(1, mapOf(0 to 12, 2 to 7)), candies = 10))
+        assertTrue(ten.checks.toString(), ten.checks.any { "reinicia sin guardar" in it && "llegas a nivel 11" in it })
+        assertTrue(ten.checks.toString(), ten.checks.any { it.startsWith("Su DfE se ve del todo a nivel 34") && "te faltan 23" in it })
+        val forty = v(NewChild('F', Nature.RELAXED, null, emptyMap(), ChildSeen(1, mapOf(0 to 12, 2 to 7)), candies = 40))
+        assertTrue(forty.checks.toString(), forty.checks.any { it.startsWith("Con tus 40 Caramelos Raros") })
+        assertTrue(forty.checks.toString(), forty.checks.any { it.startsWith("A nivel 34 (33 en total)") })
+        assertTrue(forty.checks.indexOfFirst { it.startsWith("Con tus 40") } < forty.checks.indexOfFirst { "juez" in it })
+        assertTrue(StateCodec.decodeCounts(StateCodec.encodeCounts(mapOf("white" to 12))) == mapOf("white" to 12))
+    }
+
+    @Test
     fun yourFemaleThatKnowsTheEggMove() {
         // Suyo, 0.19.3: "le tengo puesto que tengo un Ferroseed con Drenadoras, y me sigue diciendo que capture un
         // Sunkern con Drenadoras". Si es hembra, no la pasa (Gen 5: solo el padre): el paso del padre lo dice arriba.

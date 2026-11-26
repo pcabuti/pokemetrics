@@ -66,6 +66,11 @@ object BreedPlanner {
 
     private val STAT_NAMES = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
 
+    /** Como los nombra el juez ("su potencial radica en..."). */
+    private val LONG_STATS = listOf("PS", "Ataque", "Defensa", "Ataque Especial", "Defensa Especial", "Velocidad")
+
+    private fun joinAnd(parts: List<String>): String = joinWords(parts, "y")
+
     fun plan(input: PlanInput): BreedPlan = Planner(input).run()
 
     private class Planner(val input: PlanInput) {
@@ -466,6 +471,12 @@ object BreedPlanner {
             val caps = about(c.catches, "captura", "capturas", true)
             val balls = if (c.catches < 1.5) ballsText(c.balls) else ballsText(c.balls).removePrefix("con ") + " cada una"
             return "${about(c.encounters, "combate", "combates", false).cap()} y $caps ($balls)."
+        }
+
+        /** Las naturalezas que pides, para una ficha: "Plácida", "Plácida o Mansa", "Naturaleza buena". */
+        fun shortNatures(): String {
+            val n = target.natures.sortedBy { it.ordinal }.map { it.label }
+            return if (n.size <= 2) n.joinToString(" o ") else "Naturaleza buena"
         }
 
         fun joinNatures(): String {
@@ -1072,22 +1083,33 @@ object BreedPlanner {
             private val sf = states(c.f, p)
             private val sm = states(c.m, p)
 
+            // Los estados posibles de la pareja, con su peso (lo que no se sabe de los padres).
+            private val pairs: List<Triple<Int, Int, Double>> = buildList {
+                for (a in sf.indices) {
+                    if (sf[a] <= 0) continue
+                    for (b in sm.indices) if (sm[b] > 0) add(Triple(a, b, sf[a] * sm[b]))
+                }
+            }
+
             /** Lo mejor con una cría: -1 dejarla, 0 en lugar de F, 1 en lugar de M; y lo que queda antes y después. */
-            private fun best(g: Int, cm: Int, cn: Int): Triple<Int, Double, Double> {
+            fun best(g: Int, cm: Int, cn: Int): Triple<Int, Double, Double> {
                 var stay = 0.0
                 var f = 0.0
                 var m = 0.0
                 var fOk = true
                 var mOk = true
-                for (a in sf.indices) {
-                    if (sf[a] <= 0) continue
-                    for (b in sm.indices) {
-                        if (sm[b] <= 0) continue
-                        val w = sf[a] * sm[b]
-                        val v = solver.actionValues(l, a shr 1, b shr 1, natIdx(a, b), g, cm, cn)
-                        stay += w * minOf(v[0], 1e15)
-                        if (v[1] >= Double.MAX_VALUE / 2) fOk = false else f += w * v[1]
-                        if (v[2] >= Double.MAX_VALUE / 2) mOk = false else m += w * v[2]
+                for ((a, b, w) in pairs) {
+                    val mf = a shr 1
+                    val mm = b shr 1
+                    val nat = natIdx(a, b)
+                    stay += w * minOf(solver.actionValue(l, mf, mm, nat, g, cm, cn, 0), 1e15)
+                    if (fOk) {
+                        val v = solver.actionValue(l, mf, mm, nat, g, cm, cn, 1)
+                        if (v >= Double.MAX_VALUE / 2) fOk = false else f += w * v
+                    }
+                    if (mOk) {
+                        val v = solver.actionValue(l, mf, mm, nat, g, cm, cn, 2)
+                        if (v >= Double.MAX_VALUE / 2) mOk = false else m += w * v
                     }
                 }
                 return when {
@@ -1129,7 +1151,284 @@ object BreedPlanner {
                 return "No mejora a ninguno de los dos padres: con ell${if (g == 0) "a" else "o"} no acabarías antes."
             }
 
+            /**
+             * Qué crías sirven (0.20.0): cada cría posible (sexo, naturaleza buena o no, qué stats valen) con su
+             * probabilidad por huevo (de media sobre lo que no se sabe de los padres, con los objetos del plan) y qué
+             * hacer con ella; juntas por lo que se hace, con lo mínimo que tienen que tener.
+             */
+            fun useful(choice: ItemsChoice?): List<UsefulChild> {
+                val K = p.masks
+                val power = if (choice != null && choice.powerStat >= 0 && choice.powerSlot >= 0) choice.powerStat * 2 + choice.powerSlot else -1
+                val ever = choice?.everSlot ?: -1
+                val ec = rules.everstoneChance
+                val pr = Array(3) { Array(2) { DoubleArray(K) } }
+                for ((a, b, w) in pairs) {
+                    val mf = a shr 1
+                    val mm = b shr 1
+                    val holderGood = when (ever) {
+                        0 -> a and 1 == 1
+                        1 -> b and 1 == 1
+                        else -> false
+                    }
+                    val pn = when {
+                        p.natureRate >= 1.0 -> 1.0
+                        ever >= 0 -> if (holderGood) ec + (1 - ec) * p.natureRate else (1 - ec) * p.natureRate
+                        else -> p.natureRate
+                    }
+                    for (g in 0..2) {
+                        val pg = solver.genderChance(g)
+                        if (pg <= 0) continue
+                        for (cn in 0..1) {
+                            val pnat = if (cn == 1) pn else 1 - pn
+                            if (pnat <= 0) continue
+                            val base = w * pg * pnat
+                            for (cm in 0 until K) pr[g][cn][cm] += base * solver.maskChance(power, mf, mm, cm)
+                        }
+                    }
+                }
+                val ab = abilityChance()
+                var pFinal = 0.0
+                var pDiscard = 0.0
+                val keepP = DoubleArray(2)
+                val keepSets = Array(2) { HashSet<Int>() }
+                val keepG = IntArray(2) { -1 }
+                for (g in 0..2) for (cn in 0..1) for (cm in 0 until K) {
+                    var prob = pr[g][cn][cm]
+                    if (prob <= 1e-15) continue
+                    val genderOk = when (target.gender) {
+                        'F' -> g == 0
+                        'M' -> g == 1
+                        else -> true
+                    }
+                    if (cm == p.full && cn == 1 && genderOk) {
+                        pFinal += prob * ab
+                        prob *= 1 - ab
+                        if (prob <= 1e-15) continue
+                    }
+                    val a = best(g, cm, cn).first
+                    if (a < 0) pDiscard += prob
+                    else {
+                        keepP[a] += prob
+                        keepSets[a] += cn * K + cm
+                        keepG[a] = g
+                    }
+                }
+                val natureMatters = target.natures.isNotEmpty() && p.trackNature
+                fun chips(cn: Int, cm: Int): List<String> = buildList {
+                    if (cn == 1 && natureMatters) add(shortNatures())
+                    for (j in 0 until p.k) if ((cm shr j) and 1 == 1) add("${STAT_NAMES[statIdx[j]]} ${target.ivs[statIdx[j]].label}")
+                    if (isEmpty()) add("Cualquiera")
+                }
+                val out = ArrayList<UsefulChild>()
+                if (pFinal > 0) {
+                    val final = buildList {
+                        when (target.gender) {
+                            'F' -> add("Hembra")
+                            'M' -> add("Macho")
+                        }
+                        if (target.natures.isNotEmpty()) add(shortNatures())
+                        for (s in statIdx) add("${STAT_NAMES[s]} ${target.ivs[s].label}")
+                        if (target.ability != null && ab < 1) add(dex.abilityName(target.ability))
+                        if (isEmpty()) add("Cualquiera")
+                    }
+                    out += UsefulChild(VerdictKind.FINAL, "¡La buena!", null, listOf(final), false, pFinal)
+                }
+                for (slot in 0..1) {
+                    if (keepP[slot] <= 0) continue
+                    val set = keepSets[slot]
+                    // Lo mínimo: las que no tienen otra que sirva con menos (misma naturaleza o peor, menos stats).
+                    val minimal = set.filter { e ->
+                        val cn = e / K
+                        val cm = e % K
+                        set.none { o -> o != e && o / K <= cn && (o % K and cm) == o % K }
+                    }.sortedWith(compareBy({ Integer.bitCount(it % K) + it / K }, { it }))
+                    val par = if (slot == 0) c.f else c.m
+                    val title = "En lugar " + ofSlot(slot, c) + (par.owned?.let { " (tu ${it.label})" } ?: "")
+                    val lead = when (keepG[slot]) {
+                        0 -> "Hembra"
+                        1 -> "Macho"
+                        else -> null
+                    }
+                    out += UsefulChild(VerdictKind.KEEP, title, lead, minimal.take(4).map { chips(it / K, it % K) }, minimal.size > 4, keepP[slot])
+                }
+                out += UsefulChild(VerdictKind.DISCARD, "Las demás: descártalas", null, emptyList(), false, pDiscard)
+                return out
+            }
+
+            // ---------- Lo que se ve de la cría (0.20.0) ----------
+
+            private val base: List<Int> = egg.stats
+
+            /** Lo que se sabe de cada stat que pides con lo que apuntas; null si lo apuntado no cuadra. */
+            fun read(child: NewChild): Map<Int, StatRead>? {
+                val seen = child.seen
+                val poss = if (seen.empty) null else IvDeduce.possible(base, child.nature, seen)
+                if (poss != null && IvDeduce.contradiction(poss)) return null
+                return statIdx.associate { s ->
+                    val range = target.ivs[s]
+                    val ded = poss?.let { IvDeduce.status(it[s], range) }
+                    val good = ded ?: child.good[s]
+                    val possible = poss?.get(s)?.takeIf { a -> a.any { !it } }?.let { "IV " + IvDeduce.describe(it) }
+                    val hint = if (good != null) null else lookHint(s, child, poss?.get(s) ?: BooleanArray(32) { true })
+                    val ivs = poss?.get(s)?.let { a -> (0..31).filter { a[it] } }?.takeIf { it.size < 32 }
+                    s to StatRead(good, ded != null, possible, hint, ivs?.minOrNull(), ivs?.maxOrNull())
+                }
+            }
+
+            /** Qué mirar de un stat que aún no se sabe: su valor al nivel que tiene ("con Df 6, no vale"). */
+            private fun lookHint(s: Int, child: NewChild, poss: BooleanArray): String? {
+                val seen = child.seen
+                val name = STAT_NAMES[s]
+                if (s != 0 && child.nature == null) return "Con su naturaleza, su $name dice si vale."
+                if (seen.stats[s] != null) return null
+                val (good, bad) = IvDeduce.split(s, base[s], child.nature, poss, target.ivs[s], seen.level) ?: return null
+                val parts = buildList {
+                    if (bad.isNotEmpty()) add("con ${IvDeduce.joinOr(bad.sorted().map { "$it" })}, no vale")
+                    if (good.isNotEmpty()) add("con ${IvDeduce.joinOr(good.sorted().map { "$it" })}, vale")
+                }
+                if (parts.isEmpty()) return null
+                return "Su $name a nivel ${seen.level}: " + parts.joinToString("; ") + "."
+            }
+
+            /**
+             * Cómo saber lo que falta de los stats que aún no se saben: la característica (si buscas un 31), subirla de
+             * nivel sin combatir (a qué nivel y con qué stat vale) y el juez (Blanco).
+             */
+            fun checks(child: NewChild, unknown: List<Int>): List<String> {
+                if (unknown.isEmpty()) return emptyList()
+                val seen = child.seen
+                val poss = IvDeduce.possible(base, child.nature, seen)
+                val out = ArrayList<String>()
+                val want31 = unknown.filter { target.ivs[it].min >= 31 }
+                if (seen.characteristic == null && want31.isNotEmpty()) {
+                    out += "Mira su característica (en su ficha, con la naturaleza): si no es una de estas, no tiene ningún 31: " +
+                        IvDeduce.joinOr(Characteristic.WITH_31.map { "«${it.text}»" }) + "."
+                }
+                // El juez (Blanco): lo que diría seguro. Si ya está (tras los créditos), antes que subirla de nivel.
+                var judgeLine: String? = null
+                val judgeNow = input.badges == null || input.badges >= Progress.FINISHED
+                if (isWhite) {
+                    val tells = unknown.associateWith { IvDeduce.judgeTells(poss[it], target.ivs[it]) }
+                    val yes = unknown.filter { tells[it] != null }
+                    if (yes.isNotEmpty()) {
+                        val later = if (judgeNow) " (tras los créditos)" else " (cuando acabes la historia)"
+                        val words = yes.flatMap { tells[it].orEmpty() }.distinct().sorted().map { "«${JudgeSaid.TIER_WORDS[it]}»" }
+                        val names = yes.map { LONG_STATS[it] }
+                        judgeLine = "Llévala al juez de la Estación Engranaje$later: " +
+                            (if (yes.size == 1) "si nombra su ${names[0]} y dice que es ${IvDeduce.joinOr(words)}, vale; si no, no."
+                            else "vale cada uno de ${joinAnd(names)} que nombre diciendo ${IvDeduce.joinOr(words)} (nombra todos los que empatan); los que no nombre, no.")
+                    }
+                }
+                // Subirla de nivel: a qué nivel se lee cada uno. Con caramelos de sobra (guardando y reiniciando), antes
+                // que nada; si no, el juez primero si ya está.
+                val (levels, covered) = levelCheck(child, unknown, poss)
+                val judgeFirst = judgeLine != null && judgeNow && !covered
+                if (judgeFirst) {
+                    out += judgeLine!!
+                    if (levels.isNotEmpty()) out += listOf("O " + levels[0].replaceFirstChar { it.lowercase() }) + levels.drop(1)
+                } else {
+                    out += levels
+                    if (judgeLine != null) out += if (levels.isNotEmpty()) "O " + judgeLine.replaceFirstChar { it.lowercase() } else judgeLine
+                }
+                return out
+            }
+
+            /**
+             * Subirla de nivel sin combatir: a qué nivel se lee cada stat que falta (de menos a más; al primero que no
+             * valga, ya sabes), con cuántos Caramelos Raros o pasos de guardería. Con los caramelos que tienes (suyo,
+             * 0.20.0: "para poder hacer soft reset usando caramelos"): guardar, subirla, mirar y reiniciar sin guardar,
+             * y los caramelos vuelven; a qué nivel llegas y qué se ve ahí. Devuelve también si con tus caramelos se ve
+             * todo lo que falta.
+             */
+            private fun levelCheck(child: NewChild, unknown: List<Int>, poss: Array<BooleanArray>): Pair<List<String>, Boolean> {
+                val nature = child.nature
+                val from = child.seen.level
+                val readable = unknown.filter { it == 0 || nature != null }
+                val reads = readable.mapNotNull { s ->
+                    IvDeduce.levelToTell(s, base[s], nature, poss[s], target.ivs[s], from)?.let { s to it }
+                }.sortedBy { it.second.level }
+                if (reads.isEmpty()) return emptyList<String>() to false
+                val grw = egg.speciesEntry.grw
+                fun steps(a: Int, b: Int) = IvDeduce.experience(grw, b) - IvDeduce.experience(grw, a)
+                fun candiesText(n: Int) = "$n Caramelo${if (n == 1) "" else "s"} Raro${if (n == 1) "" else "s"}"
+                val out = ArrayList<String>()
+                val candies = child.candies
+                if (candies != null && candies > 0) {
+                    val reach = minOf(100, from + candies)
+                    val shown = reads.map { it.first }.toSet()
+                    // Un nivel al que se vea todo lo que falta, a tu alcance: una sola vez.
+                    val all = ((from + 1)..reach).firstNotNullOfOrNull { level ->
+                        val parts = reads.map { (s, _) -> IvDeduce.tellsAt(s, base[s], nature, poss[s], target.ivs[s], level)?.let { "${STAT_NAMES[s]} ${valuesText(it)}" } }
+                        if (parts.all { it != null } && shown.size == unknown.size) level to parts.filterNotNull() else null
+                    }
+                    val reset = "reinicia sin guardar (L + R + Start + Select): los caramelos vuelven"
+                    if (all != null) {
+                        val (level, parts) = all
+                        out += "Con tus caramelos: guarda, dale ${candiesText(level - from)} (hasta nivel $level), mira y $reset. Vale con ${joinAnd(parts)}."
+                        return out to true
+                    }
+                    val near = reads.filter { it.second.level <= reach }
+                    val far = reads.filter { it.second.level > reach }
+                    if (near.isNotEmpty()) {
+                        out += "Con tus ${candiesText(candies)} llegas a nivel $reach. Guarda, súbela de uno en uno mirando sus stats y $reset."
+                        near.forEachIndexed { i, (s, lc) ->
+                            val n = lc.level - from
+                            val count = if (i == 0) candiesText(n) else "$n en total"
+                            out += "A nivel ${lc.level} ($count): con ${STAT_NAMES[s]} ${valuesText(lc)}, vale; si no, no."
+                        }
+                    }
+                    for ((s, lc) in far) {
+                        // Lo que ya se ve a tu alcance, aunque no del todo.
+                        val part = IvDeduce.split(s, base[s], nature, poss[s], target.ivs[s], reach)?.second?.takeIf { it.isNotEmpty() }
+                        out += "Su ${STAT_NAMES[s]} se ve del todo a nivel ${lc.level}: te faltan ${candiesText(lc.level - reach)} (o ≈ ${fmtCount(steps(from, lc.level))} pasos en la guardería)." +
+                            (part?.let { " A nivel $reach, con ${STAT_NAMES[s]} ${IvDeduce.joinOr(it.sorted().map { v -> "$v" })}, ya no vale." } ?: "")
+                    }
+                    return out to (far.isEmpty() && reads.size == unknown.size)
+                }
+                out += "Súbela de nivel sin combatir (con Caramelos Raros o en la guardería: no dan EVs) y mira sus stats" +
+                    (if (eggMoves.isNotEmpty()) " (en la guardería, si ya sabe cuatro movimientos, al aprender uno olvida el primero)" else "") + ":"
+                var prev = from
+                for ((s, lc) in reads) {
+                    val n = lc.level - prev
+                    val how = if (lc.level == prev) "ahí mismo" else {
+                        val more = if (prev == from) "" else " más"
+                        "${candiesText(n)}$more o ≈ ${fmtCount(steps(prev, lc.level))} pasos$more"
+                    }
+                    out += "A nivel ${lc.level} ($how): con ${STAT_NAMES[s]} ${valuesText(lc)}, vale; si no, no."
+                    prev = lc.level
+                }
+                if (candies == null) out += "Si guardas antes y reinicias después sin guardar, los caramelos no se gastan: di cuántos tienes y te digo hasta dónde llegas."
+                return out to false
+            }
+
+            /** Los valores del stat que dicen que vale: "82 o más", "40 o menos", "57 o 58". */
+            private fun valuesText(lc: LevelCheck): String {
+                val g = lc.goodStats
+                val b = lc.badStats
+                return when {
+                    g.min() > b.max() -> "${g.min()} o más"
+                    g.max() < b.min() -> "${g.max()} o menos"
+                    else -> IvDeduce.joinOr(g.map { "$it" })
+                }
+            }
+
             override fun verdict(child: NewChild): ChildVerdict {
+                val reads = read(child) ?: return ChildVerdict(
+                    VerdictKind.NEED_INFO, "Algo no cuadra",
+                    listOf(
+                        "Con lo que has puesto, algún stat no puede salir con ningún IV. Revisa el nivel, los stats y la naturaleza" +
+                            " (y que no haya combatido: los EVs cambian los stats).",
+                    ),
+                )
+                val merged = HashMap<Int, Boolean>()
+                for ((s, r) in reads) r.good?.let { merged[s] = it }
+                val v = decide(child.copy(good = merged))
+                val unknown = statIdx.filter { merged[it] == null }
+                val checks = if (v.kind == VerdictKind.DEPENDS) checks(child, unknown) else emptyList()
+                return v.copy(reads = reads, checks = checks)
+            }
+
+            private fun decide(child: NewChild): ChildVerdict {
                 val g = when {
                     genderless -> 2
                     egg.genderRate == 0 -> 1
@@ -1218,6 +1517,48 @@ object BreedPlanner {
             }
         }
 
+        /** Si lo de qué crías sirven es de media: lo que falta saber de los padres (los IV, la naturaleza con piedra). */
+        fun usefulNote(c: Combo): String? {
+            if (statIdx.isEmpty()) return null
+            val missing = listOf(c.f, c.m).mapIndexedNotNull { slot, par ->
+                if (par.mask != null) null
+                else par.owned?.let { "tu ${it.label}" } ?: (slotName(slot, c) + " (por conseguir)")
+            }
+            if (missing.isEmpty()) return null
+            val who = if (missing.size == 2 && c.f.owned == null && c.m.owned == null) "los dos padres (por conseguir)" else joinAnd(missing)
+            return "Es de media: aún no sé los IV de $who. Cuando los apuntes en Tus Pokémon, se afina."
+        }
+
+        /**
+         * Lo que se puede mirar al nacer (0.20.0): si buscas un 31, la característica; y los stats a nivel 1 que
+         * descartan (con la naturaleza que pides, si es una; si no, solo los PS, que no dependen de ella).
+         */
+        fun atBirth(): List<String> {
+            val egg = eggMon ?: return emptyList()
+            if (statIdx.isEmpty()) return emptyList()
+            val out = ArrayList<String>()
+            if (statIdx.any { target.ivs[it].min >= 31 }) {
+                out += "La característica (en su ficha): solo pueden tener un 31 las de " +
+                    IvDeduce.joinOr(Characteristic.WITH_31.map { "«${it.text}»" }) + "."
+            }
+            val nature = target.natures.singleOrNull()
+            val all = BooleanArray(32) { true }
+            val parts = ArrayList<String>()
+            for (s in statIdx) {
+                if (s != 0 && nature == null) continue
+                val (good, bad) = IvDeduce.split(s, egg.stats[s], nature, all, target.ivs[s], 1) ?: continue
+                if (bad.isEmpty()) continue
+                parts += "${STAT_NAMES[s]} ${IvDeduce.joinOr(bad.sorted().map { "$it" })}" + if (good.isNotEmpty()) " (con ${IvDeduce.joinOr(good.sorted().map { "$it" })}, vale)" else ""
+            }
+            if (parts.isNotEmpty()) {
+                out += "A nivel 1" + (nature?.let { ", ${it.label}" } ?: "") + ", no vale con " + joinAnd(parts) + "."
+            }
+            if (statIdx.any { it != 0 } && nature == null && target.natures.size != 1) {
+                out += "Sus stats a nivel 1 dicen más según su naturaleza: apúntalos en «Cría nueva»."
+            }
+            return out
+        }
+
         /** El tiempo esperado de la cría desde estos padres (de media sobre sus IV si no se saben). */
         fun expected(solver: IvSolver, f: Parent, m: Parent): Double {
             val l = solver.layer(f.slot, m.slot)
@@ -1285,7 +1626,11 @@ object BreedPlanner {
             val c = bestCombo
             val sv = bestSolver
             val judge = if (best?.breed != null && best.label == bestLabel && c != null && sv != null) Judge(c, sv) else null
-            return BreedPlan(target, best, sorted.filter { it !== best }.take(6), costs, evolveSteps() + later, problems, notes, eggMoves.toList(),
+            // Qué crías sirven (0.20.0), en el paso de la cría de la mejor forma.
+            val shown = if (judge != null && best?.breed != null && c != null) best.copy(
+                breed = best.breed.copy(useful = judge.useful(choices[c]), usefulNote = usefulNote(c), atBirth = atBirth()),
+            ) else best
+            return BreedPlan(target, shown, sorted.filter { it !== best }.take(6), costs, evolveSteps() + later, problems, notes, eggMoves.toList(),
                 asks.toList(), tooLate + if (best?.breed != null) unused else emptyList(), judge)
         }
 
@@ -1410,6 +1755,9 @@ object BreedPlanner {
                 "En Perla no hay juez de IV (llega en Platino): los IV se sacan de sus stats y su nivel."
             }
         }
+
+        /** Los objetos de cada pareja, como los dice su paso (para qué crías sirven: 0.20.0). */
+        val choices = HashMap<Combo, ItemsChoice>()
 
         /** Las parejas posibles y su tiempo, con y sin Piedra Eterna. */
         var bestCombo: Combo? = null
@@ -1763,6 +2111,7 @@ object BreedPlanner {
                 }
             }
             val choice = chooseItems(c, p, solver, l, known && natKnown, nat0)
+            choices[c] = choice
             val itemsText = itemsString(choice, c)
             val rules = if (known && natKnown) keepRules(solver, l, c, c.f.mask!!, c.m.mask!!, nat0) else emptyList()
             val where = input.game.dayCare?.where ?: "guardería"
@@ -1774,22 +2123,6 @@ object BreedPlanner {
                 if (rules0().powerItems && statIdx.isNotEmpty() && statIdx.none { it in p.powerStats }) {
                     val names = statIdx.joinToString(", ") { BreedItems.name(BreedItems.POWER[it]) }
                     add("Con un objeto recio ($names) en el padre que tenga bueno ese stat, ese IV pasa seguro. Se cambian por 16 PB en el Metro Batalla; si tienes alguno, márcalo en «Lo que tienes».")
-                }
-                if (rules.isEmpty() && statIdx.isNotEmpty()) {
-                    // Lo que falta para decir qué crías quedarse: los IV o la naturaleza (con la piedra) de cada uno.
-                    val missing = listOf(c.f, c.m).mapIndexedNotNull { slot, par ->
-                        val what = listOfNotNull(
-                            if (par.mask == null) "los IV" else null,
-                            if (p.trackNature && par.natOk > 0 && par.natOk < 1) "la naturaleza" else null,
-                        )
-                        if (what.isEmpty()) null
-                        else what.joinToString(" y ") + " " + (par.owned?.let { "de tu ${it.label}" } ?: ofSlot(slot, c))
-                    }
-                    add(
-                        (if (missing.isEmpty()) "Cuando sepas los IV de los padres (ponlos en Tus Pokémon), te digo qué crías quedarte."
-                        else "Cuando sepa ${missing.joinToString(" y ")} (ponlo en Tus Pokémon), te digo de antemano qué crías quedarte.") +
-                            " Mientras, «Cría nueva» te dice qué hacer con cada una.",
-                    )
                 }
             }
             val lines = buildList {
@@ -2141,6 +2474,15 @@ object BreedPlanner {
         x < 10 -> String.format(java.util.Locale.ROOT, "%.0f", kotlin.math.ceil(x * 2) / 2).let { if (it == "0") "1" else it }
         x < 1000 -> String.format(java.util.Locale.ROOT, "%.0f", x)
         else -> String.format(java.util.Locale("es", "ES"), "%,.0f", x)
+    }
+
+    /** 12167 → "12.200"; 950 → "950" (con tres cifras buenas). */
+    fun fmtCount(n: Int): String {
+        if (n < 1000) return "$n"
+        val digits = n.toString().length
+        val unit = Math.pow(10.0, (digits - 3).toDouble()).toInt()
+        val r = (n + unit / 2) / unit * unit
+        return r.toString().reversed().chunked(3).joinToString(".").reversed()
     }
 
     fun pctText(p: Double): String = when {

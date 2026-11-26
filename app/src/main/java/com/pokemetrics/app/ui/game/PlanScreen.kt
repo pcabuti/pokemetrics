@@ -69,6 +69,12 @@ import com.pokemetrics.app.model.ChildJudge
 import com.pokemetrics.app.model.ChildVerdict
 import com.pokemetrics.app.model.NewChild
 import com.pokemetrics.app.model.VerdictKind
+import com.pokemetrics.app.model.UsefulChild
+import com.pokemetrics.app.model.StatRead
+import com.pokemetrics.app.model.ChildSeen
+import com.pokemetrics.app.model.Characteristic
+import com.pokemetrics.app.model.JudgeSaid
+import com.pokemetrics.app.model.IvDeduce
 import com.pokemetrics.app.model.BreedItems
 import com.pokemetrics.app.model.BreedIv
 import com.pokemetrics.app.model.BreedParent
@@ -147,6 +153,7 @@ fun PlanScreen(
     val badges by vm.badges.collectAsStateWithLifecycle()
     val times by vm.breedTimes.collectAsStateWithLifecycle()
     val learnerRoutes by vm.learnerRoutes.collectAsStateWithLifecycle()
+    val candies by vm.rareCandies.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<AddPrefill?>(null) }
     // "Cría nueva" (0.18.2): la especie que nace.
@@ -253,6 +260,8 @@ fun PlanScreen(
                     onBadges = { step -> game?.let { vm.setBadges(it, step) } },
                     onItem = { key -> game?.let { vm.toggleBreedItem(it, key) } },
                     onAdd = { adding = AddPrefill(null, null, emptyList()) },
+                    candies = game?.let { candies[it] },
+                    onCandies = { n -> game?.let { vm.setRareCandies(it, n) } },
                 )
             }
             // Lo que falta saber de lo tuyo (0.18.1): se contesta aquí mismo y el plan (debajo) se rehace.
@@ -311,6 +320,10 @@ fun PlanScreen(
             child = childMon,
             target = judged,
             judge = judge,
+            useful = plan?.best?.breed?.useful.orEmpty(),
+            hasJudge = game == GameContext.WHITE,
+            candies = game?.let { candies[it] },
+            onCandies = { n -> game?.let { vm.setRareCandies(it, n) } },
             onDismiss = { judging = null },
             onKeep = { c, removeOld, verdict ->
                 val g = when (childMon.genderRate) {
@@ -324,7 +337,7 @@ fun PlanScreen(
                     gender = g,
                     nature = c.nature,
                     ability = c.ability ?: childMon.abilities.filter { !it.hidden }.map { it.id }.distinct().singleOrNull(),
-                    ranges = childRanges(c, judged),
+                    ranges = childRanges(c, judged, verdict.reads),
                     moves = plan?.eggMoves.orEmpty(),
                     removeId = if (removeOld) verdict.replaces else null,
                 )
@@ -347,38 +360,60 @@ fun PlanScreen(
     }
 }
 
-/** Lo marcado de una cría como lo que se sabe de sus IV: "vale" es el rango que pides; "no vale", lo de fuera. */
-internal fun childRanges(c: NewChild, target: BreedTarget): Map<Int, IntRange> = c.good.mapValues { (s, ok) ->
-    val r = target.ivs[s]
-    when {
-        ok -> r.min..r.max
-        r.min <= 0 -> (r.max + 1)..31
-        else -> 0..(r.min - 1)
+/**
+ * Lo que se sabe de los IV de una cría, para Tus Pokémon: lo que dicen sus stats (de cuánto a cuánto), y "vale" (el
+ * rango que pides) o "no vale" (lo de fuera), contando lo marcado a mano.
+ */
+internal fun childRanges(c: NewChild, target: BreedTarget, reads: Map<Int, StatRead> = emptyMap()): Map<Int, IntRange> {
+    val out = HashMap<Int, IntRange>()
+    for (s in target.ivs.indices) {
+        val r = target.ivs[s]
+        if (r.any) continue
+        val read = reads[s]
+        val ok = read?.good ?: c.good[s]
+        var lo = read?.min ?: 0
+        var hi = read?.max ?: 31
+        when (ok) {
+            true -> {
+                lo = maxOf(lo, r.min)
+                hi = minOf(hi, r.max)
+            }
+            false -> if (r.min <= 0) lo = maxOf(lo, r.max + 1) else hi = minOf(hi, r.min - 1)
+            null -> {}
+        }
+        if ((ok != null || read?.min != null) && lo <= hi) out[s] = lo..hi
     }
+    return out
 }
 
 /**
  * "Cría nueva" (suyo, 0.18.2: "añade botón de cría nueva y que me diga si descartarla o no; si la descarto, que no
  * me la meta en Mis Pokémon"): apuntas lo que ves al nacer y el plan dice qué hacer. Descartar no apunta nada;
- * quedártela la pone en Tus Pokémon (y, si sustituye a uno tuyo y lo pides, ese sale).
+ * quedártela la pone en Tus Pokémon (y, si sustituye a uno tuyo y lo pides, ese sale). Desde la 0.20.0 (suyo: "poder
+ * simplemente poner los stats, naturaleza y sexo y la app ya me diga si debo investigar más o qué debo hacer"), con
+ * sus stats, su característica y lo que dice el juez, el plan saca sus IV; y arriba, qué crías te sirven.
  */
 @Composable
 internal fun NewChildDialog(
     child: Mon,
     target: BreedTarget,
     judge: ChildJudge,
+    useful: List<UsefulChild>,
+    hasJudge: Boolean,
+    candies: Int?,
+    onCandies: (Int?) -> Unit,
     onDismiss: () -> Unit,
     onKeep: (NewChild, Boolean, ChildVerdict) -> Unit,
 ) {
     var value by remember { mutableStateOf(NewChild(null, null, null, emptyMap())) }
     var removeOld by remember { mutableStateOf(false) }
-    val verdict = remember(value) { judge.verdict(value) }
+    val verdict = remember(value, candies) { judge.verdict(value.copy(candies = candies)) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Cría nueva") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                NewChildForm(value, child, target, verdict, removeOld, { value = it }, { removeOld = it })
+                NewChildForm(value, child, target, verdict, removeOld, { value = it }, { removeOld = it }, useful, hasJudge, candies, onCandies)
             }
         },
         confirmButton = {
@@ -391,6 +426,9 @@ internal fun NewChildDialog(
     )
 }
 
+/** Los nombres largos de los stats, como los dice el juez. */
+private val LONG_STATS = listOf("PS", "Ataque", "Defensa", "Ataque Especial", "Defensa Especial", "Velocidad")
+
 /** El formulario de [NewChildDialog] y lo que dice el plan, aparte para verlo en las capturas. */
 @Composable
 internal fun NewChildForm(
@@ -401,11 +439,21 @@ internal fun NewChildForm(
     removeOld: Boolean,
     onChange: (NewChild) -> Unit,
     onRemoveOld: (Boolean) -> Unit,
+    useful: List<UsefulChild> = emptyList(),
+    hasJudge: Boolean = false,
+    candies: Int? = null,
+    onCandies: ((Int?) -> Unit)? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         PokeImage(Sprites.icon(child.id, child.gen), Modifier.size(40.dp))
         Spacer(Modifier.width(8.dp))
         Text("Un ${child.name} recién nacido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    }
+    // Lo que se busca (0.20.0, suyo: "no sé qué es lo que espera la app").
+    val serves = useful.filter { it.kind != VerdictKind.DISCARD }
+    if (serves.isNotEmpty()) {
+        FieldLabel("Te sirve si es")
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { serves.forEach { UsefulRow(it, compact = true) } }
     }
     if (child.genderRate in 1..7) {
         FieldLabel("Sexo")
@@ -413,10 +461,8 @@ internal fun NewChildForm(
             onChange(value.copy(gender = it))
         }
     }
-    if (target.natures.isNotEmpty()) {
-        FieldLabel("Naturaleza", hint = value.nature?.label ?: "Toca la suya.")
-        NatureGrid(value.nature) { n -> onChange(value.copy(nature = if (value.nature == n) null else n)) }
-    }
+    FieldLabel("Naturaleza", hint = value.nature?.label ?: "La de su ficha: con ella leo sus stats.")
+    NatureGrid(value.nature) { n -> onChange(value.copy(nature = if (value.nature == n) null else n)) }
     val abilities = child.abilities.filter { !it.hidden }.distinctBy { it.id }
     if (target.ability != null && abilities.size > 1) {
         FieldLabel("Habilidad")
@@ -425,16 +471,43 @@ internal fun NewChildForm(
         }
     }
     val wanted = target.ivs.indices.filter { !target.ivs[it].any }
+    val seen = value.seen
+    val setSeen: (ChildSeen) -> Unit = { onChange(value.copy(seen = it)) }
     if (wanted.isNotEmpty()) {
-        FieldLabel("Sus IV", hint = "Lo que sepas; con «?», te digo cuál mirar.")
+        FieldLabel("Sus stats", hint = "Los de su ficha, sin haber combatido. Recién nacida, a nivel 1.")
+        Row(Modifier.padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Nivel", Modifier.width(76.dp), style = MaterialTheme.typography.bodyMedium)
+            NumberField(seen.level, 1..100, Modifier.width(52.dp)) { setSeen(seen.copy(level = it)) }
+        }
         wanted.forEach { s ->
-            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            val read = verdict.reads[s]
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${STATS[s]} ${target.ivs[s].label}", Modifier.width(76.dp), style = MaterialTheme.typography.bodyMedium)
-                Segmented(listOf<Pair<Boolean?, String>>(null to "?", true to "Vale", false to "No vale"), value.good[s], Modifier.weight(1f)) { ok ->
-                    onChange(value.copy(good = if (ok == null) value.good - s else value.good + (s to ok)))
+                OptionalNumberField(seen.stats[s], 1..999, Modifier.width(52.dp)) { v ->
+                    setSeen(seen.copy(stats = if (v == null) seen.stats - s else seen.stats + (s to v)))
+                }
+                Spacer(Modifier.width(8.dp))
+                if (read?.deduced == true && read.good != null) {
+                    ReadChip(read.good, Modifier.weight(1f))
+                } else {
+                    Segmented(listOf<Pair<Boolean?, String>>(null to "?", true to "Vale", false to "No vale"), value.good[s], Modifier.weight(1f)) { ok ->
+                        onChange(value.copy(good = if (ok == null) value.good - s else value.good + (s to ok)))
+                    }
                 }
             }
+            val under = listOfNotNull(read?.possible, read?.hint).joinToString(" · ")
+            if (under.isNotEmpty()) {
+                Text(
+                    under,
+                    Modifier.padding(start = 76.dp, top = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+        FieldLabel("Característica", hint = "En su ficha, con la naturaleza. Si no la miras, déjala.")
+        CharacteristicPicker(seen.characteristic) { setSeen(seen.copy(characteristic = it)) }
+        if (hasJudge) JudgeInput(seen.judge ?: JudgeSaid()) { j -> setSeen(seen.copy(judge = j.takeIf { !it.empty })) }
     }
     // Lo que dice el plan.
     val (bg, fg) = when (verdict.kind) {
@@ -449,10 +522,127 @@ internal fun NewChildForm(
             verdict.lines.forEach { Text(it, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium, color = fg) }
         }
     }
+    if (verdict.checks.isNotEmpty()) {
+        Surface(Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Cómo saberlo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                // Los caramelos, aquí mismo: cambian lo que se puede ver subiéndola (0.20.0).
+                if (onCandies != null && verdict.checks.any { "nivel" in it }) CandiesRow(candies, onCandies)
+                verdict.checks.forEach { line ->
+                    val sub = line.startsWith("A nivel ")
+                    Text(
+                        (if (sub) "– " else "• ") + line,
+                        Modifier.padding(start = if (sub) 14.dp else 0.dp, top = 3.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
     if (verdict.replaces != null && verdict.replacedName != null && verdict.kind == VerdictKind.KEEP) {
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Quitar a ${verdict.replacedName} de Tus Pokémon", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Switch(checked = removeOld, onCheckedChange = onRemoveOld)
+        }
+    }
+}
+
+/** Lo que dicen sus stats de un IV: "Vale" o "No vale", sin tocar (sale de lo que ves). */
+@Composable
+private fun ReadChip(good: Boolean, modifier: Modifier) {
+    Surface(
+        modifier.height(32.dp),
+        shape = RoundedCornerShape(8.dp),
+        color = if (good) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                if (good) "Vale" else "No vale",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (good) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** La característica de su ficha: una de las 30, por el stat más alto; con lo que dice de su IV. */
+@Composable
+private fun CharacteristicPicker(value: Characteristic?, onPick: (Characteristic?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Pill(value?.text ?: "Elegir", value != null) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 420.dp)) {
+            if (value != null) DropdownMenuItem(text = { Text("No la sé") }, onClick = {
+                open = false
+                onPick(null)
+            })
+            for (st in 0 until 6) {
+                Text(
+                    "Su ${LONG_STATS[st]}, la más alta",
+                    Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 2.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                for (m in 0 until 5) {
+                    val c = Characteristic(st, m)
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(c.text, style = MaterialTheme.typography.bodyMedium, fontWeight = if (c == value) FontWeight.Bold else FontWeight.Normal)
+                                Text(
+                                    "IV ${c.values.joinToString(", ")}",
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        onClick = {
+                            open = false
+                            onPick(c)
+                        },
+                    )
+                }
+            }
+        }
+    }
+    if (value != null) {
+        Text(
+            "Su ${LONG_STATS[value.stat]} es el IV más alto (si empatan, uno de ellos): ${IvDeduce.joinOr(value.values.map { "$it" })}.",
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Lo que dice el juez de la Estación Engranaje: a qué stat nombra (todos los que empatan), cuánto y su potencial. */
+@Composable
+private fun JudgeInput(value: JudgeSaid, onChange: (JudgeSaid) -> Unit) {
+    FieldLabel("Lo que dice el juez", hint = "Estación Engranaje, tras los créditos. Si no has ido, déjalo.")
+    Text("«Su potencial radica en...»", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (st in 0 until 6) {
+            Pill(STATS[st], st in value.best) {
+                val best = if (st in value.best) value.best - st else value.best + st
+                onChange(value.copy(best = best, tier = if (best.isEmpty()) null else value.tier))
+            }
+        }
+    }
+    if (value.best.isNotEmpty()) {
+        Text("«Es ~ en ese aspecto»", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            JudgeSaid.TIERS.forEachIndexed { t, r ->
+                val range = if (r.first == r.last) "${r.first}" else "${r.first}-${r.last}"
+                Pill("${JudgeSaid.TIER_WORDS[t]} ($range)", value.tier == t) { onChange(value.copy(tier = if (value.tier == t) null else t)) }
+            }
+        }
+    }
+    Text("«Tiene un potencial ~» (la suma de los seis)", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        JudgeSaid.TOTALS.forEachIndexed { t, r ->
+            Pill("${JudgeSaid.TOTAL_WORDS[t]} (${r.first}-${r.last})", value.total == t) { onChange(value.copy(total = if (value.total == t) null else t)) }
         }
     }
 }
@@ -738,6 +928,8 @@ private fun HaveCard(
     onBadges: (Int?) -> Unit,
     onItem: (String) -> Unit,
     onAdd: () -> Unit,
+    candies: Int? = null,
+    onCandies: (Int?) -> Unit = {},
 ) {
     Section("Lo que tienes", subtitle = "Lo cuenta todo: tus medallas, tus objetos y Tus Pokémon (con su sexo, naturaleza e IV)") {
         if (game == null) {
@@ -771,6 +963,7 @@ private fun HaveCard(
                 }
             }
         }
+        CandiesRow(candies, onCandies)
         FieldLabel("Tus Pokémon")
         Text(
             "Los de Tus Pokémon (en Partida) cuentan solos: los que pueden ser padres (con su sexo), un Ditto, uno con Cuerpo Llama, Sincronía o Gran Encanto (con su habilidad puesta) y un macho que ya sepa los movimientos huevo (puestos en sus movimientos).",
@@ -779,6 +972,26 @@ private fun HaveCard(
         )
         Spacer(Modifier.height(6.dp))
         OutlinedButton(onClick = onAdd) { Text("Apuntar uno que tengo") }
+    }
+}
+
+/**
+ * Los Caramelos Raros que tienes (0.20.0, suyo: "que contemple cuántos caramelos raros tengo, para poder hacer soft
+ * reset usando caramelos y ver mejor sus IV"): guardando antes y reiniciando después, no se gastan.
+ */
+@Composable
+internal fun CandiesRow(candies: Int?, onCandies: (Int?) -> Unit) {
+    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Caramelos Raros", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Para subir una cría, mirar sus stats y reiniciar sin guardar: no se gastan.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        OptionalNumberField(candies, 0..999, Modifier.width(56.dp), onCandies)
     }
 }
 
@@ -1067,7 +1280,40 @@ internal fun BreedBody(b: BreedDetail) {
     b.notes.forEach { n ->
         Text("• $n", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
     }
-    if (b.rules.isNotEmpty()) {
+    if (b.useful.isNotEmpty()) {
+        Text(
+            "Qué crías te sirven",
+            Modifier.padding(top = 12.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "De cada huevo, lo que puede salir y qué hacer con ello.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            b.useful.forEach { UsefulRow(it) }
+        }
+        b.usefulNote?.let {
+            Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (b.atBirth.isNotEmpty()) {
+            Text(
+                "Para descartar nada más nacer",
+                Modifier.padding(top = 10.dp),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            b.atBirth.forEach { Text("• $it", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium) }
+            Text(
+                "Con «Cría nueva», apunta sus stats y te digo el resto.",
+                Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    } else if (b.rules.isNotEmpty()) {
         Text(
             "Qué crías quedarte",
             Modifier.padding(top = 10.dp),
@@ -1076,6 +1322,64 @@ internal fun BreedBody(b: BreedDetail) {
         )
         b.rules.forEach { r ->
             Text("• $r", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Lo que sale de cada huevo: "1 de cada 8" debajo del %, si es poco. */
+internal fun chanceLabel(p: Double): Pair<String, String?> {
+    val main = BreedPlanner.pctText(p * 100)
+    val sub = if (p in 1e-4..0.3) "1 de cada " + BreedPlanner.round(1 / p) else null
+    return main to sub
+}
+
+/** Una cría que sirve (o las que no): qué hacer, con qué (cada forma, unas fichas) y cuánto sale. */
+@Composable
+internal fun UsefulRow(u: UsefulChild, compact: Boolean = false) {
+    val (bg, fg) = when (u.kind) {
+        VerdictKind.FINAL -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
+        VerdictKind.KEEP -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = bg) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = if (compact) 6.dp else 8.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    (u.lead?.let { "$it, " + u.title.replaceFirstChar { c -> c.lowercase() } } ?: u.title),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = fg,
+                )
+                if (!compact) {
+                    val (main, sub) = chanceLabel(u.chance)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(main, style = MaterialTheme.typography.labelLarge.tabular(), fontWeight = FontWeight.SemiBold, color = fg)
+                        sub?.let { Text(it, style = MaterialTheme.typography.labelSmall.tabular(), color = fg) }
+                    }
+                }
+            }
+            if (u.options.isNotEmpty()) {
+                FlowRow(
+                    Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    u.options.forEachIndexed { i, chips ->
+                        if (i > 0) Text("o", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium, color = fg)
+                        Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
+                            Text(
+                                chips.joinToString(" · "),
+                                Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                    if (u.more) Text("u otras", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium, color = fg)
+                }
+            }
         }
     }
 }

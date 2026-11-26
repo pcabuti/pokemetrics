@@ -203,6 +203,45 @@ data class BreedDetail(
     val hatches: String = "",
     /** Lo que no va en las fichas: dónde va la piedra si aún no se sabe, cómo conseguir un recio, lo que falta saber. */
     val notes: List<String> = emptyList(),
+    /** Qué crías te sirven, de cada huevo (0.20.0): la buena, en lugar de quién, y las que no; cada una, cuánto sale. */
+    val useful: List<UsefulChild> = emptyList(),
+    /** Si lo de [useful] es de media (sin saber los IV de algún padre): de quién falta saberlo. */
+    val usefulNote: String? = null,
+    /** Lo que se puede mirar nada más nacer: la característica y los stats a nivel 1. */
+    val atBirth: List<String> = emptyList(),
+)
+
+/**
+ * Las crías que te sirven (0.20.0, suyo: "me gustaría que al menos me diera todo lo que puede salir que nos sirva, o
+ * sea cualquier cosa con lo que pueda mejorar mi estado actual"): la buena, las que mejoran a un padre (con lo
+ * mínimo que tienen que tener: [options], cada una unas fichas, "Plácida", "Df 31") y las demás; cada cuántos huevos.
+ */
+data class UsefulChild(
+    val kind: VerdictKind,
+    val title: String,
+    /** "Hembra", "Macho" (en lugar de quién va, por su sexo). */
+    val lead: String?,
+    /** Cada forma de servir, en fichas; vale con una. */
+    val options: List<List<String>>,
+    /** Hay más formas que las de [options]. */
+    val more: Boolean,
+    /** La probabilidad de cada huevo. */
+    val chance: Double,
+)
+
+/** Lo que el plan saca de un stat de la cría con lo que apuntas (0.20.0). */
+data class StatRead(
+    /** Si vale (true), no (false) o no se sabe (null), contando lo marcado a mano. */
+    val good: Boolean?,
+    /** Si sale de lo que ves (no de lo marcado a mano). */
+    val deduced: Boolean,
+    /** Los IV que puede tener: "18-31". */
+    val possible: String?,
+    /** Qué mirar si aún no se sabe: "A nivel 1, Df 6 no vale". */
+    val hint: String?,
+    /** De cuánto a cuánto puede ser su IV con lo que ves (null: no se ha visto nada de él). */
+    val min: Int? = null,
+    val max: Int? = null,
 )
 
 /** Uno de los dos de la guardería, para su ficha: su papel, lo que es y lo que aporta a las crías. */
@@ -235,6 +274,10 @@ data class NewChild(
     val nature: Nature?,
     val ability: Int?,
     val good: Map<Int, Boolean>,
+    /** Lo que ves en su ficha (0.20.0): sus stats a un nivel, la característica y lo que dice el juez. */
+    val seen: ChildSeen = ChildSeen(),
+    /** Los Caramelos Raros que tienes (null: no lo has dicho): para subirla, mirar y reiniciar sin gastarlos. */
+    val candies: Int? = null,
 )
 
 /** Qué hacer con una cría. */
@@ -248,6 +291,10 @@ data class ChildVerdict(
     /** El tuyo al que sustituye (su build), si es tuyo. */
     val replaces: Long? = null,
     val replacedName: String? = null,
+    /** Por stat que pides, lo que se sabe de él (0.20.0). */
+    val reads: Map<Int, StatRead> = emptyMap(),
+    /** Cómo saber lo que falta: la característica, subirla de nivel, el juez. */
+    val checks: List<String> = emptyList(),
 )
 
 /** El juez de las crías del plan: con los padres de la cría de ahora (0.18.2). */
