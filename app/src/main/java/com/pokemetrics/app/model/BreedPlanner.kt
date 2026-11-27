@@ -1809,7 +1809,31 @@ object BreedPlanner {
                 val v = decide(child.copy(good = merged))
                 val unknown = statIdx.filter { merged[it] == null }
                 val checks = if (v.kind == VerdictKind.DEPENDS) checks(child, unknown) else emptyList()
-                return v.copy(reads = reads, checks = checks, against = against())
+                return v.copy(reads = reads, checks = checks, against = against(), ivRanges = ivRanges(child, merged))
+            }
+
+            /**
+             * Lo que se sabe de sus seis IV (0.21.3), para guardarlo al quedársela: de los que pides, lo que vale o
+             * no ([merged]: lo que se ve, lo marcado y el del recio); de todos, lo que dicen sus stats, su
+             * característica y el juez. Solo los que no son 0-31.
+             */
+            private fun ivRanges(child: NewChild, merged: Map<Int, Boolean>): Map<Int, IntRange> {
+                val poss = if (child.seen.empty) null else IvDeduce.possible(base, child.nature, child.seen)
+                val out = HashMap<Int, IntRange>()
+                for (s in 0 until 6) {
+                    val allowed = BooleanArray(32) { poss?.get(s)?.get(it) ?: true }
+                    val r = target.ivs[s]
+                    if (!r.any) when (merged[s]) {
+                        true -> for (iv in 0..31) if (!r.accepts(iv)) allowed[iv] = false
+                        false -> for (iv in 0..31) if (r.accepts(iv)) allowed[iv] = false
+                        null -> {}
+                    }
+                    val first = allowed.indexOfFirst { it }
+                    val last = allowed.indexOfLast { it }
+                    if (first < 0) continue
+                    if (first > 0 || last < 31) out[s] = first..last
+                }
+                return out
             }
 
             /** Contra qué pareja se juzga: la de la guardería (si la has dicho) o la del plan. */

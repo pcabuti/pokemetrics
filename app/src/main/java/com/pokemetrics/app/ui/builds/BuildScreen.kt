@@ -94,6 +94,8 @@ import com.pokemetrics.app.model.Weather
 import com.pokemetrics.app.model.Mark
 import com.pokemetrics.app.ui.DexViewModel
 import com.pokemetrics.app.ui.game.EvTrainingCard
+import com.pokemetrics.app.ui.game.IvCells
+import com.pokemetrics.app.ui.game.IvChip
 import com.pokemetrics.app.ui.components.CategoryIcon
 import com.pokemetrics.app.ui.components.FieldLabel
 import com.pokemetrics.app.ui.components.Pill
@@ -393,29 +395,25 @@ private fun BreedingCard(build: Build, mon: Mon, update: ((Build) -> Build) -> U
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = build.ivsKnown, onCheckedChange = { on -> update { it.copy(ivsKnown = on) } })
+            // Al decir que son los de verdad, los que ya se sabían del todo (de cuando nació) pasan a sus IV (0.21.3).
+            Switch(checked = build.ivsKnown, onCheckedChange = { on -> update { it.copy(ivsKnown = on, ivs = if (on) knownIvs(it) else it.ivs) } })
         }
-        // De una cría (0.18.2): lo que se marcó al nacer ("vale" / "no vale" lo que pedía el plan).
-        val lo = build.ivLow
-        val hi = build.ivHigh
-        if (!build.ivsKnown && lo != null && hi != null) {
-            val names = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
-            val known = (0 until 6).filter { lo[it] > 0 || hi[it] < Build.MAX_IV }.joinToString(" · ") { s ->
-                names[s] + " " + when {
-                    lo[s] == hi[s] -> "${lo[s]}"
-                    hi[s] >= Build.MAX_IV -> "≥ ${lo[s]}"
-                    lo[s] <= 0 -> "≤ ${hi[s]}"
-                    else -> "${lo[s]}-${hi[s]}"
-                }
-            }
-            if (known.isNotEmpty()) {
-                Text(
-                    "De cuando nació: $known. El plan cuenta con ello hasta que pongas los de verdad.",
-                    Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        // De una cría (0.18.2; 0.21.3, en casillas): lo que se vio al nacer, de los seis.
+        val known = build.ivKnowledge
+        if (!build.ivsKnown && known != null) {
+            Text(
+                "De cuando nació",
+                Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            IvCells(known, build.nature?.takeIf { mon.gen >= 3 }, Modifier.padding(top = 4.dp))
+            Text(
+                "El plan cuenta con esto hasta que pongas los de verdad.",
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -430,6 +428,10 @@ private fun BreedingCard(build: Build, mon: Mon, update: ((Build) -> Build) -> U
         }
     }
 }
+
+/** Sus IV al decir que son los de verdad: los que se sabían del todo (de cuando nació), los demás como estaban. */
+private fun knownIvs(b: Build): List<Int> =
+    b.ivs.mapIndexed { s, v -> b.ivLow?.getOrNull(s)?.takeIf { lo -> lo == b.ivHigh?.getOrNull(s) } ?: v }
 
 // ---- El Pokémon, su habilidad y su objeto
 
@@ -1021,6 +1023,7 @@ private fun StatsCard(view: BuildView, update: ((Build) -> Build) -> Unit) {
             HeaderText("Nv. ${b.level}", Modifier.width(56.dp))
         }
         val nature = b.nature?.takeIf { modern && !it.neutral }
+        val fromBirth = b.ivKnowledge?.takeIf { b.mine && !b.ivsKnown }
         indexes.forEachIndexed { row, i ->
             val color = when (i) {
                 nature?.up -> NatureUp
@@ -1038,8 +1041,13 @@ private fun StatsCard(view: BuildView, update: ((Build) -> Build) -> Unit) {
                 )
                 if (modern) {
                     Box(Modifier.width(56.dp), contentAlignment = Alignment.CenterEnd) {
-                        NumberField(b.ivs[i], 0..Build.MAX_IV, Modifier.width(44.dp)) { v ->
-                            update { it.copy(ivs = it.ivs.toMutableList().also { l -> l[i] = v }) }
+                        // De una cría sin sus IV de verdad (0.21.3): lo que se sabe, no un 31 que no es.
+                        if (fromBirth != null) {
+                            IvChip(fromBirth[i], Modifier.width(44.dp))
+                        } else {
+                            NumberField(b.ivs[i], 0..Build.MAX_IV, Modifier.width(44.dp)) { v ->
+                                update { it.copy(ivs = it.ivs.toMutableList().also { l -> l[i] = v }) }
+                            }
                         }
                     }
                     Box(Modifier.width(62.dp), contentAlignment = Alignment.CenterEnd) {
@@ -1072,8 +1080,19 @@ private fun StatsCard(view: BuildView, update: ((Build) -> Build) -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (b.ivs.any { it != Build.MAX_IV }) TitleAction("IV a 31") { update { it.copy(ivs = List(6) { Build.MAX_IV }) } }
+                if (fromBirth == null && b.ivs.any { it != Build.MAX_IV }) TitleAction("IV a 31") { update { it.copy(ivs = List(6) { Build.MAX_IV }) } }
                 if (b.evTotal > 0) TitleAction("Quitar EV") { update { it.copy(evs = List(6) { 0 }) } }
+            }
+            if (fromBirth != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Sus IV, los de cuando nació: los stats de la derecha, con 31 donde aún no se sabe.",
+                        Modifier.weight(1f).padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TitleAction("Poner los de verdad") { update { it.copy(ivsKnown = true, ivs = knownIvs(it)) } }
+                }
             }
             Note("Más de ${Build.USEFUL_EV} EV en un stat no sirven: cada 4 son un punto a nivel 100.")
         } else {

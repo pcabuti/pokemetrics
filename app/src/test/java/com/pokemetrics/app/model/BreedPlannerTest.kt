@@ -596,6 +596,43 @@ class BreedPlannerTest {
     }
 
     @Test
+    fun whatIsSavedOfAChild() {
+        // Suyo, 0.21.3: "las crías que pongo en «Cría nueva», cuando se añaden a mis Pokémon, no se les pasa bien toda
+        // la info, los IV, márgenes". Se guarda lo que se sabe de los seis: lo marcado, el del recio, y lo que dicen
+        // sus stats, la característica y el juez (también de los stats que no pides).
+        val f = OwnedMon(1, tw("Ferroseed"), "Ferroseed", 'F', Nature.LONELY, null, null, emptySet(), false,
+            listOf(12..30, 31..31, 0..17, 0..31, 31..31, 0..30))
+        val m = OwnedMon(2, tw("Ferroseed"), "Ferroseed", 'M', Nature.SASSY, null, null, setOf(leechSeed), false,
+            listOf(12..30, 0..30, 0..17, 0..31, 31..31, 0..30))
+        val t = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED, Nature.SASSY), moves = listOf(leechSeed),
+            ivs = ivs(0 to IvRange.PERFECT, 1 to IvRange.PERFECT, 2 to IvRange.PERFECT, 4 to IvRange.PERFECT, 5 to IvRange(0, 4)),
+            daycare = listOf(1L, 2L))
+        val j = BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, t, listOf(f, m),
+            setOf(BreedItems.EVERSTONE, "power-bracer"), Progress.FINISHED, BreedTimes(), 11, true, 40)).judge!!
+        // Lo marcado a mano y el At del Brazal Recio (sin marcarlo).
+        val marked = j.verdict(NewChild('F', Nature.HARDY, null, mapOf(0 to false, 2 to true, 4 to true, 5 to false)))
+        assertEquals(mapOf(0 to 0..30, 1 to 31..31, 2 to 31..31, 4 to 31..31, 5 to 5..31), marked.ivRanges)
+        // Lo que dice el juez: los tres 31 y los demás por debajo, también la AtE (que no se pide).
+        val judged = j.verdict(NewChild('F', Nature.HARDY, null, mapOf(5 to false),
+            ChildSeen(judge = JudgeSaid(setOf(1, 2, 4), 3, null))))
+        assertEquals(mapOf(0 to 0..30, 1 to 31..31, 2 to 31..31, 3 to 0..30, 4 to 31..31, 5 to 5..30), judged.ivRanges)
+        // Lo que se guarda: los exactos como sus IV; los demás, entre qué valores; si se saben los seis, de verdad.
+        val (ivs, low, high) = Build.childIvs(judged.ivRanges)
+        assertEquals(listOf(31, 31, 31, 31, 31, 31), ivs)
+        assertEquals(listOf(0, 31, 31, 0, 31, 5), low)
+        assertEquals(listOf(30, 31, 31, 30, 31, 30), high)
+        val all = Build.childIvs((0 until 6).associateWith { s -> (s * 5)..(s * 5) })
+        assertEquals(listOf(0, 5, 10, 15, 20, 25), all.first)
+        assertNull(all.second)
+        // Y cómo se ve.
+        val b = Build(id = 1, mon = 597, mine = true, ivs = ivs, ivLow = low, ivHigh = high)
+        assertEquals(listOf("≤ 30", "31", "31", "≤ 30", "31", "5-30"), b.ivKnowledge!!.map { Build.ivText(it) })
+        assertEquals("?", Build.ivText(0..31))
+        assertEquals("≥ 25", Build.ivText(25..31))
+        assertNull(Build(id = 2, mon = 597).ivKnowledge)
+    }
+
+    @Test
     fun yourFemaleThatKnowsTheEggMove() {
         // Suyo, 0.19.3: "le tengo puesto que tengo un Ferroseed con Drenadoras, y me sigue diciendo que capture un
         // Sunkern con Drenadoras". Si es hembra, no la pasa (Gen 5: solo el padre): el paso del padre lo dice arriba.

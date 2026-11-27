@@ -362,6 +362,13 @@ data class ChildVerdict(
     val reads: Map<Int, StatRead> = emptyMap(),
     /** Cómo saber lo que falta: la característica, subirla de nivel, el juez. */
     val checks: List<String> = emptyList(),
+    /**
+     * Lo que se sabe de cada uno de sus seis IV (0.21.3, suyo: "las crías que pongo en «Cría nueva», cuando se
+     * añaden a mis Pokémon, no se les pasa bien toda la info, los IV, márgenes"): lo que dicen sus stats, la
+     * característica y el juez, lo marcado a mano y el stat del recio; solo los que no son 0-31. Es lo que se guarda
+     * al quedársela.
+     */
+    val ivRanges: Map<Int, IntRange> = emptyMap(),
 )
 
 /** El juez de las crías del plan: con los padres de la cría de ahora (0.18.2). */

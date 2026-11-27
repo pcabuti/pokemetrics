@@ -428,6 +428,24 @@ banco de ideas.
   acabarías ≈ 1 min antes, de ≈ 43 h"; también cuando no gana nada ("Con ella
   no acabarías antes"); "Le sumaría Df 31, pero el padre ya lo tiene"; "Solo le
   daría la naturaleza Grosera, que así casi no cuenta".
+  LO QUE SE GUARDA DE UNA CRÍA Y SUS IV DE UN VISTAZO (suyo, 0.21.3: "las
+  crías que pongo en «Cría nueva», cuando se añaden a mis Pokémon, no se les
+  pasa bien toda la info, los IV, márgenes... quiero algo muy visual que me
+  diga los IV que tiene a 31 y la naturaleza desde la ficha, sin tener que
+  entrar"). Lo que fallaba: solo se guardaban los stats que pide el plan, a
+  nivel 5, y en su página, Stats enseñaba IV 31 de relleno (y "Sus IV son los
+  de verdad" los tomaba como buenos). Ahora el juez da `ChildVerdict.ivRanges`
+  (`Judge.ivRanges`: los seis, con lo que dicen sus stats, la característica y
+  el juez, lo marcado y el del recio) y se guarda eso (`Build.childIvs`: los
+  exactos como sus IV; los seis exactos, de verdad), a nivel 1. «Cría nueva»
+  enseña "Si te la quedas, se apunta así" con las mismas casillas. Las
+  casillas (`ui/game/IvBits.kt`: `IvCells`, `IvChip`, `NatureChip`;
+  `Build.ivKnowledge`, `Build.ivText`): una por stat, los 31 llenos de color
+  (verde), tramos en gris ("≤ 17", "12-30"), "?" si nada; lo que sube y baja
+  la naturaleza en la cabecera (rojo +, azul −). En Tus Pokémon, en cada fila
+  (con la naturaleza en una ficha; los EVs, solo si los entrena); en su
+  página, en Para criar ("De cuando nació") y en Stats (en lugar de los 31;
+  "Poner los de verdad" pasa los exactos). Lo prueba `whatIsSavedOfAChild`.
   LOS IV COMO RANGO (suyo, 0.21.0, a media ronda: "en los IV que quiero,
   dame un rango, o sea que ponga yo el rango más que ir poniendo botones"):
   en «Lo que quieres», cada stat con "de" y "a" (`IvRow`: dos
@@ -1417,7 +1435,8 @@ banco de ideas.
   `Judge.sureMask/usefulSure/sureIv/sureWith`, `groups` por naturaleza; en
   `PlanScreen.kt`, `SureLine`, `UsefulTable`. 0.21.2: `IvSolver.worth`,
   `decide(strict)`, `Judge.best(strict)`, `nearlyWhy`, `swapText`,
-  `UsefulChild.note`.
+  `UsefulChild.note`. 0.21.3: `ChildVerdict.ivRanges`, `Judge.ivRanges`,
+  `Build.childIvs/ivKnowledge/ivText`; `ui/game/IvBits.kt`.
   0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
   `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
   `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
@@ -1443,6 +1462,14 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.21.3** (`versionCode` 63; ARREGLO). Su queja (en castellano):
+  las crías de «Cría nueva» no se guardaban bien en Tus Pokémon (IV,
+  márgenes), y quiere ver sus 31 y su naturaleza desde la fila, sin entrar
+  (ver "LO QUE SE GUARDA DE UNA CRÍA Y SUS IV DE UN VISTAZO"). De Claude: los
+  seis IV (también los que no pide el plan, por el juez y la característica),
+  nivel 1, el "Si te la quedas, se apunta así", las casillas también en su
+  página, Stats sin 31 de relleno, los EVs de la fila solo si entrena.
+  Espera que la pruebe.
 - Versión **0.21.2** (`versionCode` 62; ARREGLO). Su pregunta (en castellano,
   con captura): por qué le valía una hembra con Df y DfE si es lo mismo que su
   madre cambiando At por Df (ver "LO QUE CASI NO CAMBIA NADA"). Se le explicó:
@@ -1914,7 +1941,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   masivas de Blanco con su %; cada árbol de miel; las casillas de Feebas;
   las zonas de Verde Hoja, Zafiro y SoulSilver cuando lleguen esos juegos;
   un mapa de cada región.
-- MIS POKÉMON, lo que falta: el Repartir Experiencia en el contador; sus IV
+- MIS POKÉMON, lo que falta: las casillas de IV también en los padres de la
+  ficha de la cría y en "En la guardería ahora"; guardar los stats que vio al
+  nacer (para volver a leerlos al subirla); el Repartir Experiencia en el contador; sus IV
   (que me manda en capturas) guardados con fecha; el nivel que sube al
   combatir.
 
@@ -2033,6 +2062,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
 - 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
+- 0.21.3 — las crías se guardan con todo lo que se sabe de sus seis IV (a
+  nivel 1); sus IV y su naturaleza, de un vistazo en Tus Pokémon, en su
+  página y al apuntarla.
 - 0.21.2 — una cría solo se queda si compensa de verdad (0,5 % de lo que
   queda); las que casi no cambian nada, dichas; al descartar, si solo reparte
   lo mismo de otra forma.

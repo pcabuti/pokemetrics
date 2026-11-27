@@ -123,6 +123,17 @@ data class Build(
 ) {
     val evTotal: Int get() = evs.sum()
 
+    /**
+     * Lo que se sabe de cada uno de sus IV (0.21.3): los de verdad, exactos; si no, entre qué valores (de una cría:
+     * lo que se vio al nacer); null si no se sabe nada.
+     */
+    val ivKnowledge: List<IntRange>?
+        get() = when {
+            ivsKnown -> ivs.map { it..it }
+            ivLow != null && ivHigh != null && ivLow.size == 6 && ivHigh.size == 6 -> (0 until 6).map { ivLow[it]..ivHigh[it] }
+            else -> null
+        }
+
     /** Otro movimiento en el hueco: su caso vuelve al de primeras. */
     fun withMove(slot: Int, move: Int?): Build = copy(
         moves = moves.toMutableList().also { it[slot] = move },
@@ -134,6 +145,26 @@ data class Build(
     fun withCond(key: String, on: Boolean): Build = copy(battle = if (on) battle + key else battle - key)
 
     companion object {
+        /** Un IV en corto (0.21.3): "31", "≤ 17", "≥ 25", "12-30" o "?" si puede ser cualquiera. */
+        fun ivText(r: IntRange): String = when {
+            r.first <= 0 && r.last >= MAX_IV -> "?"
+            r.first == r.last -> "${r.first}"
+            r.last >= MAX_IV -> "≥ ${r.first}"
+            r.first <= 0 -> "≤ ${r.last}"
+            else -> "${r.first}-${r.last}"
+        }
+
+        /**
+         * Lo que se guarda de una cría que te quedas (0.21.3): los IV que se saben del todo, exactos (los demás, a
+         * 31 para los stats del build), y si se saben los seis, son los de verdad.
+         */
+        fun childIvs(ranges: Map<Int, IntRange>): Triple<List<Int>, List<Int>?, List<Int>?> {
+            val exact = (0 until 6).map { s -> ranges[s]?.takeIf { it.first == it.last }?.first }
+            val ivs = exact.map { it ?: MAX_IV }
+            if (exact.all { it != null } || ranges.isEmpty()) return Triple(ivs, null, null)
+            return Triple(ivs, (0 until 6).map { ranges[it]?.first ?: 0 }, (0 until 6).map { ranges[it]?.last ?: MAX_IV })
+        }
+
         /** El de la Metro Batalla (y del Combate Club): de primeras, nivel 50. */
         const val DEFAULT_LEVEL = 50
         const val MAX_IV = 31

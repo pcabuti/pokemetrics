@@ -156,9 +156,9 @@ internal fun BuildCard(
 }
 
 /** "Nv. 50 · Firme · Agallas · Cinta Elección": lo que lleva, en corto. */
-internal fun summary(b: Build, dex: Dex, mon: Mon): String = buildList {
+internal fun summary(b: Build, dex: Dex, mon: Mon, withNature: Boolean = true): String = buildList {
     add("Nv. ${b.level}")
-    if (mon.gen >= 3) b.nature?.let { add(it.label) }
+    if (mon.gen >= 3 && withNature) b.nature?.let { add(it.label) }
     if (mon.gen >= 3) {
         // De uno tuyo sin decir cuál, ninguna (no es la primera: 0.17.1); de un build, la primera.
         val unknown = b.mine && b.ability == null && mon.abilities.filter { !it.hidden }.map { it.id }.distinct().size > 1

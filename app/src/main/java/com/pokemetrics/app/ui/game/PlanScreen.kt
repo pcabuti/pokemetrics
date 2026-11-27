@@ -350,7 +350,7 @@ fun PlanScreen(
                     gender = g,
                     nature = c.nature,
                     ability = c.ability ?: childMon.abilities.filter { !it.hidden }.map { it.id }.distinct().singleOrNull(),
-                    ranges = childRanges(c, judged, verdict.reads),
+                    ranges = verdict.ivRanges,
                     moves = plan?.eggMoves.orEmpty(),
                     removeId = if (removeOld) verdict.replaces else null,
                 )
@@ -376,32 +376,6 @@ fun PlanScreen(
             },
         )
     }
-}
-
-/**
- * Lo que se sabe de los IV de una cría, para Tus Pokémon: lo que dicen sus stats (de cuánto a cuánto), y "vale" (el
- * rango que pides) o "no vale" (lo de fuera), contando lo marcado a mano.
- */
-internal fun childRanges(c: NewChild, target: BreedTarget, reads: Map<Int, StatRead> = emptyMap()): Map<Int, IntRange> {
-    val out = HashMap<Int, IntRange>()
-    for (s in target.ivs.indices) {
-        val r = target.ivs[s]
-        if (r.any) continue
-        val read = reads[s]
-        val ok = read?.good ?: c.good[s]
-        var lo = read?.min ?: 0
-        var hi = read?.max ?: 31
-        when (ok) {
-            true -> {
-                lo = maxOf(lo, r.min)
-                hi = minOf(hi, r.max)
-            }
-            false -> if (r.min <= 0) lo = maxOf(lo, r.max + 1) else hi = minOf(hi, r.min - 1)
-            null -> {}
-        }
-        if ((ok != null || read?.min != null) && lo <= hi) out[s] = lo..hi
-    }
-    return out
 }
 
 /**
@@ -560,6 +534,25 @@ internal fun NewChildForm(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+            }
+        }
+    }
+    // Lo que se apunta si te la quedas (0.21.3, suyo: "no se les pasa bien toda la info, los IV, márgenes"): lo
+    // mismo que luego sale en su ficha de Tus Pokémon.
+    if (verdict.kind != VerdictKind.NEED_INFO) {
+        Surface(Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Si te la quedas, se apunta así", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    value.nature?.let { NatureChip(it) }
+                }
+                IvCells((0 until 6).map { verdict.ivRanges[it] ?: 0..31 }, value.nature, Modifier.padding(top = 6.dp))
+                Text(
+                    "En Tus Pokémon, recién nacida (nivel 1), con sus movimientos huevo.",
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

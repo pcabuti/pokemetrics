@@ -1609,9 +1609,25 @@ class CapturasTest {
         vm.addMine(536, 'F', Nature.QUIRKY, null, null, emptyList(), false)
         vm.addMine(618, 'M', null, null, null, emptyList(), false)
         vm.addMine(607, null, null, null, null, emptyList(), false)
+        // Una cría de «Cría nueva» (0.21.3): su naturaleza y sus IV, de un vistazo.
+        vm.addChild(597, 'F', Nature.SASSY, null, mapOf(0 to 12..30, 1 to 31..31, 2 to 0..17, 3 to 0..30, 4 to 31..31, 5 to 5..30), emptyList(), null)
         vm.setGameTab(GameTab.MINE)
         screen { GameScreen(vm, {}, {}, {}) }
         shot("130-partida-mis-pokemon")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun criaEnTusPokemon() {
+        // Suyo, 0.21.3: "las crías que pongo en «Cría nueva»... no se les pasa bien toda la info, los IV, márgenes".
+        // Su página: en Stats, lo que se sabe (no un 31 que no es); en Para criar, los seis de un vistazo.
+        val vm = vm()
+        val id = vm.addChild(597, 'F', Nature.SASSY, null,
+            mapOf(0 to 12..30, 1 to 31..31, 2 to 0..17, 3 to 0..30, 4 to 31..31, 5 to 5..30), emptyList(), null)
+        screen { BuildScreen(vm, id, {}, {}, {}, {}, {}, {}) }
+        shot("203-cria-en-tus-pokemon")
+        scrollToItem(4)
+        shot("204-cria-stats")
     }
 
     @Test

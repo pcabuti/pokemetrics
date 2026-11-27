@@ -615,14 +615,28 @@ private fun MineRow(
     onDelete: () -> Unit,
 ) {
     RowShell(b, dex, mon, onOpen, menu = listOf("Duplicar" to onDuplicate, "Pasar a builds" to onToBuild, "Borrar" to onDelete)) {
-        Text(
-            if (mon == null) "No está en $contextName" else summary(b, dex, mon) + if (b.pokerus) " · Pokérus" else "",
-            style = MaterialTheme.typography.bodySmall,
-            color = if (mon == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        // La naturaleza y sus IV, de un vistazo (0.21.3, suyo: "algo muy visual que me diga los IV que tiene a 31 y
+        // la naturaleza desde la ficha, sin tener que entrar").
+        val modern = mon != null && mon.gen >= 3
+        val nature = b.nature?.takeIf { modern }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            nature?.let {
+                NatureChip(it)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                if (mon == null) "No está en $contextName" else summary(b, dex, mon, withNature = nature == null) + if (b.pokerus) " · Pokérus" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (mon == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        b.ivKnowledge?.takeIf { modern }?.let { known ->
+            IvCells(known, nature, Modifier.padding(top = 4.dp))
+        }
+        // Los EVs, si los entrena (una cría recién nacida no: 0 de 510 sería ruido).
+        if (b.evTotal > 0 || b.evGoal != null || b.evLog.isNotEmpty() || b.ivKnowledge == null) Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             EvStrip(b.evs, b.evGoal, Modifier.weight(1f).height(6.dp))
             Spacer(Modifier.width(8.dp))
             val goal = b.evGoal

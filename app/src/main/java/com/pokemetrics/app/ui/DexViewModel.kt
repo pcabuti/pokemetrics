@@ -803,13 +803,11 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         removeId: Long?,
     ): Long {
         val id = addMine(mon, gender, nature, ability, null, moves, false)
-        if (ranges.isNotEmpty()) {
-            updateBuild(id) {
-                it.copy(
-                    ivLow = (0 until 6).map { s -> ranges[s]?.first ?: 0 },
-                    ivHigh = (0 until 6).map { s -> ranges[s]?.last ?: Build.MAX_IV },
-                )
-            }
+        // Recién nacida (0.21.3: antes, a nivel 5) y con todo lo que se sabe de sus seis IV: los exactos, como sus
+        // IV (y si se saben los seis, son los de verdad); los demás, entre qué valores.
+        val (ivs, low, high) = Build.childIvs(ranges)
+        updateBuild(id) {
+            it.copy(level = 1, ivs = ivs, ivsKnown = low == null && ranges.isNotEmpty(), ivLow = low, ivHigh = high)
         }
         removeId?.let { deleteBuild(it) }
         return id
