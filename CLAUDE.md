@@ -1423,7 +1423,9 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.21.1** (`versionCode` 60; ARREGLO). Su queja (en castellano, con
+- Versión **0.21.1** (`versionCode` 61; se publicó antes como 60 y se rehízo
+  tras mirar las capturas: la naturaleza al lado de todas sus filas, que van
+  seguidas; ARREGLO). Su queja (en castellano, con
   captura de su guardería: Huraña At+DfE con el Brazal Recio, Grosero DfE con
   la Piedra Eterna y Drenadoras): por qué no le valía un Grosero con At y DfE,
   ni uno con PS y Df, y que la lista de lo que sirve fuera más visual (ver "LO

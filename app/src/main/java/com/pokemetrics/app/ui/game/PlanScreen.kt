@@ -1631,52 +1631,55 @@ private fun UsefulTable(u: UsefulChild, fg: androidx.compose.ui.graphics.Color, 
                         .background(fg.copy(alpha = 0.15f)),
                 )
             }
-            block.rows.forEachIndexed { ri, row ->
-                Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (anyNature) {
-                        Column(Modifier.width(labelWidth).padding(end = 4.dp)) {
-                            if (ri == 0) {
-                                Text(
-                                    block.nature.orEmpty(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (block.natureGood) FontWeight.Bold else FontWeight.Normal,
-                                    color = fg,
-                                    maxLines = 2,
-                                )
-                                if (!compact) {
-                                    Text(
-                                        BreedPlanner.pctText(block.chance * 100),
-                                        style = MaterialTheme.typography.labelSmall.tabular(),
-                                        color = fg.copy(alpha = 0.75f),
-                                    )
-                                }
-                            }
+            // La naturaleza a la izquierda, junto a todas sus filas: las filas, seguidas y a la misma distancia.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                if (anyNature) {
+                    Column(Modifier.width(labelWidth).padding(top = 5.dp, end = 4.dp)) {
+                        Text(
+                            block.nature.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (block.natureGood) FontWeight.Bold else FontWeight.Normal,
+                            color = fg,
+                            maxLines = 2,
+                        )
+                        if (!compact) {
+                            Text(
+                                BreedPlanner.pctText(block.chance * 100),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = fg.copy(alpha = 0.75f),
+                            )
                         }
                     }
-                    if (row.isEmpty() || u.columns.isEmpty()) {
-                        Text(
-                            "Nada más: con eso basta",
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = fg,
-                        )
-                    } else {
-                        u.columns.forEachIndexed { ci, col ->
-                            Box(Modifier.weight(1f).height(24.dp), contentAlignment = Alignment.Center) {
-                                if (ci in row) {
-                                    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
-                                        Text(
-                                            col.want,
-                                            Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                            style = MaterialTheme.typography.labelMedium.tabular(),
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            maxLines = 1,
-                                        )
+                }
+                Column(Modifier.weight(1f)) {
+                    block.rows.forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (row.isEmpty() || u.columns.isEmpty()) {
+                                Text(
+                                    "Nada más: con eso basta",
+                                    Modifier.weight(1f).padding(vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = fg,
+                                )
+                            } else {
+                                u.columns.forEachIndexed { ci, col ->
+                                    Box(Modifier.weight(1f).height(24.dp), contentAlignment = Alignment.Center) {
+                                        if (ci in row) {
+                                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
+                                                Text(
+                                                    col.want,
+                                                    Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        } else {
+                                            Box(Modifier.size(5.dp).clip(CircleShape).background(fg.copy(alpha = 0.3f)))
+                                        }
                                     }
-                                } else {
-                                    Box(Modifier.size(5.dp).clip(CircleShape).background(fg.copy(alpha = 0.3f)))
                                 }
                             }
                         }
