@@ -78,9 +78,13 @@ enum class SlotKind { FEMALE, MALE, DITTO, GENDERLESS }
 data class SlotInfo(val kind: SlotKind, val species: Int, val otherOt: Boolean)
 
 class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
-    private companion object {
+    companion object {
         /** Basta con una diezmilésima: son estimaciones de horas. */
-        const val TOLERANCE = 1e-5
+        private const val TOLERANCE = 1e-5
+
+        /** Lo mínimo que tiene que ahorrar una cría para que compense cambiarla por un padre ([worth]). */
+        const val MIN_GAIN_SECONDS = 60.0
+        const val MIN_GAIN_SHARE = 0.005
     }
 
     private val k = p.k
@@ -433,16 +437,27 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         return out
     }
 
-    /** Qué hacer con una cría (máscara [cm], sexo [g], naturaleza buena [cn]): 0 cambiar F, 1 cambiar M, -1 nada. */
-    fun decide(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int): Int {
+    /**
+     * Si cambiar a un padre por una cría compensa de verdad (0.21.1, suyo: "¿no me quedo exactamente igual?"): con ella
+     * se acaba al menos el 0,5 % antes de lo que queda ([stay]) y no menos de 1 min; menos, casi da igual (lo mismo repartido
+     * de otra forma, una naturaleza que casi no cuenta) y no vale el lío del cambio.
+     */
+    fun worth(stay: Double, v: Double): Boolean =
+        v < Double.MAX_VALUE / 2 && stay - v >= maxOf(MIN_GAIN_SECONDS, MIN_GAIN_SHARE * stay)
+
+    /**
+     * Qué hacer con una cría (máscara [cm], sexo [g], naturaleza buena [cn]): 0 cambiar F, 1 cambiar M, -1 nada. Con
+     * [strict], solo si compensa ([worth]); sin él, el mejor cambio aunque sea de poco (el que cuenta el valor exacto).
+     */
+    fun decide(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int, strict: Boolean = true): Int {
         val n = if (p.trackNature) nat else 0
         val stay = l.v[idx(mf, mm, n)]
         val c = if (p.trackNature) cn else 0
         val f = replaceValue(l, g, mf, mm, n, cm, c, 0)
         val m = replaceValue(l, g, mf, mm, n, cm, c, 1)
         return when {
-            f < stay && f <= m -> 0
-            m < stay -> 1
+            f < stay && f <= m -> if (!strict || worth(stay, f)) 0 else -1
+            m < stay -> if (!strict || worth(stay, m)) 1 else -1
             else -> -1
         }
     }
@@ -546,7 +561,8 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
                 val cn = if (rnd.nextDouble() < natureOk(items.everstone)) 1 else 0
                 t += checkCost(l, mf, mm, nat, items, g, cm, cn)
                 if (cm == p.full && cn == 1 && genderOk(g) && rnd.nextDouble() < p.abilityChance) break
-                when (decide(l, mf, mm, nat, g, cm, cn)) {
+                // La política del valor exacto (con los cambios de poco): así la simulación cuadra con él.
+                when (decide(l, mf, mm, nat, g, cm, cn, strict = false)) {
                     0 -> {
                         mf = cm
                         if (p.trackNature) nat = (cn shl 1) or (nat and 1)

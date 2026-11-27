@@ -410,6 +410,24 @@ banco de ideas.
   (tu Ferroseed). Su At 31 no cuenta: lo tienen todas las crías, por el Brazal
   Recio..."; "que además es Grosera" si ella no lo es); lo mismo en cada fase
   de la receta.
+  LO QUE CASI NO CAMBIA NADA (suyo, 0.21.2, con un Grosero nuevo con At y Df y
+  la Banda Recia en la madre: "¿por qué me dice que es buena una hembra con DfE
+  y Df? ¿No sería lo mismo que lo que tengo ahora, pero intercambiando ataque por
+  defensa?"). Tenía razón en la práctica: el cálculo veía 1 min de 43 h (4 con
+  Grosera), por tener el Brazal Recio para el At y nada para el Df. Ahora una
+  cría solo se queda si compensa de verdad (`IvSolver.worth`: ahorra al menos
+  el 0,5 % de lo que queda y no menos de 1 min; `MIN_GAIN_SHARE`,
+  `MIN_GAIN_SECONDS`): en `decide` (receta, reglas), en el juez de las crías
+  (`Judge.best(strict)`) y en la tabla; el valor exacto y la simulación siguen
+  con el mejor cambio aunque sea de poco (`decide(strict = false)`), así
+  cuadran entre sí. Las que mejoran de poco salen en "Las demás: descártalas"
+  con una nota (`UsefulChild.note`: cuántos huevos, "menos de ≈ 13 min de ≈ 43
+  h"). Al descartarla, el porqué (`nearlyWhy`, `swapText`): "En la madre (tu
+  Ferroseed) cambiarías At 31 por Df 31: entre los dos padres seguiríais
+  teniendo lo mismo (...), solo repartido de otra forma. Casi da igual:
+  acabarías ≈ 1 min antes, de ≈ 43 h"; también cuando no gana nada ("Con ella
+  no acabarías antes"); "Le sumaría Df 31, pero el padre ya lo tiene"; "Solo le
+  daría la naturaleza Grosera, que así casi no cuenta".
   LOS IV COMO RANGO (suyo, 0.21.0, a media ronda: "en los IV que quiero,
   dame un rango, o sea que ponga yo el rango más que ir poniendo botones"):
   en «Lo que quieres», cada stat con "de" y "a" (`IvRow`: dos
@@ -1397,7 +1415,9 @@ banco de ideas.
   `recipeIntro`; en `PlanScreen.kt`, `RecipeCard`, `RecipeStageView`.
   0.21.1: `SureIv`, `UsefulBlock`, `UsefulColumn`; en el planner,
   `Judge.sureMask/usefulSure/sureIv/sureWith`, `groups` por naturaleza; en
-  `PlanScreen.kt`, `SureLine`, `UsefulTable`.
+  `PlanScreen.kt`, `SureLine`, `UsefulTable`. 0.21.2: `IvSolver.worth`,
+  `decide(strict)`, `Judge.best(strict)`, `nearlyWhy`, `swapText`,
+  `UsefulChild.note`.
   0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
   `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
   `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
@@ -1423,6 +1443,13 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.21.2** (`versionCode` 62; ARREGLO). Su pregunta (en castellano,
+  con captura): por qué le valía una hembra con Df y DfE si es lo mismo que su
+  madre cambiando At por Df (ver "LO QUE CASI NO CAMBIA NADA"). Se le explicó:
+  casi es lo mismo (1 min de 43 h), y la app ya no lo da por bueno. De Claude:
+  el umbral de lo que compensa, la nota de las que casi no cambian nada, el
+  porqué al descartar (cambiar uno por otro, sumar lo que el otro ya tiene, la
+  naturaleza que casi no cuenta). Espera que la pruebe.
 - Versión **0.21.1** (`versionCode` 61; se publicó antes como 60 y se rehízo
   tras mirar las capturas: la naturaleza al lado de todas sus filas, que van
   seguidas; ARREGLO). Su queja (en castellano, con
@@ -2006,6 +2033,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
 - 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
+- 0.21.2 — una cría solo se queda si compensa de verdad (0,5 % de lo que
+  queda); las que casi no cambian nada, dichas; al descartar, si solo reparte
+  lo mismo de otra forma.
 - 0.21.1 — "Qué crías te sirven" como tabla: lo que tienen todas por el recio,
   arriba y fuera; por naturaleza, cada combinación que basta, todas; al
   descartar una cría, por qué; el stat del recio, ya bueno en «Cría nueva».

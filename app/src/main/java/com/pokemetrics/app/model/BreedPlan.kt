@@ -274,6 +274,8 @@ data class UsefulChild(
     val blocks: List<UsefulBlock> = emptyList(),
     /** Las columnas de las filas de [blocks]: los stats que pides, sin el que tienen todas. */
     val columns: List<UsefulColumn> = emptyList(),
+    /** Una nota debajo del título (las que se descartan: también las que casi no cambian nada). */
+    val note: String? = null,
 )
 
 /** Una columna de "qué crías te sirven": el stat ("Vel") y lo que pides de él ("≤ 4"). */

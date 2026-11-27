@@ -1148,8 +1148,11 @@ object BreedPlanner {
             /** "de la madre", "del padre", "del Ditto" (de [slotIn]). */
             private fun deSlot(s: String): String = if (s.startsWith("el ")) "del " + s.removePrefix("el ") else "de $s"
 
-            /** Lo mejor con una cría: -1 dejarla, 0 en lugar de F, 1 en lugar de M; y lo que queda antes y después. */
-            fun best(g: Int, cm: Int, cn: Int): Triple<Int, Double, Double> {
+            /**
+             * Lo mejor con una cría: -1 dejarla, 0 en lugar de F, 1 en lugar de M; y lo que queda antes y después. Con
+             * [strict], solo si compensa ([IvSolver.worth]); sin él, el mejor cambio aunque sea de poco.
+             */
+            fun best(g: Int, cm: Int, cn: Int, strict: Boolean = true): Triple<Int, Double, Double> {
                 var stay = 0.0
                 var f = 0.0
                 var m = 0.0
@@ -1169,11 +1172,12 @@ object BreedPlanner {
                         if (v >= Double.MAX_VALUE / 2) mOk = false else m += w * v
                     }
                 }
-                return when {
+                val raw = when {
                     fOk && f < stay - 1e-6 && (!mOk || f <= m) -> Triple(0, stay, f)
                     mOk && m < stay - 1e-6 -> Triple(1, stay, m)
                     else -> Triple(-1, stay, stay)
                 }
+                return if (strict && raw.first >= 0 && !solver.worth(stay, raw.third)) Triple(-1, stay, stay) else raw
             }
 
             /** "de la madre (tu Palpitoad)", "del padre (tu Ferroseed)", "del Ditto". */
@@ -1193,6 +1197,11 @@ object BreedPlanner {
              * se dice ("tu Palpitoad es la única con AtE: sin ella, se perdería").
              */
             private fun discardWhy(g: Int, cm: Int, cn: Int, allKnown: Boolean, nature: Nature? = null): String {
+                // Casi da igual (0.21.1): mejora, pero de tan poco que no compensa el cambio.
+                if (allKnown) {
+                    val raw = best(g, cm, cn, strict = false)
+                    if (raw.first >= 0) return nearlyWhy(raw.first, cm, cn, nature, raw.second, raw.third)
+                }
                 val slot = when (g) {
                     0 -> 0
                     1 -> 1
@@ -1241,7 +1250,51 @@ object BreedPlanner {
                         return first + sureText
                     }
                 }
+                if (allKnown) swapText(slot, cm, cn, nature)?.let { return "$it Con ell${if (g == 0) "a" else "o"} no acabarías antes." }
                 return "No mejora a ninguno de los dos padres: con ell${if (g == 0) "a" else "o"} no acabarías antes."
+            }
+
+            /** Los stats que un padre tiene buenos seguro (en todo lo que puede ser) y si tiene seguro la naturaleza. */
+            private fun sureGood(st: DoubleArray): Int {
+                var m = p.full
+                for (i in st.indices) if (st[i] > 0) m = m and (i shr 1)
+                return m
+            }
+
+            private fun sureNature(st: DoubleArray): Boolean = st.indices.all { st[it] <= 0 || it and 1 == 1 }
+
+            /**
+             * Por qué no compensa una cría que mejora de poco (0.21.1, suyo: "¿no sería lo mismo que lo que tengo ahora,
+             * pero intercambiando ataque por defensa?"): lo que cambia en el padre de su sitio y lo poco que se gana.
+             */
+            private fun nearlyWhy(slot: Int, cm: Int, cn: Int, nature: Nature?, stay: Double, after: Double): String =
+                (swapText(slot, cm, cn, nature) ?: "Mejora a ${who(slot)}, pero de muy poco.") +
+                    " Casi da igual: acabarías ≈ ${fmtSeconds(stay - after)} antes, de ≈ ${fmtSeconds(stay)}. Para tan poco, no compensa el cambio."
+
+            /**
+             * Lo que cambiaría en el padre de su sitio si se queda la cría, cuando entre los dos seguirían teniendo lo
+             * mismo: "En la madre cambiarías At 31 por Df 31: entre los dos padres seguiríais teniendo lo mismo...".
+             */
+            private fun swapText(slot: Int, cm: Int, cn: Int, nature: Nature?): String? {
+                val ps = if (slot == 0) sf else sm
+                val os = if (slot == 0) sm else sf
+                val pg = sureGood(ps)
+                val og = sureGood(os)
+                val lost = pg and cm.inv() and p.full
+                val gained = cm and pg.inv() and p.full
+                val natureMatters = target.natures.isNotEmpty() && p.trackNature
+                val natGain = natureMatters && cn == 1 && !sureNature(ps)
+                fun chips(mask: Int) = joinAnd((0 until p.k).filter { (mask shr it) and 1 == 1 }.map { statChip(it) })
+                val w = who(slot)
+                val nat = if (natGain) " (y tendría la naturaleza ${nature?.label ?: shortNatures()})" else ""
+                val sameUnion = (pg or og) == (cm or og)
+                return when {
+                    sameUnion && lost != 0 && gained != 0 ->
+                        "En ${w} cambiarías ${chips(lost)} por ${chips(gained)}$nat: entre los dos padres seguiríais teniendo lo mismo (${chips(pg or og)}), solo repartido de otra forma."
+                    sameUnion && gained != 0 -> "Le sumaría a $w ${chips(gained)}$nat, pero ${who(1 - slot)} ya lo tiene."
+                    gained == 0 && natGain -> "Solo le daría a $w la naturaleza ${nature?.label ?: shortNatures()}, que así casi no cuenta."
+                    else -> null
+                }
             }
 
             /**
@@ -1282,6 +1335,8 @@ object BreedPlanner {
                 val ab = abilityChance()
                 var pFinal = 0.0
                 var pDiscard = 0.0
+                var pNearly = 0.0
+                var stayAll = 0.0
                 val keepP = DoubleArray(2)
                 val keepPn = Array(2) { DoubleArray(2) }
                 val keepSets = Array(2) { HashSet<Int>() }
@@ -1299,7 +1354,10 @@ object BreedPlanner {
                         prob *= 1 - ab
                         if (prob <= 1e-15) continue
                     }
-                    val a = best(g, cm, cn).first
+                    val raw = best(g, cm, cn, strict = false)
+                    stayAll = raw.second
+                    val a = if (raw.first >= 0 && solver.worth(raw.second, raw.third)) raw.first else -1
+                    if (raw.first >= 0 && a < 0) pNearly += prob
                     if (a < 0) pDiscard += prob
                     else {
                         keepP[a] += prob
@@ -1312,7 +1370,13 @@ object BreedPlanner {
                     val par = if (slot == 0) c.f else c.m
                     "En lugar " + ofSlot(slot, c) + (par.owned?.let { " (tu ${it.label})" } ?: "")
                 }
-                return groups(pFinal, keepP, keepPn, keepSets, keepG, pDiscard, titles, sureMask)
+                // Las que casi no cambian nada, dichas (0.21.1): no salen arriba, pero que se sepa que se han mirado.
+                val nearly = if (pNearly < 1e-4) null else {
+                    val min = maxOf(IvSolver.MIN_GAIN_SECONDS, IvSolver.MIN_GAIN_SHARE * stayAll)
+                    "Incluye las que casi no cambian nada (${pctText(pNearly * 100)} de los huevos): te ahorrarían menos de ≈ ${fmtSeconds(min)} " +
+                        "de ≈ ${fmtSeconds(stayAll)}, y no compensa el cambio."
+                }
+                return groups(pFinal, keepP, keepPn, keepSets, keepG, pDiscard, titles, sureMask, nearly)
             }
 
             /**
@@ -1506,7 +1570,7 @@ object BreedPlanner {
              */
             private fun groups(
                 pFinal: Double, keepP: DoubleArray, keepPn: Array<DoubleArray>, keepSets: Array<HashSet<Int>>, keepG: IntArray,
-                pDiscard: Double, titles: List<String>, sure: Int,
+                pDiscard: Double, titles: List<String>, sure: Int, nearly: String? = null,
             ): List<UsefulChild> {
                 val K = p.masks
                 val ab = abilityChance()
@@ -1557,7 +1621,7 @@ object BreedPlanner {
                     }
                     out += UsefulChild(VerdictKind.KEEP, titles[slot], lead, keepP[slot], blocks = blocks, columns = columns)
                 }
-                out += UsefulChild(VerdictKind.DISCARD, "Las demás: descártalas", null, pDiscard)
+                out += UsefulChild(VerdictKind.DISCARD, "Las demás: descártalas", null, pDiscard, note = nearly)
                 return out
             }
 

@@ -1598,6 +1598,9 @@ internal fun UsefulRow(u: UsefulChild, compact: Boolean = false) {
                 }
             }
             if (u.blocks.isNotEmpty()) UsefulTable(u, fg, compact)
+            u.note?.let {
+                Text(it, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = fg)
+            }
         }
     }
 }

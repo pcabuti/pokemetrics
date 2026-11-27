@@ -2202,6 +2202,75 @@ class CapturasTest {
 
     @Test
     @Config(qualifiers = TALL)
+    fun criaQueSoloReparte() {
+        // Suyo, 0.21.1: "¿por qué me dice que es buena una hembra con DfE y Df? ¿No sería lo mismo que lo que tengo
+        // ahora, pero intercambiando ataque por defensa?". Su guardería después: la Huraña con At y DfE (con la Banda
+        // Recia) y un Grosero nuevo con At y Df (con la Piedra Eterna); tiene también el Brazal Recio.
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
+        waitRoutes(vm, 598)
+        val seed = vm.dex.value!!.moves.first { it.k == "leech-seed" }.id
+        val mom = vm.addChild(597, 'F', Nature.LONELY, null, mapOf(0 to 12..30, 1 to 31..31, 2 to 0..17, 4 to 31..31, 5 to 0..30), emptyList(), null)
+        val dad = vm.addChild(597, 'M', Nature.SASSY, null, mapOf(0 to 12..30, 1 to 31..31, 2 to 31..31, 4 to 0..27, 5 to 0..30), listOf(seed), null)
+        vm.toggleBreedItem("white", "everstone")
+        vm.toggleBreedItem("white", "power-bracer")
+        vm.toggleBreedItem("white", "power-band")
+        val id = vm.newPlan(598)
+        vm.updatePlan(id) {
+            it.copy(
+                natures = setOf(Nature.RELAXED, Nature.SASSY),
+                ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                    l[0] = IvRange.PERFECT
+                    l[1] = IvRange.PERFECT
+                    l[2] = IvRange.PERFECT
+                    l[4] = IvRange.PERFECT
+                    l[5] = IvRange(0, 4)
+                },
+                moves = listOf(seed),
+                daycare = listOf(mom, dad),
+            )
+        }
+        val target = vm.plans.value.first { it.id == id }.target
+        val ferroseed = vm.mons.value.first { it.id == 597 }
+        val judge = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.ChildJudge?>(null)
+        val useful = androidx.compose.runtime.mutableStateOf<List<com.pokemetrics.app.model.UsefulChild>>(emptyList())
+        val sure = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.SureIv?>(null)
+        val child = com.pokemetrics.app.model.NewChild('F', Nature.HARDY, null, mapOf(0 to false, 1 to false, 2 to true, 4 to true, 5 to false))
+        screen {
+            val j = judge.value
+            if (j == null) {
+                PlanScreen(vm, id, {}, {}, {})
+            } else {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+                        NewChildForm(child, ferroseed, target, j.verdict(child), false, {}, {}, useful.value, hasJudge = true, sure = sure.value)
+                    }
+                }
+            }
+        }
+        val end = System.currentTimeMillis() + 240_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val r = vm.planResult.value?.second
+            if (r?.target == target && r.judge != null && !vm.planBusy.value) break
+            Thread.sleep(50)
+        }
+        val plan = vm.planResult.value!!.second
+        check(plan.judge != null) { "El plan tendría que poder juzgar las crías" }
+        val breedAt = plan.best!!.steps.indexOfFirst { it.kind == com.pokemetrics.app.model.StepKind.BREED }
+        scrollToItem(3 + (if (plan.asks.isNotEmpty()) 1 else 0) + breedAt)
+        compose.onAllNodesWithText("Qué crías te sirven").onFirst().performScrollTo()
+        compose.waitForIdle()
+        shot("201-que-crias-te-sirven-2")
+        useful.value = plan.best!!.breed!!.useful
+        sure.value = plan.best!!.breed!!.usefulSure
+        judge.value = plan.judge
+        compose.waitForIdle()
+        shot("202-cria-que-solo-reparte")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
     fun apuntarUnoTuyo() {
         val vm = vm()
         val mons = vm.mons.value

@@ -542,17 +542,18 @@ class BreedPlannerTest {
         val male = b.useful.single { it.kind == VerdictKind.KEEP && it.lead == "Macho" }
         assertTrue(male.columns.none { it.name == "At" })
         fun rows(block: UsefulBlock) = block.rows.map { r -> r.map { male.columns[it].name } }.toSet()
-        val good = male.blocks.single { it.natureGood }
-        val other = male.blocks.single { !it.natureGood }
-        assertEquals("Plácida o Grosera", good.nature)
-        assertTrue(rows(good).toString(), listOf("PS") in rows(good) && listOf("Df") in rows(good) && listOf("DfE", "Vel") in rows(good))
-        assertEquals(setOf(listOf("PS"), listOf("Df")), rows(other))
-        assertEquals(male.chance, male.blocks.sumOf { it.chance }, 1e-9)
+        // Un macho con PS o con Df, sea cual sea su naturaleza. Lo que mejora de poco (0.21.1: DfE y Vel con la
+        // naturaleza buena, una naturaleza que casi no cuenta) no sale: se dice abajo, en las que se descartan.
+        val any = male.blocks.single()
+        assertEquals("Cualquier naturaleza", any.nature)
+        assertEquals(setOf(listOf("PS"), listOf("Df")), rows(any))
+        assertEquals(male.chance, any.chance, 1e-9)
+        assertTrue(b.useful.last().note.toString(), b.useful.last().note!!.startsWith("Incluye las que casi no cambian nada"))
         // Todas las que sirven salen: ninguna fila se corta, y cualquiera con más de una fila también vale.
         val j = p.judge!!
         for (g in listOf('F', 'M')) for (nature in listOf(Nature.SASSY, Nature.HARDY)) {
             val u = b.useful.single { it.kind == VerdictKind.KEEP && it.lead == (if (g == 'F') "Hembra" else "Macho") }
-            val block = u.blocks.single { it.natureGood == (nature == Nature.SASSY) }
+            val block = u.blocks.singleOrNull { it.nature == "Cualquier naturaleza" } ?: u.blocks.single { it.natureGood == (nature == Nature.SASSY) }
             val stats = u.columns.map { c -> listOf("PS", "At", "Df", "AtE", "DfE", "Vel").indexOf(c.name) }
             for (mask in 0 until (1 shl stats.size)) {
                 val has = stats.indices.filter { (mask shr it) and 1 == 1 }
@@ -576,6 +577,22 @@ class BreedPlannerTest {
         assertTrue(at.possible!!.startsWith("Seguro con el Brazal Recio"))
         // En la receta, cada fase dice lo suyo.
         assertTrue(b.recipe.first().sure != null)
+
+        // Su segundo caso (0.21.1: "¿no sería lo mismo que lo que tengo ahora, pero intercambiando ataque por defensa?"):
+        // un padre Grosero nuevo con At y Df 31, la Banda Recia en la madre. Una hembra con Df y DfE (sin At) solo
+        // reparte de otra forma lo mismo: se descarta, y se dice por qué.
+        val m2 = m.copy(ivRanges = listOf(12..30, 31..31, 31..31, 0..31, 0..27, 0..30))
+        val p2 = BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, t, listOf(f, m2),
+            setOf(BreedItems.EVERSTONE, "power-bracer", "power-band"), Progress.FINISHED, BreedTimes(), 11, true, 40))
+        assertEquals("DfE 31", p2.best!!.breed!!.usefulSure!!.chip)
+        for (nature in listOf(Nature.HARDY, Nature.SASSY)) {
+            val swap = p2.judge!!.verdict(NewChild('F', nature, null, mapOf(0 to false, 1 to false, 2 to true, 4 to true, 5 to false)))
+            assertEquals(VerdictKind.DISCARD, swap.kind)
+            assertTrue(swap.lines.toString(), swap.lines.single().startsWith("En la madre (tu Ferroseed) cambiarías At 31 por Df 31"))
+            assertTrue(swap.lines.toString(), "solo repartido de otra forma" in swap.lines.single())
+        }
+        val her = p2.best!!.breed!!.useful.single { it.kind == VerdictKind.KEEP && it.lead == "Hembra" }
+        assertTrue(her.blocks.none { bl -> bl.rows.any { r -> r.map { her.columns[it].name } == listOf("Df") } })
     }
 
     @Test
