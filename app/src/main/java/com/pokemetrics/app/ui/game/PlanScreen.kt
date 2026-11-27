@@ -72,6 +72,7 @@ import com.pokemetrics.app.model.ChildVerdict
 import com.pokemetrics.app.model.NewChild
 import com.pokemetrics.app.model.VerdictKind
 import com.pokemetrics.app.model.UsefulChild
+import com.pokemetrics.app.model.SureIv
 import com.pokemetrics.app.model.RecipeStage
 import com.pokemetrics.app.model.RecipeParent
 import com.pokemetrics.app.model.StatRead
@@ -332,6 +333,7 @@ fun PlanScreen(
             target = judged,
             judge = judge,
             useful = plan?.best?.breed?.useful.orEmpty(),
+            sure = plan?.best?.breed?.usefulSure,
             hasJudge = game == GameContext.WHITE,
             candies = game?.let { candies[it] },
             onCandies = { n -> game?.let { vm.setRareCandies(it, n) } },
@@ -415,6 +417,7 @@ internal fun NewChildDialog(
     target: BreedTarget,
     judge: ChildJudge,
     useful: List<UsefulChild>,
+    sure: SureIv?,
     hasJudge: Boolean,
     candies: Int?,
     onCandies: (Int?) -> Unit,
@@ -429,7 +432,7 @@ internal fun NewChildDialog(
         title = { Text("Cría nueva") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                NewChildForm(value, child, target, verdict, removeOld, { value = it }, { removeOld = it }, useful, hasJudge, candies, onCandies)
+                NewChildForm(value, child, target, verdict, removeOld, { value = it }, { removeOld = it }, useful, hasJudge, candies, onCandies, sure)
             }
         },
         confirmButton = {
@@ -459,6 +462,7 @@ internal fun NewChildForm(
     hasJudge: Boolean = false,
     candies: Int? = null,
     onCandies: ((Int?) -> Unit)? = null,
+    sure: SureIv? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         PokeImage(Sprites.icon(child.id, child.gen), Modifier.size(40.dp))
@@ -469,6 +473,7 @@ internal fun NewChildForm(
     val serves = useful.filter { it.kind != VerdictKind.DISCARD }
     if (serves.isNotEmpty()) {
         FieldLabel("Te sirve si es")
+        sure?.let { SureLine(it, Modifier.padding(bottom = 4.dp)) }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { serves.forEach { UsefulRow(it, compact = true) } }
     }
     if (child.genderRate in 1..7) {
@@ -1373,6 +1378,7 @@ internal fun BreedBody(b: BreedDetail) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        b.usefulSure?.let { SureLine(it, Modifier.padding(top = 6.dp)) }
         Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             b.useful.forEach { UsefulRow(it) }
         }
@@ -1473,6 +1479,7 @@ private fun RecipeStageView(n: Int, st: RecipeStage, expanded: Boolean, onToggle
                 Text(if (expanded) "Ocultar" else "Qué crías sirven y cómo mirarlas", style = MaterialTheme.typography.labelLarge)
             }
             if (expanded) {
+                st.sure?.let { SureLine(it, Modifier.padding(bottom = 6.dp)) }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { st.wants.forEach { UsefulRow(it) } }
                 if (st.checks.isNotEmpty()) {
                     Text("Cómo mirarlas", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
@@ -1519,7 +1526,33 @@ internal fun chanceLabel(p: Double): Pair<String, String?> {
     return main to sub
 }
 
-/** Una cría que sirve (o las que no): qué hacer, con qué (cada forma, unas fichas) y cuánto sale. */
+/**
+ * Lo que tienen todas las crías (0.21.1, suyo: "se asume DfE, porque la madre lleva el recio"): la ficha del stat y
+ * por qué no sale en las filas de abajo.
+ */
+@Composable
+internal fun SureLine(sure: SureIv, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
+            Text(
+                "✓ ${sure.chip}",
+                Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(sure.text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * Una cría que sirve (o las que no): qué hacer y cuánto sale. La buena, con lo que tiene; las que mejoran a un padre
+ * (0.21.1, suyo: "algo más visual... con naturaleza favorable, las combinaciones de IVs que pueden servir, y luego
+ * sin naturaleza"), una tabla: por naturaleza, una fila por combinación que basta, con sus stats marcados en columnas.
+ */
 @Composable
 internal fun UsefulRow(u: UsefulChild, compact: Boolean = false) {
     val (bg, fg) = when (u.kind) {
@@ -1545,17 +1578,16 @@ internal fun UsefulRow(u: UsefulChild, compact: Boolean = false) {
                     }
                 }
             }
-            if (u.options.isNotEmpty()) {
+            if (u.chips.isNotEmpty()) {
                 FlowRow(
                     Modifier.padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    u.options.forEachIndexed { i, chips ->
-                        if (i > 0) Text("o", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium, color = fg)
+                    u.chips.forEach { chip ->
                         Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
                             Text(
-                                chips.joinToString(" · "),
+                                chip,
                                 Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
@@ -1563,10 +1595,101 @@ internal fun UsefulRow(u: UsefulChild, compact: Boolean = false) {
                             )
                         }
                     }
-                    if (u.more) Text("u otras", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium, color = fg)
+                }
+            }
+            if (u.blocks.isNotEmpty()) UsefulTable(u, fg, compact)
+        }
+    }
+}
+
+/** La tabla de las que mejoran a un padre: cabecera con los stats; por naturaleza, sus filas. */
+@Composable
+private fun UsefulTable(u: UsefulChild, fg: androidx.compose.ui.graphics.Color, compact: Boolean) {
+    val labelWidth = 104.dp
+    val anyNature = u.blocks.any { it.nature != null }
+    Column(Modifier.padding(top = 6.dp)) {
+        if (u.columns.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                if (anyNature) Spacer(Modifier.width(labelWidth))
+                u.columns.forEach { col ->
+                    Text(
+                        col.name,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = fg.copy(alpha = 0.8f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
                 }
             }
         }
+        u.blocks.forEachIndexed { bi, block ->
+            if (bi > 0) {
+                Box(
+                    Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp)
+                        .background(fg.copy(alpha = 0.15f)),
+                )
+            }
+            block.rows.forEachIndexed { ri, row ->
+                Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (anyNature) {
+                        Column(Modifier.width(labelWidth).padding(end = 4.dp)) {
+                            if (ri == 0) {
+                                Text(
+                                    block.nature.orEmpty(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (block.natureGood) FontWeight.Bold else FontWeight.Normal,
+                                    color = fg,
+                                    maxLines = 2,
+                                )
+                                if (!compact) {
+                                    Text(
+                                        BreedPlanner.pctText(block.chance * 100),
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        color = fg.copy(alpha = 0.75f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (row.isEmpty() || u.columns.isEmpty()) {
+                        Text(
+                            "Nada más: con eso basta",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = fg,
+                        )
+                    } else {
+                        u.columns.forEachIndexed { ci, col ->
+                            Box(Modifier.weight(1f).height(24.dp), contentAlignment = Alignment.Center) {
+                                if (ci in row) {
+                                    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
+                                        Text(
+                                            col.want,
+                                            Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                            style = MaterialTheme.typography.labelMedium.tabular(),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                } else {
+                                    Box(Modifier.size(5.dp).clip(CircleShape).background(fg.copy(alpha = 0.3f)))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            "Basta con una fila; si tiene más de lo de arriba, también vale.",
+            Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = fg.copy(alpha = 0.8f),
+        )
     }
 }
 

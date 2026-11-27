@@ -386,6 +386,30 @@ banco de ideas.
   siempre contra qué pareja (`ChildVerdict.against`: "Con los de la
   guardería: ..." / "Con la pareja del plan: ..."). En la receta, lo que no es
   tuyo lleva "(por conseguir)". De paso: "en lugar del padre" (no "de el").
+  LO QUE TIENEN TODAS Y LA TABLA DE LAS QUE SIRVEN (suyo, 0.21.1: "¿por qué no
+  me contempla un padre Grosero con DfE 31 y At 31? ¿O uno con PS y Df?... no me
+  gusta esa forma de mostrar... algo más visual: se asume DfE porque la madre
+  lleva el recio; con naturaleza favorable, las combinaciones que sirven, y luego
+  sin naturaleza... y que muestre todas las opciones que mejoran de verdad"). No
+  era un fallo del cálculo: con el Brazal Recio en su madre (At 31), TODAS las
+  crías tienen At 31, así que un Grosero con At y DfE es lo mismo que su padre;
+  y "PS · At" quería decir "con PS basta" (un macho con PS, o con Df, ya sirve).
+  Ahora: lo que tienen todas (`SureIv`, `BreedDetail.usefulSure`,
+  `RecipeStage.sure`, `Judge.sureMask`: el `certainMask` del recio en todos los
+  estados posibles de los padres) va arriba en una línea ("✓ At 31: lo tienen
+  todas... por eso no sale abajo ni cuenta como mejora") y sale de las filas; en
+  lugar de cada padre, una tabla (`UsefulTable`): columnas = los stats que pides
+  (sin el seguro), por naturaleza (`UsefulBlock`: la buena, "Otra naturaleza", o
+  "Cualquier naturaleza" si da igual) una fila por combinación mínima, con su %;
+  "Nada más: con eso basta"; "Basta con una fila; con más, también vale". Todas
+  las filas (antes, 4 y "u otras"). Comprobado en `whatServesWithThePowerItem`:
+  cada combinación posible de cada sexo y naturaleza, la tabla dice lo mismo que
+  «Cría nueva». De Claude: en «Cría nueva», el stat del recio se da por bueno
+  sin marcarlo ("Seguro con el Brazal Recio de la madre"); al descartar una que
+  no aporta, el porqué ("Lo que tiene (Grosera y DfE 31) ya lo tiene el padre
+  (tu Ferroseed). Su At 31 no cuenta: lo tienen todas las crías, por el Brazal
+  Recio..."; "que además es Grosera" si ella no lo es); lo mismo en cada fase
+  de la receta.
   LOS IV COMO RANGO (suyo, 0.21.0, a media ronda: "en los IV que quiero,
   dame un rango, o sea que ponga yo el rango más que ir poniendo botones"):
   en «Lo que quieres», cada stat con "de" y "a" (`IvRow`: dos
@@ -1371,6 +1395,9 @@ banco de ideas.
   0.21.0: `IvProblem.judgeMask/levelSeconds`, `IvSolver.checkCost`; en el
   planner, `LevelRead`, `levelRead`, `judgeNow`, `Judge.recipe`, `groups`,
   `recipeIntro`; en `PlanScreen.kt`, `RecipeCard`, `RecipeStageView`.
+  0.21.1: `SureIv`, `UsefulBlock`, `UsefulColumn`; en el planner,
+  `Judge.sureMask/usefulSure/sureIv/sureWith`, `groups` por naturaleza; en
+  `PlanScreen.kt`, `SureLine`, `UsefulTable`.
   0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
   `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
   `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
@@ -1396,6 +1423,14 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.21.1** (`versionCode` 60; ARREGLO). Su queja (en castellano, con
+  captura de su guardería: Huraña At+DfE con el Brazal Recio, Grosero DfE con
+  la Piedra Eterna y Drenadoras): por qué no le valía un Grosero con At y DfE,
+  ni uno con PS y Df, y que la lista de lo que sirve fuera más visual (ver "LO
+  QUE TIENEN TODAS Y LA TABLA DE LAS QUE SIRVEN"). Se le explicó: el At lo
+  tienen todas por el recio (ese macho = su padre); PS o Df sueltos ya sirven.
+  De Claude: el At seguro sin marcar en «Cría nueva», el porqué al descartar,
+  la tabla también en la receta y en «Cría nueva». Espera que la pruebe.
 - Versión **0.21.0** (`versionCode` 59; se publicó antes como 58 y se rehízo
   con lo de la guardería y los IV como rango, pedidos mientras, y tras mirar
   las capturas: "lo más probable: un macho", "Ningún IV", "(por conseguir)";
@@ -1969,6 +2004,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
 - 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
+- 0.21.1 — "Qué crías te sirven" como tabla: lo que tienen todas por el recio,
+  arriba y fuera; por naturaleza, cada combinación que basta, todas; al
+  descartar una cría, por qué; el stat del recio, ya bueno en «Cría nueva».
 - 0.21.0 — la cría cuenta lo que cuesta mirar cada IV (los 31, el juez; los
   demás, subiendo la cría; lo del recio, seguro) y "Cómo se hará, fase a
   fase": los padres, los objetos, lo más probable y cómo mirar las crías;

@@ -24,6 +24,7 @@ import com.pokemetrics.app.ui.detail.MovesInput
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -2122,6 +2123,81 @@ class CapturasTest {
         judge.value = plan.judge
         compose.waitForIdle()
         shot("197-cria-con-los-de-la-guarderia")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun queCriasTeSirven() {
+        // Suyo, 0.21.1: "¿por qué no me contempla un padre Grosero con DfE 31 y At 31? ¿O uno con PS y Df?... algo
+        // más visual: se asume (el stat) porque la madre lleva el recio; con naturaleza favorable, las combinaciones
+        // que sirven, y luego sin naturaleza". Su guardería: una Huraña con At y DfE 31 (con el Brazal Recio) y un
+        // Grosero con DfE 31 y Drenadoras (con la Piedra Eterna); busca Plácida o Grosera, PS/At/Df/DfE 31 y Vel 0-4.
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
+        waitRoutes(vm, 598)
+        val seed = vm.dex.value!!.moves.first { it.k == "leech-seed" }.id
+        val mom = vm.addChild(597, 'F', Nature.LONELY, null, mapOf(0 to 12..30, 1 to 31..31, 2 to 0..17, 4 to 31..31, 5 to 0..30), emptyList(), null)
+        val dad = vm.addChild(597, 'M', Nature.SASSY, null, mapOf(0 to 12..30, 1 to 0..30, 2 to 0..17, 4 to 31..31, 5 to 0..30), listOf(seed), null)
+        vm.toggleBreedItem("white", "everstone")
+        vm.toggleBreedItem("white", "power-bracer")
+        val id = vm.newPlan(598)
+        vm.updatePlan(id) {
+            it.copy(
+                natures = setOf(Nature.RELAXED, Nature.SASSY),
+                ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                    l[0] = IvRange.PERFECT
+                    l[1] = IvRange.PERFECT
+                    l[2] = IvRange.PERFECT
+                    l[4] = IvRange.PERFECT
+                    l[5] = IvRange(0, 4)
+                },
+                moves = listOf(seed),
+                daycare = listOf(mom, dad),
+            )
+        }
+        val target = vm.plans.value.first { it.id == id }.target
+        val ferroseed = vm.mons.value.first { it.id == 597 }
+        val judge = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.ChildJudge?>(null)
+        val useful = androidx.compose.runtime.mutableStateOf<List<com.pokemetrics.app.model.UsefulChild>>(emptyList())
+        val sure = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.SureIv?>(null)
+        // El suyo: Grosero con At y DfE 31, sin PS, Df ni Vel; y otro del que solo sabe la DfE (el At, seguro).
+        val child = androidx.compose.runtime.mutableStateOf(
+            com.pokemetrics.app.model.NewChild('M', Nature.SASSY, null, mapOf(0 to false, 1 to true, 2 to false, 4 to true, 5 to false)),
+        )
+        screen {
+            val j = judge.value
+            if (j == null) {
+                PlanScreen(vm, id, {}, {}, {})
+            } else {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+                        NewChildForm(child.value, ferroseed, target, j.verdict(child.value), false, {}, {}, useful.value, hasJudge = true, sure = sure.value)
+                    }
+                }
+            }
+        }
+        val end = System.currentTimeMillis() + 240_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val r = vm.planResult.value?.second
+            if (r?.target == target && r.judge != null && !vm.planBusy.value) break
+            Thread.sleep(50)
+        }
+        val plan = vm.planResult.value!!.second
+        check(plan.best?.breed?.usefulSure != null) { "Con el Brazal Recio en la madre, el At tendría que ser seguro" }
+        val breedAt = plan.best!!.steps.indexOfFirst { it.kind == com.pokemetrics.app.model.StepKind.BREED }
+        scrollToItem(3 + (if (plan.asks.isNotEmpty()) 1 else 0) + breedAt)
+        compose.onAllNodesWithText("Qué crías te sirven").onFirst().performScrollTo()
+        compose.waitForIdle()
+        shot("198-que-crias-te-sirven")
+        useful.value = plan.best!!.breed!!.useful
+        sure.value = plan.best!!.breed!!.usefulSure
+        judge.value = plan.judge
+        compose.waitForIdle()
+        shot("199-cria-grosero-at-dfe")
+        child.value = com.pokemetrics.app.model.NewChild('M', Nature.SASSY, null, mapOf(4 to true))
+        compose.waitForIdle()
+        shot("200-cria-at-seguro")
     }
 
     @Test

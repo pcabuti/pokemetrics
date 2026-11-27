@@ -212,6 +212,8 @@ data class BreedDetail(
     val notes: List<String> = emptyList(),
     /** Qué crías te sirven, de cada huevo (0.20.0): la buena, en lugar de quién, y las que no; cada una, cuánto sale. */
     val useful: List<UsefulChild> = emptyList(),
+    /** Lo que tienen todas las crías de [useful] (el stat del recio). */
+    val usefulSure: SureIv? = null,
     /** Si lo de [useful] es de media (sin saber los IV de algún padre): de quién falta saberlo. */
     val usefulNote: String? = null,
     /** Lo que se puede mirar nada más nacer: la característica y los stats a nivel 1. */
@@ -244,6 +246,8 @@ data class RecipeStage(
     val checks: List<String>,
     /** Acaba con la buena. */
     val final: Boolean,
+    /** Lo que tienen todas las crías de esta fase (el stat del recio). */
+    val sure: SureIv? = null,
 )
 
 /** Un padre en una fase: su papel ("Madre"), quién es ("tu Ferroseed", "una cría") y lo que tiene en fichas. */
@@ -251,21 +255,42 @@ data class RecipeParent(val role: String, val who: String, val chips: List<Strin
 
 /**
  * Las crías que te sirven (0.20.0, suyo: "me gustaría que al menos me diera todo lo que puede salir que nos sirva, o
- * sea cualquier cosa con lo que pueda mejorar mi estado actual"): la buena, las que mejoran a un padre (con lo
- * mínimo que tienen que tener: [options], cada una unas fichas, "Plácida", "Df 31") y las demás; cada cuántos huevos.
+ * sea cualquier cosa con lo que pueda mejorar mi estado actual"): la buena, las que mejoran a un padre y las demás;
+ * cada cuántos huevos. Desde la 0.21.1 (suyo: "no me gusta esa forma de mostrar... algo más visual: se asume DfE
+ * porque la madre lleva el recio; con naturaleza favorable, las combinaciones de IVs que pueden servir, y luego sin
+ * naturaleza"), las que mejoran a un padre van por naturaleza ([blocks]), cada una con sus filas de lo mínimo que
+ * tiene que tener, en columnas ([columns]); lo que tienen todas ([SureIv]) no sale.
  */
 data class UsefulChild(
     val kind: VerdictKind,
     val title: String,
     /** "Hembra", "Macho" (en lugar de quién va, por su sexo). */
     val lead: String?,
-    /** Cada forma de servir, en fichas; vale con una. */
-    val options: List<List<String>>,
-    /** Hay más formas que las de [options]. */
-    val more: Boolean,
     /** La probabilidad de cada huevo. */
     val chance: Double,
+    /** La buena: lo que tiene, en fichas. */
+    val chips: List<String> = emptyList(),
+    /** Las que mejoran a un padre: con la naturaleza buena, con otra (o con cualquiera). */
+    val blocks: List<UsefulBlock> = emptyList(),
+    /** Las columnas de las filas de [blocks]: los stats que pides, sin el que tienen todas. */
+    val columns: List<UsefulColumn> = emptyList(),
 )
+
+/** Una columna de "qué crías te sirven": el stat ("Vel") y lo que pides de él ("≤ 4"). */
+data class UsefulColumn(val name: String, val want: String)
+
+/**
+ * Las que sirven con una naturaleza: [nature] "Plácida o Grosera", "Otra naturaleza", "Cualquier naturaleza" (null si
+ * la naturaleza no cuenta); cada fila, las columnas que tiene que tener como mínimo (con más, también vale; vacía:
+ * con la naturaleza basta).
+ */
+data class UsefulBlock(val nature: String?, val natureGood: Boolean, val chance: Double, val rows: List<List<Int>>)
+
+/**
+ * Lo que tienen todas las crías sin mirarlo (0.21.1): el stat del recio, si quien lo lleva lo tiene bueno. [chip]
+ * "At 31"; [text], por qué y que por eso no cuenta como mejora.
+ */
+data class SureIv(val chip: String, val text: String)
 
 /** Lo que el plan saca de un stat de la cría con lo que apuntas (0.20.0). */
 data class StatRead(

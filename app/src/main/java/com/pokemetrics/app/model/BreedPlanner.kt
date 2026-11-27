@@ -1125,6 +1125,29 @@ object BreedPlanner {
                 }
             }
 
+            // Lo que tienen todas las crías (0.21.1): el stat del recio del plan, si quien lo lleva lo tiene bueno seguro.
+            private val planItems: IvSolver.Items? = choices[c]?.let { ch ->
+                if (ch.powerStat >= 0 && ch.powerSlot >= 0) IvSolver.Items(ch.everSlot, ch.powerStat, ch.powerSlot) else null
+            }
+            private val sureMask: Int = planItems?.let { items ->
+                if (pairs.isEmpty()) 0 else pairs.fold(p.full) { acc, t -> acc and solver.certainMask(items, t.first shr 1, t.second shr 1) }
+            } ?: 0
+
+            /** Lo que tienen todas las crías con los objetos del plan (el stat del recio), para "Qué crías te sirven". */
+            fun usefulSure(): SureIv? = planItems?.let { sureIv(sureMask, it.powerStat, ofWho(it.powerSlot)) }
+
+            /** "At 31: lo tienen todas las crías, lo asegura el Brazal Recio de la madre (tu Ferroseed)". */
+            private fun sureIv(mask: Int, powerStat: Int, ofHolder: String): SureIv? {
+                if (mask == 0 || powerStat < 0) return null
+                val j = (0 until p.k).firstOrNull { (mask shr it) and 1 == 1 } ?: return null
+                val item = BreedItems.name(BreedItems.POWER[powerStat])
+                val article = if (item.endsWith("Recia")) "la" else "el"
+                return SureIv(statChip(j), "Lo tienen todas las crías: lo asegura $article $item $ofHolder. Por eso no sale abajo ni cuenta como mejora.")
+            }
+
+            /** "de la madre", "del padre", "del Ditto" (de [slotIn]). */
+            private fun deSlot(s: String): String = if (s.startsWith("el ")) "del " + s.removePrefix("el ") else "de $s"
+
             /** Lo mejor con una cría: -1 dejarla, 0 en lugar de F, 1 en lugar de M; y lo que queda antes y después. */
             fun best(g: Int, cm: Int, cn: Int): Triple<Int, Double, Double> {
                 var stay = 0.0
@@ -1169,7 +1192,7 @@ object BreedPlanner {
              * Por qué no se queda: si en el sitio que podría ocupar está el único que da un stat que ella no tiene,
              * se dice ("tu Palpitoad es la única con AtE: sin ella, se perdería").
              */
-            private fun discardWhy(g: Int, cm: Int, allKnown: Boolean): String {
+            private fun discardWhy(g: Int, cm: Int, cn: Int, allKnown: Boolean, nature: Nature? = null): String {
                 val slot = when (g) {
                     0 -> 0
                     1 -> 1
@@ -1186,6 +1209,36 @@ object BreedPlanner {
                         val who = par.owned?.let { "tu ${it.label}" } ?: slotName(slot, c)
                         val una = if (slot == 0) "la única" else "el único"
                         return "${who.replaceFirstChar { it.uppercase() }} es $una con ${names.joinToString(" y ")} bueno: si ${if (g == 0) "la" else "lo"} cambias por esta cría, se pierde."
+                    }
+                }
+                // Lo mismo que quien está en su sitio (0.21.1, suyo: "¿por qué no me contempla un padre Grosero con DfE 31
+                // y At 31?"): lo que tiene ya lo tiene él, y lo del recio lo tienen todas.
+                if (allKnown) {
+                    val ps = if (slot == 0) sf else sm
+                    var parGood = p.full
+                    var parNat = true
+                    for (i in ps.indices) if (ps[i] > 0) {
+                        parGood = parGood and (i shr 1)
+                        if (i and 1 == 0) parNat = false
+                    }
+                    val natureMatters = target.natures.isNotEmpty() && p.trackNature
+                    val extra = cm and sureMask.inv() and parGood.inv() and p.full
+                    if (extra == 0 && !(natureMatters && cn == 1 && !parNat)) {
+                        val has = buildList {
+                            if (natureMatters && cn == 1) add(nature?.label ?: shortNatures())
+                            for (j in 0 until p.k) if ((cm shr j) and 1 == 1 && (sureMask shr j) and 1 == 0) add(statChip(j))
+                        }
+                        val w = who(slot)
+                        // Y si él tiene la naturaleza y ella no, se dice.
+                        val worse = if (natureMatters && cn == 0 && parNat) ", que además es ${par.owned?.nature?.label ?: shortNatures()}" else ""
+                        val first = if (has.isEmpty()) "No tiene nada que no tenga ya $w$worse." else "Lo que tiene (${joinAnd(has)}) ya lo tiene $w$worse."
+                        val sure = cm and sureMask
+                        val sureText = planItems?.takeIf { sure != 0 }?.let { items ->
+                            val chip = (0 until p.k).filter { (sure shr it) and 1 == 1 }.joinToString(" y ") { statChip(it) }
+                            val item = BreedItems.name(BreedItems.POWER[items.powerStat])
+                            " Su $chip no cuenta: lo tienen todas las crías, por ${if (item.endsWith("Recia")) "la" else "el"} $item ${ofWho(items.powerSlot)}."
+                        } ?: ""
+                        return first + sureText
                     }
                 }
                 return "No mejora a ninguno de los dos padres: con ell${if (g == 0) "a" else "o"} no acabarías antes."
@@ -1230,6 +1283,7 @@ object BreedPlanner {
                 var pFinal = 0.0
                 var pDiscard = 0.0
                 val keepP = DoubleArray(2)
+                val keepPn = Array(2) { DoubleArray(2) }
                 val keepSets = Array(2) { HashSet<Int>() }
                 val keepG = IntArray(2) { -1 }
                 for (g in 0..2) for (cn in 0..1) for (cm in 0 until K) {
@@ -1249,6 +1303,7 @@ object BreedPlanner {
                     if (a < 0) pDiscard += prob
                     else {
                         keepP[a] += prob
+                        keepPn[a][cn] += prob
                         keepSets[a] += cn * K + cm
                         keepG[a] = g
                     }
@@ -1257,7 +1312,7 @@ object BreedPlanner {
                     val par = if (slot == 0) c.f else c.m
                     "En lugar " + ofSlot(slot, c) + (par.owned?.let { " (tu ${it.label})" } ?: "")
                 }
-                return groups(pFinal, keepP, keepSets, keepG, pDiscard, titles)
+                return groups(pFinal, keepP, keepPn, keepSets, keepG, pDiscard, titles, sureMask)
             }
 
             /**
@@ -1294,6 +1349,7 @@ object BreedPlanner {
                     var pDiscard = 0.0
                     var checkPerEgg = 0.0
                     val keepP = DoubleArray(2)
+                    val keepPn = Array(2) { DoubleArray(2) }
                     val keepSets = Array(2) { HashSet<Int>() }
                     val keepG = IntArray(2) { -1 }
                     // Cada cambio posible (sitio, máscara, naturaleza) y lo que sale.
@@ -1322,6 +1378,7 @@ object BreedPlanner {
                                 if (d < 0) pDiscard += prob
                                 else {
                                     keepP[d] += prob
+                                    keepPn[d][cn] += prob
                                     keepSets[d] += cn * K + cm
                                     keepG[d] = g
                                     val key = (d * 2 + (if (p.trackNature) cn else 0)) * K + cm
@@ -1341,7 +1398,8 @@ object BreedPlanner {
                             else -> t
                         }
                     }
-                    val wants = groups(pFinal, keepP, keepSets, keepG, pDiscard, titles).filter { it.kind != VerdictKind.DISCARD }
+                    val sure = solver.certainMask(items, mf, mm)
+                    val wants = groups(pFinal, keepP, keepPn, keepSets, keepG, pDiscard, titles, sure).filter { it.kind != VerdictKind.DISCARD }
                     val top = moves.maxByOrNull { it.value }
                     val final = top == null || pFinal >= top.value
                     val mother = RecipeParent(roleOf(layer.f.kind, true), fWho, parentChips(a))
@@ -1368,7 +1426,8 @@ object BreedPlanner {
                         } else "nuevo padre"
                         "$sex$nature$with → $becomes (${pctOfChange(top.value / pChange)} de las veces)"
                     }
-                    out += RecipeStage(mother, father, itemsText(items, layer), eggs, seconds, wants, likely, checksText(items, mf, mm), final)
+                    out += RecipeStage(mother, father, itemsText(items, layer), eggs, seconds, wants, likely, checksText(items, mf, mm), final,
+                        sureIv(sure, items.powerStat, deSlot(slotIn(layer, maxOf(items.powerSlot, 0)))))
                     if (final) break
                     val key = top!!.key
                     val cm = key % K
@@ -1440,18 +1499,20 @@ object BreedPlanner {
             /** Lo que se busca de un stat: "PS 31", "Vel 0". */
             fun statChip(j: Int): String = "${STAT_NAMES[statIdx[j]]} ${target.ivs[statIdx[j]].label}"
 
-            /** Las crías que sirven, juntas por lo que se hace: la buena, en lugar de cada padre (lo mínimo), las demás. */
+            /**
+             * Las crías que sirven, juntas por lo que se hace: la buena, en lugar de cada padre y las demás. En lugar de
+             * un padre (0.21.1), por naturaleza: con la buena, con otra (o con cualquiera, si da lo mismo), cada una con
+             * sus filas de lo mínimo (con más, también vale), sin lo que tienen todas ([sure]).
+             */
             private fun groups(
-                pFinal: Double, keepP: DoubleArray, keepSets: Array<HashSet<Int>>, keepG: IntArray, pDiscard: Double, titles: List<String>,
+                pFinal: Double, keepP: DoubleArray, keepPn: Array<DoubleArray>, keepSets: Array<HashSet<Int>>, keepG: IntArray,
+                pDiscard: Double, titles: List<String>, sure: Int,
             ): List<UsefulChild> {
                 val K = p.masks
                 val ab = abilityChance()
                 val natureMatters = target.natures.isNotEmpty() && p.trackNature
-                fun chips(cn: Int, cm: Int): List<String> = buildList {
-                    if (cn == 1 && natureMatters) add(shortNatures())
-                    for (j in 0 until p.k) if ((cm shr j) and 1 == 1) add(statChip(j))
-                    if (isEmpty()) add("Cualquiera")
-                }
+                val cols = (0 until p.k).filter { (sure shr it) and 1 == 0 }
+                val columns = cols.map { UsefulColumn(STAT_NAMES[statIdx[it]], target.ivs[statIdx[it]].label) }
                 val out = ArrayList<UsefulChild>()
                 if (pFinal > 0) {
                     val final = buildList {
@@ -1464,26 +1525,45 @@ object BreedPlanner {
                         if (target.ability != null && ab < 1) add(dex.abilityName(target.ability))
                         if (isEmpty()) add("Cualquiera")
                     }
-                    out += UsefulChild(VerdictKind.FINAL, "¡La buena!", null, listOf(final), false, pFinal)
+                    out += UsefulChild(VerdictKind.FINAL, "¡La buena!", null, pFinal, chips = final)
+                }
+                // Las filas de lo mínimo con una naturaleza (-1: cualquiera): las que no tienen otra con menos.
+                fun rows(set: Set<Int>, cn: Int): List<List<Int>> {
+                    val masks = set.filter { cn < 0 || it / K == cn }.map { (it % K) and sure.inv() }.toSet()
+                    val minimal = masks.filter { m -> masks.none { o -> o != m && (o and m) == o } }
+                    return minimal.map { m -> cols.indices.filter { (m shr cols[it]) and 1 == 1 } }
+                        .sortedWith { a, b -> if (a.size != b.size) a.size - b.size else compareRows(a, b) }
                 }
                 for (slot in 0..1) {
                     if (keepP[slot] <= 0) continue
                     val set = keepSets[slot]
-                    // Lo mínimo: las que no tienen otra que sirva con menos (misma naturaleza o peor, menos stats).
-                    val minimal = set.filter { e ->
-                        val cn = e / K
-                        val cm = e % K
-                        set.none { o -> o != e && o / K <= cn && (o % K and cm) == o % K }
-                    }.sortedWith(compareBy({ Integer.bitCount(it % K) + it / K }, { it }))
                     val lead = when (keepG[slot]) {
                         0 -> "Hembra"
                         1 -> "Macho"
                         else -> null
                     }
-                    out += UsefulChild(VerdictKind.KEEP, titles[slot], lead, minimal.take(4).map { chips(it / K, it % K) }, minimal.size > 4, keepP[slot])
+                    val blocks = if (!natureMatters) listOf(UsefulBlock(null, false, keepP[slot], rows(set, -1))) else {
+                        val good = rows(set, 1)
+                        val other = rows(set, 0)
+                        when {
+                            // Si con otra naturaleza sirven las mismas, da igual la naturaleza.
+                            other.isNotEmpty() && other.toSet() == good.toSet() ->
+                                listOf(UsefulBlock("Cualquier naturaleza", false, keepP[slot], good))
+                            else -> buildList {
+                                if (good.isNotEmpty()) add(UsefulBlock(shortNatures(), true, keepPn[slot][1], good))
+                                if (other.isNotEmpty()) add(UsefulBlock("Otra naturaleza", false, keepPn[slot][0], other))
+                            }
+                        }
+                    }
+                    out += UsefulChild(VerdictKind.KEEP, titles[slot], lead, keepP[slot], blocks = blocks, columns = columns)
                 }
-                out += UsefulChild(VerdictKind.DISCARD, "Las demás: descártalas", null, emptyList(), false, pDiscard)
+                out += UsefulChild(VerdictKind.DISCARD, "Las demás: descártalas", null, pDiscard)
                 return out
+            }
+
+            private fun compareRows(a: List<Int>, b: List<Int>): Int {
+                for (i in a.indices) if (a[i] != b[i]) return a[i] - b[i]
+                return 0
             }
 
             // ---------- Lo que se ve de la cría (0.20.0) ----------
@@ -1498,12 +1578,21 @@ object BreedPlanner {
                 return statIdx.associate { s ->
                     val range = target.ivs[s]
                     val ded = poss?.let { IvDeduce.status(it[s], range) }
-                    val good = ded ?: child.good[s]
-                    val possible = poss?.get(s)?.takeIf { a -> a.any { !it } }?.let { "IV " + IvDeduce.describe(it) }
+                    // El del recio (0.21.1): si no se ve ni se marca, vale seguro.
+                    val sure = (sureMask shr statIdx.indexOf(s)) and 1 == 1
+                    val assumed = ded == null && child.good[s] == null && sure
+                    val good = ded ?: child.good[s] ?: (if (assumed) true else null)
+                    val possible = if (assumed) sureWith() else poss?.get(s)?.takeIf { a -> a.any { !it } }?.let { "IV " + IvDeduce.describe(it) }
                     val hint = if (good != null) null else lookHint(s, child, poss?.get(s) ?: BooleanArray(32) { true })
                     val ivs = poss?.get(s)?.let { a -> (0..31).filter { a[it] } }?.takeIf { it.size < 32 }
-                    s to StatRead(good, ded != null, possible, hint, ivs?.minOrNull(), ivs?.maxOrNull())
+                    s to StatRead(good, ded != null || assumed, possible, hint, ivs?.minOrNull(), ivs?.maxOrNull())
                 }
+            }
+
+            /** "Seguro con el Brazal Recio de la madre (tu Ferroseed)". */
+            private fun sureWith(): String? = planItems?.let { items ->
+                val item = BreedItems.name(BreedItems.POWER[items.powerStat])
+                "Seguro con ${if (item.endsWith("Recia")) "la" else "el"} $item ${ofWho(items.powerSlot)}"
             }
 
             /** Qué mirar de un stat que aún no se sabe: su valor al nivel que tiene ("con Df 6, no vale"). */
@@ -1724,7 +1813,7 @@ object BreedPlanner {
                     val (id, name) = replaced(a)
                     return when (a) {
                         2 -> ChildVerdict(VerdictKind.FINAL, "¡Es la buena!", listOf("Cumple todo lo que pides: apúnta$la y el plan acaba aquí."))
-                        -1 -> ChildVerdict(VerdictKind.DISCARD, "Descárta$la", listOf(discardWhy(g, good, unknown.isEmpty())))
+                        -1 -> ChildVerdict(VerdictKind.DISCARD, "Descárta$la", listOf(discardWhy(g, good, cn, unknown.isEmpty(), child.nature)))
                         else -> ChildVerdict(VerdictKind.KEEP, actionText(a).replaceFirstChar { it.uppercase() },
                             listOf("Lo que queda, de ≈ ${fmtSeconds(before)} a ≈ ${fmtSeconds(after)}."), replaces = id, replacedName = name)
                     }
@@ -1894,7 +1983,7 @@ object BreedPlanner {
             // Qué crías sirven (0.20.0), en el paso de la cría de la mejor forma.
             val shown = if (judge != null && best?.breed != null && c != null) best.copy(
                 breed = best.breed.copy(
-                    useful = judge.useful(choices[c]), usefulNote = usefulNote(c), atBirth = atBirth(),
+                    useful = judge.useful(choices[c]), usefulSure = judge.usefulSure(), usefulNote = usefulNote(c), atBirth = atBirth(),
                     recipe = judge.recipe(), recipeIntro = recipeIntro(sv!!.p),
                 ),
             ) else best
