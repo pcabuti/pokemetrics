@@ -542,12 +542,12 @@ class BreedPlannerTest {
         val male = b.useful.single { it.kind == VerdictKind.KEEP && it.lead == "Macho" }
         assertTrue(male.columns.none { it.name == "At" })
         fun rows(block: UsefulBlock) = block.rows.map { r -> r.map { male.columns[it].name } }.toSet()
-        // Un macho con PS o con Df, sea cual sea su naturaleza. Lo que mejora de poco (0.21.1: DfE y Vel con la
+        // Un macho Grosero o Plácido con PS o con Df; con otra naturaleza, dos de los tres (0.21.4: contando con lo que
+        // de verdad se hará después, perder la naturaleza del padre pesa). Lo que mejora de poco (DfE y Vel con la
         // naturaleza buena, una naturaleza que casi no cuenta) no sale: se dice abajo, en las que se descartan.
-        val any = male.blocks.single()
-        assertEquals("Cualquier naturaleza", any.nature)
-        assertEquals(setOf(listOf("PS"), listOf("Df")), rows(any))
-        assertEquals(male.chance, any.chance, 1e-9)
+        assertEquals(setOf(listOf("PS"), listOf("Df")), rows(male.blocks.single { it.natureGood }))
+        assertEquals(setOf(listOf("PS", "Df"), listOf("PS", "DfE"), listOf("Df", "DfE")), rows(male.blocks.single { it.nature == "Otra naturaleza" }))
+        assertEquals(male.chance, male.blocks.sumOf { it.chance }, 1e-9)
         assertTrue(b.useful.last().note.toString(), b.useful.last().note!!.startsWith("Incluye las que casi no cambian nada"))
         // Todas las que sirven salen: ninguna fila se corta, y cualquiera con más de una fila también vale.
         val j = p.judge!!
@@ -648,5 +648,70 @@ class BreedPlannerTest {
         val male = tepigPlan(target, listOf(her.copy(gender = 'M'))).best!!
         assertTrue(male.steps.none { it.kind == StepKind.FATHER })
         assertTrue(male.steps.any { it.kind == StepKind.HAVE && "Ferroseed" in it.title })
+    }
+
+    // ---- 0.21.4: el Sunkern de Vel 0 y pedir menos nunca tarda más.
+
+    private val hisMother by lazy {
+        OwnedMon(1, tw("Ferroseed"), "Ferroseed", 'F', Nature.SASSY, null, null, setOf(leechSeed), false,
+            listOf(12..30, 31..31, 31..31, 0..31, 31..31, 31..31))
+    }
+    private val hisMale by lazy {
+        OwnedMon(2, tw("Ferroseed"), "Ferroseed", 'M', Nature.SASSY, null, null, setOf(leechSeed), false,
+            listOf(12..30, 31..31, 0..31, 0..31, 31..31, 0..30))
+    }
+    private val hisSunkern by lazy {
+        OwnedMon(3, tw("Sunkern"), "Sunkern", 'M', Nature.HARDY, null, null, setOf(leechSeed), false,
+            listOf(0..31, 0..31, 0..31, 0..31, 0..31, 0..0))
+    }
+    private fun hisTarget(dfe: IvRange) = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED, Nature.SASSY), moves = listOf(leechSeed),
+        ivs = ivs(0 to IvRange.PERFECT, 1 to IvRange.PERFECT, 2 to IvRange.PERFECT, 4 to dfe, 5 to IvRange(0, 0)))
+    private fun hisPlan(dfe: IvRange, owned: List<OwnedMon>) = BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves,
+        hisTarget(dfe), owned, setOf(BreedItems.EVERSTONE, "power-bracer", "power-band", "power-anklet"), Progress.FINISHED, BreedTimes(), 11, true, 40))
+
+    @Test
+    fun theSunkernIsABridge() {
+        // Suyo, 0.21.4: "me sale que para mejorar el macho (el Sunkern) me pide unas barbaridades... con que tan solo
+        // salga con un IV a 31 heredado de la madre más el de velocidad por el objeto recio, y sea macho grosero, ya
+        // sería suficiente". Lo era: la política se calcula ya con el listón de lo que compensa, y con un Ferroseed de
+        // padre los huevos salen al 50 % (con el Sunkern, al 20 %).
+        val p = hisPlan(IvRange.PERFECT, listOf(hisMother, hisMale, hisSunkern))
+        assertTrue(p.best!!.label, "tu Sunkern" in p.best!!.label)
+        val b = p.best!!.breed!!
+        assertEquals("Vel 0", b.usefulSure!!.chip)
+        val male = b.useful.single { it.kind == VerdictKind.KEEP && it.lead == "Macho" }
+        fun rows(block: UsefulBlock) = block.rows.map { r -> r.map { male.columns[it].name } }.toSet()
+        val good = rows(male.blocks.single { it.natureGood })
+        assertTrue(good.toString(), listOf("PS") in good && listOf("Df") in good && good.all { it.size <= 2 })
+        assertTrue(male.note.toString(), male.note!!.startsWith("Con dos Ferroseed los huevos salen al 50 % (ahora, al 20 %)"))
+        // Un macho Grosero con Df 31 (y la Vel 0 del recio): en lugar del Sunkern, y se dice lo de los huevos.
+        val df = p.judge!!.verdict(NewChild('M', Nature.SASSY, null, mapOf(0 to false, 1 to false, 2 to true, 4 to false)))
+        assertEquals(VerdictKind.KEEP, df.kind)
+        assertTrue(df.title, df.title.endsWith("en lugar del padre (tu Sunkern)"))
+        assertTrue(df.lines.toString(), df.lines.any { "salen al 50 %" in it })
+        // Uno con solo At (la madre ya lo tiene, y el Brazal Recio lo puede asegurar): casi da igual, y bien dicho.
+        val at = p.judge!!.verdict(NewChild('M', Nature.SASSY, null, mapOf(0 to false, 1 to true, 2 to false, 4 to false)))
+        assertEquals(VerdictKind.DISCARD, at.kind)
+        assertTrue(at.lines.toString(), at.lines.single().startsWith("Le sumaría al padre (tu Sunkern) At 31"))
+    }
+
+    @Test
+    fun askingLessIsNeverSlower() {
+        // Suyo, 0.21.4: "si le bajo los requisitos de 31 de defensa especial a 30-31, me dice que tardo como 3 veces
+        // más... como muchísimo puedo quedarme igual". El juez dice los 31; el 30 solo se ve subiendo la cría: el plan
+        // va solo a por el 31 si así acaba antes, y lo dice.
+        for (owned in listOf(listOf(hisMother, hisSunkern), listOf(hisMother, hisMale))) {
+            val strict = hisPlan(IvRange.PERFECT, owned)
+            val loose = hisPlan(IvRange(30, 31), owned)
+            assertTrue("${loose.best!!.seconds} > ${strict.best!!.seconds}", loose.best!!.seconds <= strict.best!!.seconds + 1.0)
+            val note = loose.best!!.steps.single { it.kind == StepKind.BREED }.alert!!
+            assertTrue(note, note.startsWith("El plan va solo a por DfE 31 (pides DfE ≥ 30)") && "contando el 30, ≈ " in note)
+            assertTrue(note, "el juez no nombra su DfE, súbela a nivel 50 antes de soltarla: con 30 también te vale." in note)
+            assertEquals(IvRange(30, 31), loose.target.ivs[4])
+        }
+        // Sin el juez (antes de los créditos), no hay nada que ganar así: el plan pide lo que pides.
+        val early = BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, hisTarget(IvRange(30, 31)),
+            listOf(hisMother, hisSunkern), setOf(BreedItems.EVERSTONE, "power-anklet"), 8, BreedTimes(), 11, true, 40))
+        assertTrue(early.best!!.steps.none { it.alert?.startsWith("El plan va solo a por") == true })
     }
 }

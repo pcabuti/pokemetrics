@@ -451,6 +451,36 @@ banco de ideas.
   en «Lo que quieres», cada stat con "de" y "a" (`IvRow`: dos
   `OptionalNumberField`, 0-31 es da igual), la barra de 0 a 31 con lo que
   vale y "7 de 32"; hasta que cuadran (de ≤ a), no cambia el plan.
+  EL LISTÓN, CONTADO DE VERDAD (suyo, 0.21.4, con su Grosera At/Df/DfE 31 y
+  un Sunkern Vel 0 con la Franja Recia: "para mejorar el macho (el Sunkern) me
+  pide unas barbaridades... con que salga con un IV a 31 de la madre, la Vel
+  del recio y sea macho Grosero ya sería suficiente"). Tenía razón: el listón
+  de la 0.21.2 se aplicaba DESPUÉS, contra un valor que contaba con cambios de
+  poco que luego no se hacían (con el Sunkern, el cálculo se cambiaba por el
+  primer macho Ferroseed; así cada uno ahorraba "solo 5 min" y la tabla
+  pedía tres 31). Ahora la política se calcula YA con el listón
+  (`IvSolver.pen`: cada cambio cuenta además lo mínimo que tiene que ahorrar;
+  `Layer.v`, lo que decide) y lo que se tarda de verdad siguiendo esa
+  política aparte (`evaluate`, `evalReal`, `Layer.r`; `value` y
+  `actionValue` dan esto, `real = false` lo otro; `worth(stay, v)` es
+  `pen(v) < stay` con lo que decide; `Judge.best` decide con uno y dice el
+  otro; la simulación sigue la misma política y cuadra). Con esto, en su
+  caso: macho Plácido/Grosero con PS o con Df ya sirve; con At no (la madre
+  lo tiene y el Brazal Recio lo puede asegurar; el Df no tiene recio). De
+  Claude: "Con dos Ferroseed los huevos salen al 50 % (ahora, al 20 %)"
+  (`Judge.eggRateNote`) en la fila y al quedárselo; "(≈ N menos)"; "al padre"
+  (no "a el": `toWho`). Lo prueba `theSunkernIsABridge`.
+  PEDIR MENOS NUNCA TARDA MÁS (suyo, 0.21.4: "si le bajo los requisitos de
+  31 de defensa especial a 30-31, me dice que tardo como 3 veces más...
+  como muchísimo puedo quedarme igual"): en Blanco tras los créditos, por cada
+  stat pedido con el 31 y algo más que el juez no dice (`narrowable`), se
+  prueba también a ir solo a por el 31 (`narrowed`; todos juntos y, si son
+  varios, cada uno) y se queda lo que menos tarda (si ahorra lo del listón).
+  Si gana eso, arriba del paso de la cría (`alert`): "El plan va solo a por
+  DfE 31 (pides DfE ≥ 30): los 31 te los dice el juez... Así acabas ≈ 15 h
+  antes (≈ 136 h; contando el 30, ≈ 151 h). Si una sale con todo lo demás y
+  el juez no nombra su DfE, súbela a nivel 50 antes de soltarla" (`levelFor`).
+  El plan devuelve la petición suya (`target`). Lo prueba `askingLessIsNeverSlower`.
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1436,7 +1466,10 @@ banco de ideas.
   `PlanScreen.kt`, `SureLine`, `UsefulTable`. 0.21.2: `IvSolver.worth`,
   `decide(strict)`, `Judge.best(strict)`, `nearlyWhy`, `swapText`,
   `UsefulChild.note`. 0.21.3: `ChildVerdict.ivRanges`, `Judge.ivRanges`,
-  `Build.childIvs/ivKnowledge/ivText`; `ui/game/IvBits.kt`.
+  `Build.childIvs/ivKnowledge/ivText`; `ui/game/IvBits.kt`. 0.21.4:
+  `IvSolver.pen/evaluate/evalReal`, `Layer.r`, `IvProblem.minGainSeconds/
+  minGainShare`; `BreedPlanner.plan` con `narrowable`/`narrowed`/`hours`;
+  `Judge.eggRateNote`, `toWho`, `Planner.levelFor`.
   0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
   `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
   `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
@@ -1462,6 +1495,16 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.21.4** (`versionCode` 64; ARREGLO). Sus dos cosas (en
+  castellano, con capturas de su plan de Ferrothorn: Grosera At/Df/DfE 31 +
+  Sunkern Vel 0 con la Franja Recia): que la tabla pedía tres 31 para
+  cambiar al Sunkern (ver "EL LISTÓN, CONTADO DE VERDAD": era un fallo) y
+  que pedir DfE 30-31 tardaba mucho más que DfE 31 (ver "PEDIR MENOS NUNCA
+  TARDA MÁS"). Le confirmé lo del Sunkern: la Vel 0 es lo más difícil (no
+  la dice el juez, y al azar 1 de 32), y con él y la Franja la tienen todas;
+  enseguida se cambia por un macho Ferroseed (huevos al 50 %). De Claude:
+  lo de los huevos dicho en la tabla, "(≈ N menos)", "al padre". Espera que
+  la pruebe.
 - Versión **0.21.3** (`versionCode` 63; ARREGLO). Su queja (en castellano):
   las crías de «Cría nueva» no se guardaban bien en Tus Pokémon (IV,
   márgenes), y quiere ver sus 31 y su naturaleza desde la fila, sin entrar
@@ -1886,6 +1929,10 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
 - Cadenas de cría enteras en la explicación (ahora: el padre y cómo lo sabe
   él; si lo hereda, de quién, pero no la cadena completa).
+- CRÍA, de la 0.21.4: contar en el cálculo el 30 aparte del 31 (padres con
+  30 de verdad, y mirar el 30 solo de las que serían la buena, como dice la
+  nota); el tiempo del plan en el móvil (ahora se calcula dos o tres veces
+  si hay stats "30-31").
 - CRÍA, de la 0.21.0: leer los IV de un salvaje a su nivel (se atrapan
   altos: muchos se ven sin subirlos) en "qué buscar al atrapar"; la receta con
   otras ramas (no solo lo más probable); mirar con los stats a nivel 1 antes
@@ -2062,6 +2109,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
 - 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
+- 0.21.4 — la política de la cría se calcula ya con el listón (el padre de
+  otra especie se cambia con poco: los huevos salen más a menudo); pedir un
+  stat "30-31" nunca tarda más que "31" (si compensa, va a por el 31 y lo dice).
 - 0.21.3 — las crías se guardan con todo lo que se sabe de sus seis IV (a
   nivel 1); sus IV y su naturaleza, de un vistazo en Tus Pokémon, en su
   página y al apuntarla.

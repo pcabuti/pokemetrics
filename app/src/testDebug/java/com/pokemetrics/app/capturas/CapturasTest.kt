@@ -2287,6 +2287,76 @@ class CapturasTest {
 
     @Test
     @Config(qualifiers = TALL)
+    fun elSunkernDeVelCero() {
+        // Suyo, 0.21.4: "me sale que para mejorar el macho (el Sunkern) me pide unas barbaridades" y "si le bajo los
+        // requisitos de 31 de defensa especial a 30-31, me dice que tardo como 3 veces más". Su guardería: una Grosera
+        // con At, Df y DfE 31 y un Sunkern con Vel 0 y Drenadoras; pide DfE 30-31.
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
+        waitRoutes(vm, 598)
+        val seed = vm.dex.value!!.moves.first { it.k == "leech-seed" }.id
+        val mom = vm.addChild(597, 'F', Nature.SASSY, null, mapOf(0 to 12..30, 1 to 31..31, 2 to 31..31, 4 to 31..31, 5 to 31..31), listOf(seed), null)
+        val sunkern = vm.addChild(191, 'M', Nature.HARDY, null, mapOf(5 to 0..0), listOf(seed), null)
+        listOf("everstone", "power-bracer", "power-band", "power-anklet").forEach { vm.toggleBreedItem("white", it) }
+        val id = vm.newPlan(598)
+        vm.updatePlan(id) {
+            it.copy(
+                natures = setOf(Nature.RELAXED, Nature.SASSY),
+                ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                    l[0] = IvRange.PERFECT
+                    l[1] = IvRange.PERFECT
+                    l[2] = IvRange.PERFECT
+                    l[4] = IvRange(30, 31)
+                    l[5] = IvRange(0, 0)
+                },
+                moves = listOf(seed),
+                daycare = listOf(mom, sunkern),
+            )
+        }
+        val target = vm.plans.value.first { it.id == id }.target
+        val ferroseed = vm.mons.value.first { it.id == 597 }
+        val judge = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.ChildJudge?>(null)
+        val useful = androidx.compose.runtime.mutableStateOf<List<com.pokemetrics.app.model.UsefulChild>>(emptyList())
+        val sure = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.SureIv?>(null)
+        // Un macho Grosero con Df 31 (y la Vel 0 de la Franja Recia): en lugar del Sunkern.
+        val child = com.pokemetrics.app.model.NewChild('M', Nature.SASSY, null, mapOf(0 to false, 1 to false, 2 to true, 4 to false))
+        screen {
+            val j = judge.value
+            if (j == null) {
+                PlanScreen(vm, id, {}, {}, {})
+            } else {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+                        NewChildForm(child, ferroseed, target, j.verdict(child), false, {}, {}, useful.value, hasJudge = true, sure = sure.value)
+                    }
+                }
+            }
+        }
+        val end = System.currentTimeMillis() + 300_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val r = vm.planResult.value?.second
+            if (r?.target == target && r.judge != null && !vm.planBusy.value) break
+            Thread.sleep(50)
+        }
+        val plan = vm.planResult.value!!.second
+        val breedAt = plan.best!!.steps.indexOfFirst { it.kind == com.pokemetrics.app.model.StepKind.BREED }
+        check(plan.best!!.steps[breedAt].alert?.startsWith("El plan va solo a por DfE 31") == true) { "Tendría que ir solo a por el 31" }
+        scrollToItem(3 + (if (plan.asks.isNotEmpty()) 1 else 0) + breedAt)
+        compose.waitForIdle()
+        shot("205-solo-a-por-el-31")
+        compose.onAllNodesWithText("Qué crías te sirven").onFirst().performScrollTo()
+        compose.waitForIdle()
+        shot("206-el-sunkern-se-cambia")
+        useful.value = plan.best!!.breed!!.useful
+        sure.value = plan.best!!.breed!!.usefulSure
+        judge.value = plan.judge
+        compose.waitForIdle()
+        shot("207-macho-en-lugar-del-sunkern")
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
     fun apuntarUnoTuyo() {
         val vm = vm()
         val mons = vm.mons.value

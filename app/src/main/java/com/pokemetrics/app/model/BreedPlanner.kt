@@ -73,7 +73,78 @@ object BreedPlanner {
 
     private fun joinAnd(parts: List<String>): String = joinWords(parts, "y")
 
-    fun plan(input: PlanInput): BreedPlan = Planner(input).run()
+    /**
+     * El plan (0.17.0). Pedir menos nunca puede hacerlo tardar más (0.21.4, suyo: "si le bajo los requisitos de 31 de
+     * defensa especial a 30-31, me dice que tardo como 3 veces más... como muchísimo puedo quedarme igual"): en Blanco,
+     * tras los créditos, el juez dice los 31 de una vez y un 30 solo se ve subiendo la cría. Así que, para cada stat que
+     * pides con el 31 y algo más ("30-31"), se prueba también a ir solo a por el 31 (que es otra forma de hacerlo, y te
+     * vale), y se queda la que menos tarda; si es esa, se dice arriba, con lo que tardarías contando el resto.
+     */
+    fun plan(input: PlanInput): BreedPlan {
+        val narrow = narrowable(input)
+        if (narrow.isEmpty()) return Planner(input).run()
+        val base = Planner(input).run()
+        val baseS = base.best?.takeIf { it.now }?.seconds ?: Double.MAX_VALUE
+        // Todos a la vez y, si son varios, cada uno solo.
+        val variants = buildList {
+            add(narrow)
+            if (narrow.size >= 2) narrow.forEach { add(listOf(it)) }
+        }
+        var win: List<Int>? = null
+        var winS = baseS
+        for (v in variants) {
+            val r = Planner(input.with(narrowed(input.target, v), quick = true)).run()
+            val sec = r.best?.takeIf { it.now }?.seconds ?: continue
+            if (sec < winS) {
+                winS = sec
+                win = v
+            }
+        }
+        val chosen = win
+        if (chosen == null || baseS == Double.MAX_VALUE || baseS - winS < maxOf(IvSolver.MIN_GAIN_SECONDS, IvSolver.MIN_GAIN_SHARE * baseS)) {
+            return base
+        }
+        val planner = Planner(input.with(narrowed(input.target, chosen), quick = input.quick))
+        val out = planner.run()
+        val best = out.best ?: return out
+        val names = chosen.map { STAT_NAMES[it] }
+        val asked = chosen.map { "${STAT_NAMES[it]} ${input.target.ivs[it].label}" }
+        // Lo que no es el 31: "el 30", "del 25 al 30".
+        val rest = chosen.map { s ->
+            val r = input.target.ivs[s]
+            val v = if (r.min >= 30) "el 30" else "del ${r.min} al 30"
+            if (chosen.size == 1) v else "$v en ${STAT_NAMES[s]}"
+        }
+        val levels = chosen.mapNotNull { s -> planner.levelFor(s, input.target.ivs[s])?.let { "a nivel $it" + if (chosen.size == 1) "" else " para ${STAT_NAMES[s]}" } }
+        val note = "El plan va solo a por ${joinAnd(names.map { "$it 31" })} (pides ${joinAnd(asked)}): los 31 te los dice el juez de una vez, " +
+            "y ${joinAnd(rest)} solo se ve subiendo cada cría de nivel. Así acabas ≈ ${fmtSeconds(baseS - best.seconds)} antes " +
+            "(≈ ${hours(best.seconds)}; contando ${joinAnd(rest)}, ≈ ${hours(baseS)}). " +
+            "Si una sale con todo lo demás y el juez no nombra su ${joinAnd(names)}, súbela${if (levels.isEmpty()) "" else " " + joinAnd(levels)} " +
+            "antes de soltarla: ${if (chosen.size == 1) "con ${rest.single().removePrefix("el ")}" else "así"} también te vale."
+        // Arriba del paso de la cría, resaltado (donde se mira); si no hay ese paso, en las notas.
+        val breedAt = best.steps.indexOfFirst { it.kind == StepKind.BREED && it.alert == null }
+        if (breedAt < 0) return out.copy(target = input.target, notes = listOf(note) + out.notes)
+        val steps = best.steps.toMutableList().also { it[breedAt] = it[breedAt].copy(alert = note) }
+        return out.copy(target = input.target, best = best.copy(steps = steps))
+    }
+
+    /** Para comparar dos tiempos largos: en horas ("136 h"), no en días (que redondean los dos a lo mismo). */
+    private fun hours(s: Double): String = if (s < 48 * 3600) fmtSeconds(s) else "${(s / 3600).toInt()} h"
+
+    /** Los stats que pides con el 31 y algo más, que el juez no dice (en Blanco, tras los créditos). */
+    private fun narrowable(input: PlanInput): List<Int> {
+        if (input.gameKey != GameContext.WHITE || !(input.badges == null || input.badges >= Progress.FINISHED)) return emptyList()
+        return input.target.ivs.indices.filter { s ->
+            val r = input.target.ivs[s]
+            !r.any && r.max >= 31 && r.min < 31 && IvDeduce.judgeTells(BooleanArray(32) { true }, r) == null
+        }
+    }
+
+    private fun narrowed(t: BreedTarget, stats: List<Int>): BreedTarget =
+        t.copy(ivs = t.ivs.mapIndexed { s, r -> if (s in stats) IvRange.PERFECT else r })
+
+    private fun PlanInput.with(target: BreedTarget, quick: Boolean): PlanInput =
+        PlanInput(dex, gameKey, game, mons, learnsets, gameMoves, target, owned, items, badges, times, month, quick, candies)
 
     private class Planner(val input: PlanInput) {
         val dex = input.dex
@@ -797,6 +868,12 @@ object BreedPlanner {
         /** La naturaleza con la que se leen los stats: la que pides, si es una; si no, una neutra. */
         val readNature: Nature get() = target.natures.singleOrNull() ?: Nature.HARDY
 
+        /** A qué nivel se ve si el stat [s] está en [range] (para decirlo en una nota). */
+        fun levelFor(s: Int, range: IvRange): Int? {
+            val egg = eggMon ?: return null
+            return IvDeduce.levelToTell(s, egg.stats[s], readNature, BooleanArray(32) { true }, range, 1)?.level
+        }
+
         fun levelRead(s: Int): LevelRead = levelReads.getOrPut(s) {
             val egg = eggMon!!
             val level = IvDeduce.levelToTell(s, egg.stats[s], readNature, BooleanArray(32) { true }, target.ivs[s], 1)?.level ?: 100
@@ -1153,9 +1230,13 @@ object BreedPlanner {
              * [strict], solo si compensa ([IvSolver.worth]); sin él, el mejor cambio aunque sea de poco.
              */
             fun best(g: Int, cm: Int, cn: Int, strict: Boolean = true): Triple<Int, Double, Double> {
+                // Lo de verdad (para decirlo) y lo que decide (0.21.4: con el listón, [IvSolver.worth]).
                 var stay = 0.0
                 var f = 0.0
                 var m = 0.0
+                var stayP = 0.0
+                var fP = 0.0
+                var mP = 0.0
                 var fOk = true
                 var mOk = true
                 for ((a, b, w) in pairs) {
@@ -1163,21 +1244,36 @@ object BreedPlanner {
                     val mm = b shr 1
                     val nat = natIdx(a, b)
                     stay += w * minOf(solver.actionValue(l, mf, mm, nat, g, cm, cn, 0), 1e15)
+                    stayP += w * minOf(solver.actionValue(l, mf, mm, nat, g, cm, cn, 0, real = false), 1e15)
                     if (fOk) {
                         val v = solver.actionValue(l, mf, mm, nat, g, cm, cn, 1)
-                        if (v >= Double.MAX_VALUE / 2) fOk = false else f += w * v
+                        if (v >= Double.MAX_VALUE / 2) fOk = false else {
+                            f += w * v
+                            fP += w * solver.actionValue(l, mf, mm, nat, g, cm, cn, 1, real = false)
+                        }
                     }
                     if (mOk) {
                         val v = solver.actionValue(l, mf, mm, nat, g, cm, cn, 2)
-                        if (v >= Double.MAX_VALUE / 2) mOk = false else m += w * v
+                        if (v >= Double.MAX_VALUE / 2) mOk = false else {
+                            m += w * v
+                            mP += w * solver.actionValue(l, mf, mm, nat, g, cm, cn, 2, real = false)
+                        }
                     }
                 }
-                val raw = when {
+                if (strict) {
+                    val slot = when {
+                        fOk && (!mOk || fP <= mP) -> 0
+                        mOk -> 1
+                        else -> -1
+                    }
+                    if (slot < 0 || !solver.worth(stayP, if (slot == 0) fP else mP)) return Triple(-1, stay, stay)
+                    return Triple(slot, stay, if (slot == 0) f else m)
+                }
+                return when {
                     fOk && f < stay - 1e-6 && (!mOk || f <= m) -> Triple(0, stay, f)
                     mOk && m < stay - 1e-6 -> Triple(1, stay, m)
                     else -> Triple(-1, stay, stay)
                 }
-                return if (strict && raw.first >= 0 && !solver.worth(stay, raw.third)) Triple(-1, stay, stay) else raw
             }
 
             /** "de la madre (tu Palpitoad)", "del padre (tu Ferroseed)", "del Ditto". */
@@ -1267,8 +1363,22 @@ object BreedPlanner {
              * Por qué no compensa una cría que mejora de poco (0.21.1, suyo: "¿no sería lo mismo que lo que tengo ahora,
              * pero intercambiando ataque por defensa?"): lo que cambia en el padre de su sitio y lo poco que se gana.
              */
+            /** "al padre (tu Sunkern)", "a la madre (tu Ferroseed)". */
+            private fun toWho(slot: Int): String = who(slot).let { if (it.startsWith("el ")) "al " + it.removePrefix("el ") else "a $it" }
+
+            /**
+             * Si con una cría en ese sitio los huevos salen más a menudo (0.21.4, suyo: "me pide unas barbaridades para
+             * mejorar el macho (el Sunkern)"): dos de la misma especie dan huevo al 50 % en lugar del 20 %.
+             */
+            fun eggRateNote(slot: Int): String? {
+                val to = (if (slot == 0) l.afterF else l.afterM) ?: return null
+                if (to.eggChance <= l.eggChance + 1e-9) return null
+                val pct = { x: Double -> "${(x * 100).toInt()} %" }
+                return "Con dos ${egg.name} los huevos salen al ${pct(to.eggChance)} (ahora, al ${pct(l.eggChance)}): por eso basta con poco."
+            }
+
             private fun nearlyWhy(slot: Int, cm: Int, cn: Int, nature: Nature?, stay: Double, after: Double): String =
-                (swapText(slot, cm, cn, nature) ?: "Mejora a ${who(slot)}, pero de muy poco.") +
+                (swapText(slot, cm, cn, nature) ?: "Mejora ${toWho(slot)}, pero de muy poco.") +
                     " Casi da igual: acabarías ≈ ${fmtSeconds(stay - after)} antes, de ≈ ${fmtSeconds(stay)}. Para tan poco, no compensa el cambio."
 
             /**
@@ -1291,8 +1401,8 @@ object BreedPlanner {
                 return when {
                     sameUnion && lost != 0 && gained != 0 ->
                         "En ${w} cambiarías ${chips(lost)} por ${chips(gained)}$nat: entre los dos padres seguiríais teniendo lo mismo (${chips(pg or og)}), solo repartido de otra forma."
-                    sameUnion && gained != 0 -> "Le sumaría a $w ${chips(gained)}$nat, pero ${who(1 - slot)} ya lo tiene."
-                    gained == 0 && natGain -> "Solo le daría a $w la naturaleza ${nature?.label ?: shortNatures()}, que así casi no cuenta."
+                    sameUnion && gained != 0 -> "Le sumaría ${toWho(slot)} ${chips(gained)}$nat, pero ${who(1 - slot)} ya lo tiene."
+                    gained == 0 && natGain -> "Solo le daría ${toWho(slot)} la naturaleza ${nature?.label ?: shortNatures()}, que así casi no cuenta."
                     else -> null
                 }
             }
@@ -1356,7 +1466,7 @@ object BreedPlanner {
                     }
                     val raw = best(g, cm, cn, strict = false)
                     stayAll = raw.second
-                    val a = if (raw.first >= 0 && solver.worth(raw.second, raw.third)) raw.first else -1
+                    val a = best(g, cm, cn).first
                     if (raw.first >= 0 && a < 0) pNearly += prob
                     if (a < 0) pDiscard += prob
                     else {
@@ -1619,7 +1729,7 @@ object BreedPlanner {
                             }
                         }
                     }
-                    out += UsefulChild(VerdictKind.KEEP, titles[slot], lead, keepP[slot], blocks = blocks, columns = columns)
+                    out += UsefulChild(VerdictKind.KEEP, titles[slot], lead, keepP[slot], blocks = blocks, columns = columns, note = eggRateNote(slot))
                 }
                 out += UsefulChild(VerdictKind.DISCARD, "Las demás: descártalas", null, pDiscard, note = nearly)
                 return out
@@ -1903,7 +2013,8 @@ object BreedPlanner {
                         2 -> ChildVerdict(VerdictKind.FINAL, "¡Es la buena!", listOf("Cumple todo lo que pides: apúnta$la y el plan acaba aquí."))
                         -1 -> ChildVerdict(VerdictKind.DISCARD, "Descárta$la", listOf(discardWhy(g, good, cn, unknown.isEmpty(), child.nature)))
                         else -> ChildVerdict(VerdictKind.KEEP, actionText(a).replaceFirstChar { it.uppercase() },
-                            listOf("Lo que queda, de ≈ ${fmtSeconds(before)} a ≈ ${fmtSeconds(after)}."), replaces = id, replacedName = name)
+                            listOfNotNull("Lo que queda, de ≈ ${fmtSeconds(before)} a ≈ ${fmtSeconds(after)} (≈ ${fmtSeconds(before - after)} menos).",
+                                eggRateNote(a)), replaces = id, replacedName = name)
                     }
                 }
                 // Depende de lo que no se sabe: qué mirar y qué hacer en cada caso.

@@ -55,6 +55,12 @@ class IvProblem(
     val judgeMask: Int = (1 shl stats.size) - 1,
     /** Por stat de [stats], lo que cuesta verlo subiendo la cría de nivel (si no lo dice el juez). */
     val levelSeconds: DoubleArray = DoubleArray(stats.size),
+    /**
+     * Lo mínimo que tiene que ahorrar una cría para quedársela (0.21.2, [IvSolver.worth]): al menos esto, y al menos
+     * esta parte de lo que queda. La política se calcula ya con este listón (0.21.4).
+     */
+    val minGainSeconds: Double = IvSolver.MIN_GAIN_SECONDS,
+    val minGainShare: Double = IvSolver.MIN_GAIN_SHARE,
 ) {
     val k: Int = stats.size
     val masks: Int = 1 shl k
@@ -107,7 +113,13 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     }
 
     inner class Layer(val f: SlotInfo, val m: SlotInfo) {
+        /**
+         * Lo que decide (0.21.4): cada cambio cuenta además lo mínimo que tiene que ahorrar ([pen]); así una cría solo
+         * se queda si compensa contando con lo que de verdad se hará después (no con cambios de poco que no se harán).
+         */
         val v = DoubleArray(size) { Double.MAX_VALUE }
+        /** Lo que de verdad se tarda (segundos esperados) siguiendo esa política: sin el listón. */
+        val r = DoubleArray(size) { Double.MAX_VALUE }
         /** La mejor asignación de objetos de cada estado, ya calculada (-1: aún no). */
         val items = IntArray(size) { -1 }
         val sameSpecies = f.kind != SlotKind.DITTO && m.kind != SlotKind.DITTO && f.species == m.species
@@ -135,6 +147,7 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         if (l.mReplaceable && isBabyM) l.afterM = l
         // Ditto sustituido por una hembra cría: F pasa a ser cría; si F es Ditto y M Ditto no puede ser.
         solve(l)
+        evaluate(l)
         layers[f to m] = l
         return l
     }
@@ -230,23 +243,34 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         else -> true
     }
 
-    /** Lo que se gana al cambiar: el valor de quedarse la cría como madre (F) o padre (M); MAX si no se puede. */
-    private fun replaceValue(l: Layer, g: Int, mf: Int, mm: Int, nat: Int, cm: Int, cn: Int, slot: Int): Double {
+    /**
+     * Lo que se gana al cambiar: el valor de quedarse la cría como madre (F) o padre (M); MAX si no se puede. Con
+     * [real], lo que de verdad se tarda ([Layer.r]); sin él, lo que decide ([Layer.v]).
+     */
+    private fun replaceValue(l: Layer, g: Int, mf: Int, mm: Int, nat: Int, cm: Int, cn: Int, slot: Int, real: Boolean = false): Double {
         if (slot == 0) {
             val to = l.afterF ?: return Double.MAX_VALUE
             if (!((g == 0 && l.f.kind != SlotKind.GENDERLESS) || (g == 2 && l.f.kind == SlotKind.GENDERLESS))) return Double.MAX_VALUE
             val nm = nat and 1
             val newNat = if (p.trackNature) (cn shl 1) or nm else 0
-            val v = to.v[idx(cm, mm, newNat)]
+            val v = (if (real) to.r else to.v)[idx(cm, mm, newNat)]
             return if (v == Double.MAX_VALUE) v else v + p.swapSeconds
         }
         val to = l.afterM ?: return Double.MAX_VALUE
         if (g != 1) return Double.MAX_VALUE
         val nf = (nat shr 1) and 1
         val newNat = if (p.trackNature) (nf shl 1) or cn else 0
-        val v = to.v[idx(mf, cm, newNat)]
+        val v = (if (real) to.r else to.v)[idx(mf, cm, newNat)]
         return if (v == Double.MAX_VALUE) v else v + p.swapSeconds
     }
+
+    /**
+     * Un cambio que deja [b] por delante, con el listón de lo que tiene que ahorrar (0.21.4): se hace si esto queda
+     * por debajo de lo que hay. Así la política no se queda esperando cambios de poco que luego no se harían: el padre
+     * de otra especie (huevos al 20 %) se cambia por la primera cría que lo iguale (huevos al 50 %), que ahorra de verdad.
+     */
+    fun pen(b: Double): Double =
+        if (b >= Double.MAX_VALUE / 2) Double.MAX_VALUE else b + maxOf(p.minGainSeconds, p.minGainShare * b)
 
     // Buffers de un estado.
     private val ws = DoubleArray(K * 6)
@@ -312,12 +336,12 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
                         val opt = cm or nU
                         lw[nl] = w
                         lf[nl] = check[0] == 0 || (eligible && opt == p.full)
-                        lb[nl] = if (lf[nl]) 0.0 else bestReplace(l, g, mf, mm, nat, opt, cn, canF, canM)
+                        lb[nl] = if (lf[nl]) 0.0 else pen(bestReplace(l, g, mf, mm, nat, opt, cn, canF, canM))
                         nl++
                     }
                     if (eligible && cm == p.full) w *= (1 - p.abilityChance)
                     ws[n] = w
-                    bs[n] = bestReplace(l, g, mf, mm, nat, cm, cn, canF, canM)
+                    bs[n] = pen(bestReplace(l, g, mf, mm, nat, cm, cn, canF, canM))
                     n++
                 }
             }
@@ -371,7 +395,7 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         if (check[1] != 0) {
             val opt = cm or check[1]
             val v = l.v[idx(mf, mm, n)]
-            val need = check[0] == 0 || (eligible && opt == p.full) || bestReplace(l, g, mf, mm, n, opt, cn, canF, canM) < v
+            val need = check[0] == 0 || (eligible && opt == p.full) || pen(bestReplace(l, g, mf, mm, n, opt, cn, canF, canM)) < v
             if (need) c += p.levelCost(check[1])
         }
         return c
@@ -409,12 +433,91 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         lastSweeps = sweeps
     }
 
+    /**
+     * Lo que de verdad se tarda siguiendo la política de [solve] (0.21.4): las mismas decisiones (objetos, qué crías se
+     * quedan, cuáles se suben de nivel), sin el listón. Se parte de lo que decide (que es más) y baja hasta el punto fijo.
+     */
+    private fun evaluate(l: Layer) {
+        val order = (0 until size).sortedByDescending { i ->
+            val nat = i % NN
+            val pair = i / NN
+            bitsOf(pair / K) + bitsOf(pair % K) + Integer.bitCount(nat) * 0.5
+        }
+        for (i in 0 until size) l.r[i] = l.v[i]
+        var sweeps = 0
+        while (sweeps++ < 80) {
+            var change = 0.0
+            for (i in order) {
+                if (l.v[i] == Double.MAX_VALUE) continue
+                val nat = i % NN
+                val pair = i / NN
+                val mf = pair / K
+                val mm = pair % K
+                val r = evalReal(l, mf, mm, nat, bestItems(l, mf, mm, nat))
+                val old = l.r[i]
+                if (r < old) {
+                    val rel = (old - r) / old
+                    if (rel > change) change = rel
+                    l.r[i] = r
+                }
+            }
+            if (change < TOLERANCE) break
+        }
+    }
+
+    /** Lo de [evaluate] en un estado: v = c + Σ (cambios) w·(lo de verdad del cambio) + Σ (sin cambio) w·v. */
+    private fun evalReal(l: Layer, mf: Int, mm: Int, nat: Int, items: Items): Double {
+        val vPen = l.v[idx(mf, mm, nat)]
+        val d = dist(items.power)
+        val base = (mf * K + mm) * K
+        val pn = natureOk(items.everstone)
+        val check = toCheck(items, mf, mm)
+        val judgeC = if (check[0] != 0) p.checkSeconds else 0.0
+        val nU = check[1]
+        val levelC = if (nU != 0) p.levelCost(nU) else 0.0
+        var c = p.eggSeconds(l.eggChance)
+        var swaps = 0.0
+        var stay = 0.0
+        for (g in 0 until 3) {
+            val pg = genders[g]
+            if (pg <= 0.0) continue
+            for (cn in 0..1) {
+                val pnat = if (cn == 1) pn else 1 - pn
+                if (pnat <= 0.0) continue
+                val canF = l.afterF != null && ((g == 0 && l.f.kind != SlotKind.GENDERLESS) || (g == 2 && l.f.kind == SlotKind.GENDERLESS))
+                val canM = l.afterM != null && g == 1
+                val eligible = genderOk(g) && cn == 1
+                val cand = canF || canM || eligible
+                if (cand) c += pg * pnat * judgeC
+                val c2 = if (p.trackNature) cn else 0
+                for (cm in 0 until K) {
+                    val pm = d[base + cm]
+                    if (pm <= 0.0) continue
+                    var w = pg * pnat * pm
+                    if (cand && levelC > 0) {
+                        val opt = cm or nU
+                        val need = check[0] == 0 || (eligible && opt == p.full) || pen(bestReplace(l, g, mf, mm, nat, opt, cn, canF, canM)) < vPen
+                        if (need) c += w * levelC
+                    }
+                    if (eligible && cm == p.full) w *= (1 - p.abilityChance)
+                    if (w <= 0.0) continue
+                    val f = if (canF) replaceValue(l, g, mf, mm, nat, cm, c2, 0) else Double.MAX_VALUE
+                    val m = if (canM) replaceValue(l, g, mf, mm, nat, cm, c2, 1) else Double.MAX_VALUE
+                    val slot = if (f <= m) 0 else 1
+                    if (pen(minOf(f, m)) < vPen) swaps += w * replaceValue(l, g, mf, mm, nat, cm, c2, slot, real = true)
+                    else stay += w
+                }
+            }
+        }
+        return if (stay >= 1.0 - 1e-15) Double.MAX_VALUE else (c + swaps) / (1 - stay)
+    }
+
     /** Las vueltas de la última capa (para las pruebas). */
     var lastSweeps = 0
         private set
 
-    /** El valor (segundos esperados) de un estado. */
-    fun value(l: Layer, mf: Int, mm: Int, nat: Int): Double = l.v[idx(mf, mm, if (p.trackNature) nat else 0)]
+    /** El valor (segundos esperados de verdad, siguiendo la política) de un estado. */
+    fun value(l: Layer, mf: Int, mm: Int, nat: Int): Double = l.r[idx(mf, mm, if (p.trackNature) nat else 0)]
 
     /** La mejor asignación de objetos en un estado. */
     fun bestItems(l: Layer, mf: Int, mm: Int, nat: Int): Items {
@@ -439,11 +542,11 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
 
     /**
      * Si cambiar a un padre por una cría compensa de verdad (0.21.1, suyo: "¿no me quedo exactamente igual?"): con ella
-     * se acaba al menos el 0,5 % antes de lo que queda ([stay]) y no menos de 1 min; menos, casi da igual (lo mismo repartido
-     * de otra forma, una naturaleza que casi no cuenta) y no vale el lío del cambio.
+     * se acaba al menos el 0,5 % antes de lo que queda y no menos de 1 min; menos, casi da igual (lo mismo repartido
+     * de otra forma, una naturaleza que casi no cuenta) y no vale el lío del cambio. Con lo que decide ([Layer.v]):
+     * [stay] y [v], de [actionValue] con real = false.
      */
-    fun worth(stay: Double, v: Double): Boolean =
-        v < Double.MAX_VALUE / 2 && stay - v >= maxOf(MIN_GAIN_SECONDS, MIN_GAIN_SHARE * stay)
+    fun worth(stay: Double, v: Double): Boolean = v < Double.MAX_VALUE / 2 && pen(v) < stay
 
     /**
      * Qué hacer con una cría (máscara [cm], sexo [g], naturaleza buena [cn]): 0 cambiar F, 1 cambiar M, -1 nada. Con
@@ -451,15 +554,14 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
      */
     fun decide(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int, strict: Boolean = true): Int {
         val n = if (p.trackNature) nat else 0
-        val stay = l.v[idx(mf, mm, n)]
         val c = if (p.trackNature) cn else 0
-        val f = replaceValue(l, g, mf, mm, n, cm, c, 0)
-        val m = replaceValue(l, g, mf, mm, n, cm, c, 1)
-        return when {
-            f < stay && f <= m -> if (!strict || worth(stay, f)) 0 else -1
-            m < stay -> if (!strict || worth(stay, m)) 1 else -1
-            else -> -1
-        }
+        val real = !strict
+        val stay = (if (real) l.r else l.v)[idx(mf, mm, n)]
+        val f = replaceValue(l, g, mf, mm, n, cm, c, 0, real)
+        val m = replaceValue(l, g, mf, mm, n, cm, c, 1, real)
+        val b = minOf(f, m)
+        if (b >= Double.MAX_VALUE / 2 || (if (strict) pen(b) >= stay else b >= stay)) return -1
+        return if (f <= m) 0 else 1
     }
 
     /**
@@ -476,15 +578,8 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
      * Lo que queda (segundos esperados) según qué se haga con una cría: [0] quedarse como está, [1] ponerla en
      * lugar de F, [2] en lugar de M (MAX si no se puede). Para juzgar una cría de verdad (0.18.2).
      */
-    fun actionValues(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int): DoubleArray {
-        val n = if (p.trackNature) nat else 0
-        val c = if (p.trackNature) cn else 0
-        return doubleArrayOf(
-            l.v[idx(mf, mm, n)],
-            replaceValue(l, g, mf, mm, n, cm, c, 0),
-            replaceValue(l, g, mf, mm, n, cm, c, 1),
-        )
-    }
+    fun actionValues(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int): DoubleArray =
+        DoubleArray(3) { actionValue(l, mf, mm, nat, g, cm, cn, it) }
 
     /**
      * La probabilidad de que la cría salga con la máscara [cm] de padres con [mf] y [mm], con el recio [power]
@@ -495,14 +590,17 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     /** La probabilidad de cada sexo de la cría: 0 hembra, 1 macho, 2 sin sexo. */
     fun genderChance(g: Int): Double = genders[g]
 
-    /** Lo de [actionValues] sin crear listas: [which] 0 quedarse, 1 en lugar de F, 2 en lugar de M. */
-    fun actionValue(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int, which: Int): Double {
+    /**
+     * Lo de [actionValues] sin crear listas: [which] 0 quedarse, 1 en lugar de F, 2 en lugar de M. Con [real], lo que de
+     * verdad se tarda; sin él, lo que decide (para [worth]).
+     */
+    fun actionValue(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int, which: Int, real: Boolean = true): Double {
         val n = if (p.trackNature) nat else 0
         val c = if (p.trackNature) cn else 0
         return when (which) {
-            0 -> l.v[idx(mf, mm, n)]
-            1 -> replaceValue(l, g, mf, mm, n, cm, c, 0)
-            else -> replaceValue(l, g, mf, mm, n, cm, c, 1)
+            0 -> (if (real) l.r else l.v)[idx(mf, mm, n)]
+            1 -> replaceValue(l, g, mf, mm, n, cm, c, 0, real)
+            else -> replaceValue(l, g, mf, mm, n, cm, c, 1, real)
         }
     }
 
@@ -561,8 +659,8 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
                 val cn = if (rnd.nextDouble() < natureOk(items.everstone)) 1 else 0
                 t += checkCost(l, mf, mm, nat, items, g, cm, cn)
                 if (cm == p.full && cn == 1 && genderOk(g) && rnd.nextDouble() < p.abilityChance) break
-                // La política del valor exacto (con los cambios de poco): así la simulación cuadra con él.
-                when (decide(l, mf, mm, nat, g, cm, cn, strict = false)) {
+                // La política (con el listón de lo que tiene que ahorrar): la que se sigue de verdad.
+                when (decide(l, mf, mm, nat, g, cm, cn)) {
                     0 -> {
                         mf = cm
                         if (p.trackNature) nat = (cn shl 1) or (nat and 1)
