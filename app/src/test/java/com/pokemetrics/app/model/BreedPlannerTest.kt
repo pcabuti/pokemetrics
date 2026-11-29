@@ -684,12 +684,12 @@ class BreedPlannerTest {
         fun rows(block: UsefulBlock) = block.rows.map { r -> r.map { male.columns[it].name } }.toSet()
         val good = rows(male.blocks.single { it.natureGood })
         assertTrue(good.toString(), listOf("PS") in good && listOf("Df") in good && good.all { it.size <= 2 })
-        assertTrue(male.note.toString(), male.note!!.startsWith("Con dos Ferroseed los huevos salen al 50 % (ahora, al 20 %)"))
+        assertTrue(male.note.toString(), male.note!!.startsWith("Con dos Ferroseed los huevos salen al 50\u00A0% (ahora, al 20\u00A0%)"))
         // Un macho Grosero con Df 31 (y la Vel 0 del recio): en lugar del Sunkern, y se dice lo de los huevos.
         val df = p.judge!!.verdict(NewChild('M', Nature.SASSY, null, mapOf(0 to false, 1 to false, 2 to true, 4 to false)))
         assertEquals(VerdictKind.KEEP, df.kind)
         assertTrue(df.title, df.title.endsWith("en lugar del padre (tu Sunkern)"))
-        assertTrue(df.lines.toString(), df.lines.any { "salen al 50 %" in it })
+        assertTrue(df.lines.toString(), df.lines.any { "salen al 50\u00A0%" in it })
         // Uno con solo At (la madre ya lo tiene, y el Brazal Recio lo puede asegurar): casi da igual, y bien dicho.
         val at = p.judge!!.verdict(NewChild('M', Nature.SASSY, null, mapOf(0 to false, 1 to true, 2 to false, 4 to false)))
         assertEquals(VerdictKind.DISCARD, at.kind)
@@ -711,7 +711,13 @@ class BreedPlannerTest {
         assertTrue(loose.best!!.seconds < hisPlan(IvRange.PERFECT, listOf(hisMother, hisSunkern)).best!!.seconds * 0.8)
         assertTrue(loose.best!!.breed!!.recipe.any { st -> st.checks.any { "DfE: llevándola al Metro Batalla, donde está a nivel 50" in it } })
         val v = loose.judge!!.verdict(NewChild('F', Nature.SASSY, null, emptyMap()))
-        assertTrue(v.checks.toString(), v.checks.any { it.startsWith("O llévala al Metro Batalla (Ciudad Mayólica), donde está a nivel 50") && "con DfE 116 o más, vale" in it })
+        // El juez, los 31; el Metro Batalla, la DfE: cada uno lo suyo, seguidos.
+        val judgeAt = v.checks.indexOfFirst { it.startsWith("Llévala al juez") }
+        assertTrue(v.checks.toString(), judgeAt >= 0 &&
+            v.checks[judgeAt + 1] == "Su DfE, en el Metro Batalla (Ciudad Mayólica), donde está a nivel 50: con 116 o más, vale; si no, no.")
+        // Sin nada del juez (de una que solo tiene "≥ 30" por mirar), es otra forma: "O llévala...".
+        val dfeOnly = loose.judge!!.verdict(NewChild('F', Nature.SASSY, null, mapOf(0 to true, 1 to true, 2 to true)))
+        assertTrue(dfeOnly.checks.toString(), dfeOnly.checks.any { it.startsWith("Llévala al Metro Batalla (Ciudad Mayólica), donde está a nivel 50") && "con DfE 116 o más, vale" in it })
         // A nivel 50 un 31 y un 30 dan lo mismo: con DfE 31, el Metro Batalla no sirve para mirarla.
         val v31 = hisPlan(IvRange.PERFECT, listOf(hisMother, hisSunkern)).judge!!.verdict(NewChild('F', Nature.SASSY, null, emptyMap()))
         assertTrue(v31.checks.none { "Metro Batalla" in it })

@@ -491,7 +491,8 @@ banco de ideas.
   la receta ("DfE: llevándola al Metro Batalla, donde está a nivel 50"), en
   «Cría nueva» (`subwayCheck`: "Llévala al Metro Batalla (Ciudad Mayólica),
   donde está a nivel 50, y mira sus stats: con DfE 116 o más, vale"; delante
-  si ve todo lo que falta) y en la nota de ir solo a por el 31 (si es lo que
+  si ve todo lo que falta; si el juez mira los 31 y él el resto, seguidos:
+  "Su DfE, en el Metro Batalla...: con 116 o más, vale") y en la nota de ir solo a por el 31 (si es lo que
   menos cuesta). A nivel 50 un 30 y un 31 dan el mismo stat (y un 0 y un 1),
   salvo que los EVs de ese stat entre 4 den impar (252, 4): ahí el 31 da 1
   punto más. Por eso un 31 o un 0 exactos no se ven allí, y "≥ 30" sí. Con
@@ -1519,7 +1520,10 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.21.4** (`versionCode` 64; ARREGLO). Sus dos cosas (en
+- Versión **0.21.4** (`versionCode` 65; se publicó antes como 64 y se rehízo
+  tras mirar las capturas: el juez y el Metro Batalla, cada uno lo suyo y
+  seguidos; la receta dice qué se ve en el Metro Batalla y qué solo
+  subiéndola; "20 %" sin partir; ARREGLO). Sus dos cosas (en
   castellano, con capturas de su plan de Ferrothorn: Grosera At/Df/DfE 31 +
   Sunkern Vel 0 con la Franja Recia): que la tabla pedía tres 31 para
   cambiar al Sunkern (ver "EL LISTÓN, CONTADO DE VERDAD": era un fallo) y
