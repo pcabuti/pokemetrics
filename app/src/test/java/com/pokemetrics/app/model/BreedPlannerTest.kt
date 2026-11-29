@@ -666,8 +666,9 @@ class BreedPlannerTest {
     }
     private fun hisTarget(dfe: IvRange) = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED, Nature.SASSY), moves = listOf(leechSeed),
         ivs = ivs(0 to IvRange.PERFECT, 1 to IvRange.PERFECT, 2 to IvRange.PERFECT, 4 to dfe, 5 to IvRange(0, 0)))
-    private fun hisPlan(dfe: IvRange, owned: List<OwnedMon>) = BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves,
-        hisTarget(dfe), owned, setOf(BreedItems.EVERSTONE, "power-bracer", "power-band", "power-anklet"), Progress.FINISHED, BreedTimes(), 11, true, 40))
+    private fun hisPlan(dfe: IvRange, owned: List<OwnedMon>, times: BreedTimes = BreedTimes(), candies: Int = 40) = BreedPlanner.plan(PlanInput(dex,
+        GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, hisTarget(dfe), owned, setOf(BreedItems.EVERSTONE, "power-bracer", "power-band", "power-anklet"),
+        Progress.FINISHED, times, 11, true, candies))
 
     @Test
     fun theSunkernIsABridge() {
@@ -698,20 +699,38 @@ class BreedPlannerTest {
     @Test
     fun askingLessIsNeverSlower() {
         // Suyo, 0.21.4: "si le bajo los requisitos de 31 de defensa especial a 30-31, me dice que tardo como 3 veces
-        // más... como muchísimo puedo quedarme igual". El juez dice los 31; el 30 solo se ve subiendo la cría: el plan
-        // va solo a por el 31 si así acaba antes, y lo dice.
+        // más... como muchísimo puedo quedarme igual".
         for (owned in listOf(listOf(hisMother, hisSunkern), listOf(hisMother, hisMale))) {
             val strict = hisPlan(IvRange.PERFECT, owned)
             val loose = hisPlan(IvRange(30, 31), owned)
             assertTrue("${loose.best!!.seconds} > ${strict.best!!.seconds}", loose.best!!.seconds <= strict.best!!.seconds + 1.0)
-            val note = loose.best!!.steps.single { it.kind == StepKind.BREED }.alert!!
+        }
+        // Suyo, 0.21.4: "puedo ver los stats de un Pokémon a nivel 50 usando el metro batalla de truco". Allí el 30 de
+        // la DfE se ve de una vez (con 116 o más, a nivel 50, Grosera), y por eso pedir "≥ 30" acaba mucho antes.
+        val loose = hisPlan(IvRange(30, 31), listOf(hisMother, hisSunkern))
+        assertTrue(loose.best!!.seconds < hisPlan(IvRange.PERFECT, listOf(hisMother, hisSunkern)).best!!.seconds * 0.8)
+        assertTrue(loose.best!!.breed!!.recipe.any { st -> st.checks.any { "DfE: llevándola al Metro Batalla, donde está a nivel 50" in it } })
+        val v = loose.judge!!.verdict(NewChild('F', Nature.SASSY, null, emptyMap()))
+        assertTrue(v.checks.toString(), v.checks.any { it.startsWith("O llévala al Metro Batalla (Ciudad Mayólica), donde está a nivel 50") && "con DfE 116 o más, vale" in it })
+        // A nivel 50 un 31 y un 30 dan lo mismo: con DfE 31, el Metro Batalla no sirve para mirarla.
+        val v31 = hisPlan(IvRange.PERFECT, listOf(hisMother, hisSunkern)).judge!!.verdict(NewChild('F', Nature.SASSY, null, emptyMap()))
+        assertTrue(v31.checks.none { "Metro Batalla" in it })
+        // Si mirar el 30 costara muchísimo (sin caramelos y el Metro Batalla carísimo): va solo a por el 31, y lo dice.
+        val costly = BreedTimes(subwaySeconds = 100_000)
+        for (owned in listOf(listOf(hisMother, hisSunkern), listOf(hisMother, hisMale))) {
+            val strict = hisPlan(IvRange.PERFECT, owned, costly, 0)
+            val narrowed = hisPlan(IvRange(30, 31), owned, costly, 0)
+            assertTrue("${narrowed.best!!.seconds} > ${strict.best!!.seconds}", narrowed.best!!.seconds <= strict.best!!.seconds + 1.0)
+            val note = narrowed.best!!.steps.single { it.kind == StepKind.BREED }.alert!!
             assertTrue(note, note.startsWith("El plan va solo a por DfE 31 (pides DfE ≥ 30)") && "contando el 30, ≈ " in note)
             assertTrue(note, "el juez no nombra su DfE, súbela a nivel 50 antes de soltarla: con 30 también te vale." in note)
-            assertEquals(IvRange(30, 31), loose.target.ivs[4])
+            assertEquals(IvRange(30, 31), narrowed.target.ivs[4])
         }
         // Sin el juez (antes de los créditos), no hay nada que ganar así: el plan pide lo que pides.
         val early = BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, hisTarget(IvRange(30, 31)),
             listOf(hisMother, hisSunkern), setOf(BreedItems.EVERSTONE, "power-anklet"), 8, BreedTimes(), 11, true, 40))
         assertTrue(early.best!!.steps.none { it.alert?.startsWith("El plan va solo a por") == true })
+        // El tiempo del Metro Batalla se guarda.
+        assertEquals(77, StateCodec.decodeBreedTimes(StateCodec.encodeBreedTimes(BreedTimes(subwaySeconds = 77))).subwaySeconds)
     }
 }

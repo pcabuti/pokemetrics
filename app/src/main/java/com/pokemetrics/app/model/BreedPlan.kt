@@ -85,6 +85,11 @@ data class BreedTimes(
     val levelSeconds: Int = 60,
     /** Dar un Caramelo Raro a una cría para ver sus stats (0.21.0). */
     val candySeconds: Int = 3,
+    /**
+     * Mirar una cría en el Metro Batalla (0.21.4, suyo: "puedo ver los stats de un Pokémon a nivel 50 usando el metro
+     * batalla de truco"): allí todos están a nivel 50; llevarla en el equipo, subir al tren, ver sus stats y reiniciar.
+     */
+    val subwaySeconds: Int = 120,
 ) {
     companion object {
         val DEFAULT = BreedTimes()

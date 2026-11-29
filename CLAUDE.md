@@ -481,6 +481,22 @@ banco de ideas.
   antes (≈ 136 h; contando el 30, ≈ 151 h). Si una sale con todo lo demás y
   el juez no nombra su DfE, súbela a nivel 50 antes de soltarla" (`levelFor`).
   El plan devuelve la petición suya (`target`). Lo prueba `askingLessIsNeverSlower`.
+  Con el Metro Batalla (abajo) casi nunca hace falta: el 30 se ve allí.
+  EL METRO BATALLA, A NIVEL 50 (suyo, 0.21.4: "puedo ver los stats de un
+  Pokémon a nivel 50 usando el metro batalla de truco"): otra forma de mirar
+  una cría (`subwayNow`: Blanco, desde Ciudad Mayólica, 3 medallas;
+  `subwayTells`: si a nivel 50 se ve el stat; `BreedTimes.subwaySeconds`, 120
+  s de primeras, "Mirarla en el Metro Batalla" en Lo que tardas;
+  `LevelRead.subway`): `levelRead` lo elige si cuesta menos que subirla. En
+  la receta ("DfE: llevándola al Metro Batalla, donde está a nivel 50"), en
+  «Cría nueva» (`subwayCheck`: "Llévala al Metro Batalla (Ciudad Mayólica),
+  donde está a nivel 50, y mira sus stats: con DfE 116 o más, vale"; delante
+  si ve todo lo que falta) y en la nota de ir solo a por el 31 (si es lo que
+  menos cuesta). A nivel 50 un 30 y un 31 dan el mismo stat (y un 0 y un 1),
+  salvo que los EVs de ese stat entre 4 den impar (252, 4): ahí el 31 da 1
+  punto más. Por eso un 31 o un 0 exactos no se ven allí, y "≥ 30" sí. Con
+  su Ferrothorn: DfE ≥ 30 ≈ 89 h (DfE 31, ≈ 136 h); Vel 0-1 ≈ 88 h; todo ≥ 30
+  y Vel 0-1, ≈ 48 h.
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1327,6 +1343,12 @@ banco de ideas.
   movimientos, al aprender uno olvida el primero (Bulbapedia, "Pokémon Day
   Care"); la experiencia por nivel, las fórmulas de Bulbapedia
   ("Experience"), el nivel 1 en 0.
+- **El Metro Batalla** (0.21.4): todos a nivel 50, también los de menos
+  (Bulbapedia, "Battle Subway"); las líneas normales, desde que se llega a
+  Ciudad Mayólica (Smogon, "Battle Subway Article"); 3 Pokémon en los trenes
+  simples, de especies distintas (una cría cada vez). Stat a nivel 50 =
+  ⌊(2·base + IV + ⌊EV/4⌋)/2⌋ + 5 (y la naturaleza): IV pares e impares
+  vecinos dan lo mismo si ⌊EV/4⌋ es par.
 - **Reglas de la cría y la captura** (0.17.0, `model/BreedRules.kt`): IV
   heredados según PokéFinder (EggGenerator5/4: en Blanco 3 stats DISTINTOS,
   cada uno de un padre al azar; con recio, ese + 2; en DPPt el fallo de
@@ -1469,7 +1491,9 @@ banco de ideas.
   `Build.childIvs/ivKnowledge/ivText`; `ui/game/IvBits.kt`. 0.21.4:
   `IvSolver.pen/evaluate/evalReal`, `Layer.r`, `IvProblem.minGainSeconds/
   minGainShare`; `BreedPlanner.plan` con `narrowable`/`narrowed`/`hours`;
-  `Judge.eggRateNote`, `toWho`, `Planner.levelFor`.
+  `Judge.eggRateNote`, `toWho`, `Planner.levelFor`; el Metro Batalla:
+  `subwayNow`, `subwayTells`, `subwayCheck`, `LevelRead.subway`,
+  `BreedTimes.subwaySeconds`, `SUBWAY_LEVEL`/`SUBWAY_BADGES`.
   0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
   `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
   `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
@@ -1500,11 +1524,16 @@ banco de ideas.
   Sunkern Vel 0 con la Franja Recia): que la tabla pedía tres 31 para
   cambiar al Sunkern (ver "EL LISTÓN, CONTADO DE VERDAD": era un fallo) y
   que pedir DfE 30-31 tardaba mucho más que DfE 31 (ver "PEDIR MENOS NUNCA
-  TARDA MÁS"). Le confirmé lo del Sunkern: la Vel 0 es lo más difícil (no
+  TARDA MÁS"); a media ronda, mirar las crías en el Metro Batalla, donde
+  están a nivel 50 (ver "EL METRO BATALLA, A NIVEL 50"). Le confirmé lo del Sunkern: la Vel 0 es lo más difícil (no
   la dice el juez, y al azar 1 de 32), y con él y la Franja la tienen todas;
   enseguida se cambia por un macho Ferroseed (huevos al 50 %). De Claude:
-  lo de los huevos dicho en la tabla, "(≈ N menos)", "al padre". Espera que
-  la pruebe.
+  lo de los huevos dicho en la tabla, "(≈ N menos)", "al padre"; que a nivel
+  50 un 30 y un 31 (y un 0 y un 1) dan lo mismo salvo con EVs impares entre
+  4, y lo que ahorraría pedir así. El robot no arrancó (se acabaron los
+  minutos gratis de GitHub del mes: ~1.200 min de Pokemetrics en noviembre,
+  más Notic y el logbook); él puso el repo PÚBLICO hasta que se reinicien
+  (el 1 de diciembre) y luego lo vuelve a privado. Espera que la pruebe.
 - Versión **0.21.3** (`versionCode` 63; ARREGLO). Su queja (en castellano):
   las crías de «Cría nueva» no se guardaban bien en Tus Pokémon (IV,
   márgenes), y quiere ver sus 31 y su naturaleza desde la fila, sin entrar
@@ -1929,7 +1958,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
 - Cadenas de cría enteras en la explicación (ahora: el padre y cómo lo sabe
   él; si lo hereda, de quién, pero no la cadena completa).
-- CRÍA, de la 0.21.4: contar en el cálculo el 30 aparte del 31 (padres con
+- CRÍA, de la 0.21.4: en «Lo que quieres», avisar de que a nivel 50 un 30 y
+  un 31 dan lo mismo (con los EVs que vaya a tener) y proponer el rango;
+  juntar varias crías en un viaje al Metro Batalla; contar en el cálculo el 30 aparte del 31 (padres con
   30 de verdad, y mirar el 30 solo de las que serían la buena, como dice la
   nota); el tiempo del plan en el móvil (ahora se calcula dos o tres veces
   si hay stats "30-31").
@@ -2111,7 +2142,8 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
 - 0.21.4 — la política de la cría se calcula ya con el listón (el padre de
   otra especie se cambia con poco: los huevos salen más a menudo); pedir un
-  stat "30-31" nunca tarda más que "31" (si compensa, va a por el 31 y lo dice).
+  stat "30-31" nunca tarda más que "31" (si compensa, va a por el 31 y lo dice);
+  las crías se pueden mirar en el Metro Batalla, a nivel 50.
 - 0.21.3 — las crías se guardan con todo lo que se sabe de sus seis IV (a
   nivel 1); sus IV y su naturaleza, de un vistazo en Tus Pokémon, en su
   página y al apuntarla.

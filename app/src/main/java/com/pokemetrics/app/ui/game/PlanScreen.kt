@@ -1960,6 +1960,9 @@ private fun TimesCard(times: BreedTimes, onChange: (BreedTimes) -> Unit) {
         TimeRow("Cada huevo (s)", "Recogerlo, verlo nacer y soltar la cría que no sirve.", times.eggSeconds, 0..600) { onChange(times.copy(eggSeconds = it)) }
         TimeRow("Saber los IV de uno (s)", "Una cría o un salvaje que puede servir: el juez, o guardar y reiniciar si hay que subirla.", times.checkSeconds, 0..1800) { onChange(times.copy(checkSeconds = it)) }
         TimeRow("Cada Caramelo Raro (s)", "Para subir una cría y ver sus stats.", times.candySeconds, 0..60) { onChange(times.copy(candySeconds = it)) }
+        TimeRow("Mirarla en el Metro Batalla (s)", "Allí está a nivel 50: llevarla, subir al tren, ver sus stats y reiniciar.", times.subwaySeconds, 0..1800) {
+            onChange(times.copy(subwaySeconds = it))
+        }
         TimeRow("Cambiar un padre (s)", null, times.swapSeconds, 0..600) { onChange(times.copy(swapSeconds = it)) }
         TimeRow("Subir un nivel (s)", "A un padre que tiene que aprender un movimiento.", times.levelSeconds, 0..1800) { onChange(times.copy(levelSeconds = it)) }
         TextButton(onClick = { onChange(BreedTimes.DEFAULT) }) { Text("Volver a lo de antes") }

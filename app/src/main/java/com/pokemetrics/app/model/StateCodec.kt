@@ -582,6 +582,7 @@ object StateCodec {
         put("swap", t.swapSeconds)
         put("level", t.levelSeconds)
         put("candy", t.candySeconds)
+        put("subway", t.subwaySeconds)
     }.toString()
 
     fun decodeBreedTimes(text: String?): BreedTimes {
@@ -598,6 +599,7 @@ object StateCodec {
             swapSeconds = sec("swap", d.swapSeconds),
             levelSeconds = sec("level", d.levelSeconds),
             candySeconds = sec("candy", d.candySeconds),
+            subwaySeconds = sec("subway", d.subwaySeconds),
         )
     }
 

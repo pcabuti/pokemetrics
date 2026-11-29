@@ -2288,9 +2288,10 @@ class CapturasTest {
     @Test
     @Config(qualifiers = TALL)
     fun elSunkernDeVelCero() {
-        // Suyo, 0.21.4: "me sale que para mejorar el macho (el Sunkern) me pide unas barbaridades" y "si le bajo los
-        // requisitos de 31 de defensa especial a 30-31, me dice que tardo como 3 veces más". Su guardería: una Grosera
-        // con At, Df y DfE 31 y un Sunkern con Vel 0 y Drenadoras; pide DfE 30-31.
+        // Suyo, 0.21.4: "me sale que para mejorar el macho (el Sunkern) me pide unas barbaridades", "si le bajo los
+        // requisitos de 31 de defensa especial a 30-31, me dice que tardo como 3 veces más" y "puedo ver los stats de un
+        // Pokémon a nivel 50 usando el metro batalla". Su guardería: una Grosera con At, Df y DfE 31 y un Sunkern con
+        // Vel 0 y Drenadoras; pide DfE 30-31.
         val vm = vm()
         vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
         waitRoutes(vm, 598)
@@ -2319,7 +2320,9 @@ class CapturasTest {
         val useful = androidx.compose.runtime.mutableStateOf<List<com.pokemetrics.app.model.UsefulChild>>(emptyList())
         val sure = androidx.compose.runtime.mutableStateOf<com.pokemetrics.app.model.SureIv?>(null)
         // Un macho Grosero con Df 31 (y la Vel 0 de la Franja Recia): en lugar del Sunkern.
-        val child = com.pokemetrics.app.model.NewChild('M', Nature.SASSY, null, mapOf(0 to false, 1 to false, 2 to true, 4 to false))
+        val child = androidx.compose.runtime.mutableStateOf(
+            com.pokemetrics.app.model.NewChild('M', Nature.SASSY, null, mapOf(0 to false, 1 to false, 2 to true, 4 to false)),
+        )
         screen {
             val j = judge.value
             if (j == null) {
@@ -2327,7 +2330,7 @@ class CapturasTest {
             } else {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
-                        NewChildForm(child, ferroseed, target, j.verdict(child), false, {}, {}, useful.value, hasJudge = true, sure = sure.value)
+                        NewChildForm(child.value, ferroseed, target, j.verdict(child.value), false, {}, {}, useful.value, hasJudge = true, sure = sure.value)
                     }
                 }
             }
@@ -2341,10 +2344,9 @@ class CapturasTest {
         }
         val plan = vm.planResult.value!!.second
         val breedAt = plan.best!!.steps.indexOfFirst { it.kind == com.pokemetrics.app.model.StepKind.BREED }
-        check(plan.best!!.steps[breedAt].alert?.startsWith("El plan va solo a por DfE 31") == true) { "Tendría que ir solo a por el 31" }
         scrollToItem(3 + (if (plan.asks.isNotEmpty()) 1 else 0) + breedAt)
         compose.waitForIdle()
-        shot("205-solo-a-por-el-31")
+        shot("205-el-paso-de-la-cria")
         compose.onAllNodesWithText("Qué crías te sirven").onFirst().performScrollTo()
         compose.waitForIdle()
         shot("206-el-sunkern-se-cambia")
@@ -2353,6 +2355,10 @@ class CapturasTest {
         judge.value = plan.judge
         compose.waitForIdle()
         shot("207-macho-en-lugar-del-sunkern")
+        // Una hembra de la que no se sabe nada: el juez para los 31, y la DfE (≥ 30) en el Metro Batalla, a nivel 50.
+        child.value = com.pokemetrics.app.model.NewChild('F', Nature.SASSY, null, emptyMap())
+        compose.waitForIdle()
+        shot("208-mirarla-en-el-metro-batalla")
     }
 
     @Test

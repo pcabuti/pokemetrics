@@ -64,6 +64,10 @@ object BreedPlanner {
     private const val SYNCHRONIZE = 28
     private const val CUTE_CHARM = 56
     private val HATCH_HELPERS = setOf(49, 40) // Cuerpo Llama, Escudo Magma
+    /** En el Metro Batalla todos están a nivel 50; se llega con Ciudad Mayólica (orden 135 en Blanco: 3 medallas). */
+    private const val SUBWAY_LEVEL = 50
+    private val SUBWAY_BADGES = Progress.badgesFor(Phase.PRE, 135) ?: 3
+
     private const val HALF_STEPS = "Con él en el equipo, los huevos nacen en la mitad de pasos."
 
     private val STAT_NAMES = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
@@ -83,7 +87,8 @@ object BreedPlanner {
     fun plan(input: PlanInput): BreedPlan {
         val narrow = narrowable(input)
         if (narrow.isEmpty()) return Planner(input).run()
-        val base = Planner(input).run()
+        val basePlanner = Planner(input)
+        val base = basePlanner.run()
         val baseS = base.best?.takeIf { it.now }?.seconds ?: Double.MAX_VALUE
         // Todos a la vez y, si son varios, cada uno solo.
         val variants = buildList {
@@ -116,11 +121,16 @@ object BreedPlanner {
             if (chosen.size == 1) v else "$v en ${STAT_NAMES[s]}"
         }
         val levels = chosen.mapNotNull { s -> planner.levelFor(s, input.target.ivs[s])?.let { "a nivel $it" + if (chosen.size == 1) "" else " para ${STAT_NAMES[s]}" } }
+        // En el Metro Batalla (a nivel 50) se ve, si se puede ir; y es lo que se aconseja si es lo que menos cuesta.
+        val seen = if (chosen.all { planner.subwayTells(it, range = input.target.ivs[it]) != null }) "subiendo cada cría de nivel o en el Metro Batalla (allí está a nivel 50)"
+        else "subiendo cada cría de nivel"
+        val subway = chosen.all { basePlanner.levelRead(it).subway }
         val note = "El plan va solo a por ${joinAnd(names.map { "$it 31" })} (pides ${joinAnd(asked)}): los 31 te los dice el juez de una vez, " +
-            "y ${joinAnd(rest)} solo se ve subiendo cada cría de nivel. Así acabas ≈ ${fmtSeconds(baseS - best.seconds)} antes " +
+            "y ${joinAnd(rest)} solo se ve $seen. Así acabas ≈ ${fmtSeconds(baseS - best.seconds)} antes " +
             "(≈ ${hours(best.seconds)}; contando ${joinAnd(rest)}, ≈ ${hours(baseS)}). " +
-            "Si una sale con todo lo demás y el juez no nombra su ${joinAnd(names)}, súbela${if (levels.isEmpty()) "" else " " + joinAnd(levels)} " +
-            "antes de soltarla: ${if (chosen.size == 1) "con ${rest.single().removePrefix("el ")}" else "así"} también te vale."
+            "Si una sale con todo lo demás y el juez no nombra su ${joinAnd(names)}, " +
+            (if (subway) "llévala al Metro Batalla" else "súbela${if (levels.isEmpty()) "" else " " + joinAnd(levels)}") +
+            " antes de soltarla: ${if (chosen.size == 1) "con ${rest.single().removePrefix("el ")}" else "así"} también te vale."
         // Arriba del paso de la cría, resaltado (donde se mira); si no hay ese paso, en las notas.
         val breedAt = best.steps.indexOfFirst { it.kind == StepKind.BREED && it.alert == null }
         if (breedAt < 0) return out.copy(target = input.target, notes = listOf(note) + out.notes)
@@ -857,11 +867,22 @@ object BreedPlanner {
         /** El juez de la Estación Engranaje: en Blanco, tras los créditos. */
         val judgeNow: Boolean get() = isWhite && (input.badges == null || input.badges >= Progress.FINISHED)
 
+        /**
+         * El Metro Batalla (0.21.4, suyo: "puedo ver los stats de un Pokémon a nivel 50 usando el metro batalla de
+         * truco"): en Blanco, desde que se llega a Ciudad Mayólica, y allí todos están a nivel 50 (Bulbapedia, "Battle
+         * Subway": también los de menos). Un 30 y un 31 dan ahí el mismo stat, y un 0 y un 1 también.
+         */
+        val subwayNow: Boolean get() = isWhite && (input.badges == null || input.badges >= SUBWAY_BADGES)
+
+        /** Si a nivel 50 (en el Metro Batalla) se ve si el stat [s] vale; con [possible] y [nature], los de la cría. */
+        fun subwayTells(s: Int, possible: BooleanArray = BooleanArray(32) { true }, nature: Nature? = readNature, range: IvRange = target.ivs[s]): LevelCheck? =
+            if (!subwayNow) null else IvDeduce.tellsAt(s, eggMon!!.stats[s], nature, possible, range, SUBWAY_LEVEL)
+
         /** Si el juez dice seguro si un stat vale (los de 31). */
         fun judgeReads(s: Int): Boolean = judgeNow && IvDeduce.judgeTells(BooleanArray(32) { true }, target.ivs[s]) != null
 
         /** Cómo se ve un stat subiendo la cría: a qué nivel, con cuántos caramelos o pasos de guardería, y lo que tarda. */
-        inner class LevelRead(val level: Int, val candies: Int, val withCandies: Boolean, val steps: Int, val seconds: Double)
+        inner class LevelRead(val level: Int, val candies: Int, val withCandies: Boolean, val steps: Int, val seconds: Double, val subway: Boolean = false)
 
         private val levelReads = HashMap<Int, LevelRead>()
 
@@ -880,12 +901,15 @@ object BreedPlanner {
             val need = level - 1
             val have = input.candies
             val steps = IvDeduce.experience(egg.speciesEntry.grw, level)
-            if (have == null || have >= need) {
+            val up = if (have == null || have >= need) {
                 LevelRead(level, need, true, steps, t.checkSeconds + need * t.candySeconds.toDouble())
             } else {
                 // Sin caramelos bastantes: en la guardería (sacar un padre, dejarla, andar y volver a ponerlo).
                 LevelRead(level, need, false, steps, t.checkSeconds + steps / t.bikeStepsPerSecond + 2.0 * t.swapSeconds)
             }
+            // O en el Metro Batalla, a nivel 50, si ahí se ve y cuesta menos.
+            if (subwayTells(s) != null && t.subwaySeconds < up.seconds) LevelRead(SUBWAY_LEVEL, 0, false, 0, t.subwaySeconds.toDouble(), subway = true)
+            else up
         }
 
         /** Lo que se sabe de los stats que valen de un padre: la probabilidad de cada máscara. */
@@ -1660,12 +1684,21 @@ object BreedPlanner {
                 if (sure != 0) out += "${names(sure)}: pasa seguro con el recio, no hay que mirarlo."
                 if (check[0] != 0) out += "${names(check[0])}: con el juez, de una vez."
                 if (check[1] != 0) {
-                    val reads = (0 until p.k).filter { (check[1] shr it) and 1 == 1 }.map { levelRead(statIdx[it]) }
-                    val lv = reads.maxOf { it.level }
-                    val worst = reads.maxBy { it.level }
-                    val how = if (worst.withCandies) "${worst.candies} Caramelos Raros, guardando antes y reiniciando"
-                    else "≈ ${fmtCount(worst.steps)} pasos en la guardería (no tienes caramelos bastantes)"
-                    out += "${names(check[1])}: subiéndola a nivel $lv ($how)" + (if (check[0] != 0) "; solo si, con lo que diga el juez, aún te puede servir." else ".")
+                    val js = (0 until p.k).filter { (check[1] shr it) and 1 == 1 }
+                    val onlyIf = if (check[0] != 0) "; solo si, con lo que diga el juez, aún te puede servir." else "."
+                    // En el Metro Batalla (a nivel 50) los que se ven ahí; los demás, subiéndola.
+                    val subway = js.filter { levelRead(statIdx[it]).subway }
+                    val up = js.filter { !levelRead(statIdx[it]).subway }
+                    val mask = { l: List<Int> -> l.fold(0) { m, j -> m or (1 shl j) } }
+                    if (subway.isNotEmpty()) out += "${names(mask(subway))}: llevándola al Metro Batalla, donde está a nivel 50$onlyIf"
+                    if (up.isNotEmpty()) {
+                        val reads = up.map { levelRead(statIdx[it]) }
+                        val lv = reads.maxOf { it.level }
+                        val worst = reads.maxBy { it.level }
+                        val how = if (worst.withCandies) "${worst.candies} Caramelos Raros, guardando antes y reiniciando"
+                        else "≈ ${fmtCount(worst.steps)} pasos en la guardería (no tienes caramelos bastantes)"
+                        out += "${names(mask(up))}: subiéndola a nivel $lv ($how)$onlyIf"
+                    }
                 }
                 return out
             }
@@ -1817,14 +1850,35 @@ object BreedPlanner {
                 // que nada; si no, el juez primero si ya está.
                 val (levels, covered) = levelCheck(child, unknown, poss)
                 val judgeFirst = judgeLine != null && judgeNow && !covered
-                if (judgeFirst) {
-                    out += judgeLine!!
-                    if (levels.isNotEmpty()) out += listOf("O " + levels[0].replaceFirstChar { it.lowercase() }) + levels.drop(1)
-                } else {
-                    out += levels
-                    if (judgeLine != null) out += if (levels.isNotEmpty()) "O " + judgeLine.replaceFirstChar { it.lowercase() } else judgeLine
+                // El Metro Batalla (0.21.4): a nivel 50, sin caramelos ni pasos. Delante si ve todo lo que falta.
+                val sub = subwayCheck(child, unknown, poss)
+                val judgeB = judgeLine?.let { listOf(it) }
+                val subB = sub?.first?.let { listOf(it) }
+                val levB = levels.takeIf { it.isNotEmpty() }
+                val order = when {
+                    judgeFirst -> listOf(judgeB, subB, levB)
+                    covered -> listOf(levB, subB, judgeB)
+                    sub?.second == true -> listOf(subB, levB, judgeB)
+                    else -> listOf(levB, subB, judgeB)
+                }
+                order.filterNotNull().forEachIndexed { i, b ->
+                    out += if (i == 0) b else listOf("O " + b[0].replaceFirstChar { it.lowercase() }) + b.drop(1)
                 }
                 return out
+            }
+
+            /**
+             * En el Metro Batalla (0.21.4, suyo: "puedo ver los stats de un Pokémon a nivel 50 usando el metro batalla de
+             * truco"): lo que se ve ahí de lo que falta, con qué valores vale; y si se ve todo.
+             */
+            private fun subwayCheck(child: NewChild, unknown: List<Int>, poss: Array<BooleanArray>): Pair<String, Boolean>? {
+                val parts = unknown.mapNotNull { s -> subwayTells(s, poss[s], child.nature)?.let { s to it } }
+                if (parts.isEmpty()) return null
+                val missing = unknown.filter { s -> parts.none { it.first == s } }
+                val what = if (parts.size == 1) "con ${STAT_NAMES[parts[0].first]} ${valuesText(parts[0].second)}, vale; si no, no."
+                else "vale cada uno con " + joinAnd(parts.map { (s, lc) -> "${STAT_NAMES[s]} ${valuesText(lc)}" }) + "."
+                val rest = if (missing.isEmpty()) "" else " Su ${joinAnd(missing.map { STAT_NAMES[it] })} no se ve ahí del todo."
+                return "Llévala al Metro Batalla (Ciudad Mayólica), donde está a nivel 50, y mira sus stats: $what$rest" to missing.isEmpty()
             }
 
             /**
@@ -2063,8 +2117,10 @@ object BreedPlanner {
             val hard = statIdx.filter { !judgeReads(it) }
             if (hard.isNotEmpty() && statIdx.size > 1) {
                 val names = joinAnd(hard.map { "${STAT_NAMES[it]} ${target.ivs[it].label}" })
-                out += if (judgeNow) "Los 31 los dice el juez de una vez; $names solo se ve subiendo la cría de nivel. Por eso, si se puede, va fijo con su recio, " +
-                    "y si no, solo se suben las crías que ya tienen lo demás."
+                val where = if (hard.all { subwayTells(it) != null }) "solo se ve subiendo la cría de nivel o en el Metro Batalla (allí está a nivel 50)"
+                else "solo se ve subiendo la cría de nivel"
+                out += if (judgeNow) "Los 31 los dice el juez de una vez; $names $where. Por eso, si se puede, va fijo con su recio, " +
+                    "y si no, solo se miran las crías que ya tienen lo demás."
                 else "Sin el juez (${if (isWhite) "llega tras los créditos" else "en Perla no hay"}), cada IV se ve subiendo la cría de nivel: lo que pasa seguro con un recio no hay que mirarlo."
             }
             return out
