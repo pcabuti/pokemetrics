@@ -540,8 +540,9 @@ banco de ideas.
   que no tiene ninguno · Df 31 y DfE ≥ 30, los sigue teniendo la madre · ≈ 25
   min menos"). De Claude: lo que ahorra, de 5 en 5 min desde 10 min
   (`fmtSaving`: 23 y 24 min eran lo mismo) y lo que queda en horas con un
-  decimal (`fmtHours`: "de ≈ 50,3 h a ≈ 49,9 h", no "2 días a 2 días"). Lo
-  prueba `whatReallyServesInHisDaycare`.
+  decimal (`fmtHours`: "de ≈ 50,3 h a ≈ 49,9 h", no "2 días a 2 días"), y
+  todo lo que tarda, en horas hasta 100 h (`fmtSeconds`). Lo prueba
+  `whatReallyServesInHisDaycare`.
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1569,7 +1570,9 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.21.5** (`versionCode` 66; ARREGLO). Sus preguntas (en
+- Versión **0.21.5** (`versionCode` 67; se publicó antes como 66 y se rehízo
+  tras mirar las capturas: lo que tarda, en horas hasta 100 h, "≈ 50 h" y no
+  "2 días de juego", igual que lo de cada cría; ARREGLO). Sus preguntas (en
   castellano, con capturas de su guardería): por qué una hembra At/Df/Vel
   era mejora, por qué un macho con At y PS bastaba, por qué uno igual que su
   padre pero Grosero no; "¿tan difícil es hacer este sistema bien?"; y la

@@ -3228,7 +3228,8 @@ object BreedPlanner {
     fun fmtSeconds(s: Double): String = when {
         s < 60 -> "${s.toInt().coerceAtLeast(1)} s"
         s < 3600 -> "${(s / 60).toInt()} min"
-        s < 48 * 3600 -> {
+        // Hasta 100 h, en horas (0.21.5): "≈ 50 h" dice más que "2 días", y cuadra con lo de cada cría ("≈ 50,3 h").
+        s < 100 * 3600 -> {
             val h = (s / 3600).toInt()
             val m = ((s - h * 3600) / 60).toInt()
             if (m == 0 || h >= 10) "$h h" else "$h h $m min"
