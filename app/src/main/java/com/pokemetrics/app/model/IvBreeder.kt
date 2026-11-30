@@ -87,10 +87,17 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     companion object {
         /** Basta con una diezmilésima: son estimaciones de horas. */
         private const val TOLERANCE = 1e-5
+        /** Las vueltas eligiendo qué crías se quedan; si no cuadra antes, la política se queda fija y se cuenta. */
+        private const val GREEDY_SWEEPS = 15
+        /** Una acción de [Layer.act] aún sin decidir. */
+        private const val UNSET: Byte = -2
+        /** Lo que tiene que ahorrar como poco cualquier cambio (segundos): uno igual al que hay no se cambia. */
+        private const val SAME = 0.5
 
         /** Lo mínimo que tiene que ahorrar una cría para que compense cambiarla por un padre ([worth]). */
         const val MIN_GAIN_SECONDS = 60.0
         const val MIN_GAIN_SHARE = 0.005
+
     }
 
     private val k = p.k
@@ -113,13 +120,16 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     }
 
     inner class Layer(val f: SlotInfo, val m: SlotInfo) {
-        /**
-         * Lo que decide (0.21.4): cada cambio cuenta además lo mínimo que tiene que ahorrar ([pen]); así una cría solo
-         * se queda si compensa contando con lo que de verdad se hará después (no con cambios de poco que no se harán).
-         */
+        /** Lo que se tarda (segundos esperados) desde cada estado, siguiendo la política. */
         val v = DoubleArray(size) { Double.MAX_VALUE }
-        /** Lo que de verdad se tarda (segundos esperados) siguiendo esa política: sin el listón. */
-        val r = DoubleArray(size) { Double.MAX_VALUE }
+        /** Lo mismo ([v]): lo que de verdad se tarda (desde la 0.21.5 no hay otro valor que decida). */
+        val r: DoubleArray get() = v
+        /**
+         * La política (0.21.5): qué hacer con cada cría en cada estado, por (sexo, naturaleza buena, máscara) ([outcome]):
+         * -1 dejarla, 0 en lugar de F, 1 en lugar de M ([UNSET]: aún no se sabe). Ver [greedy]. Lo que se sube de
+         * nivel para mirarlo sale también de aquí: la cría que, con lo que aún no se ve bueno, se quedaría.
+         */
+        val act = ByteArray(size * 6 * K) { UNSET }
         /** La mejor asignación de objetos de cada estado, ya calculada (-1: aún no). */
         val items = IntArray(size) { -1 }
         val sameSpecies = f.kind != SlotKind.DITTO && m.kind != SlotKind.DITTO && f.species == m.species
@@ -135,6 +145,9 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
 
     private fun idx(mf: Int, mm: Int, nat: Int) = (mf * K + mm) * NN + nat
 
+    /** El sitio de una cría (sexo [g], naturaleza buena [cn], máscara [cm]) de un estado [i] en [Layer.act]. */
+    private fun outcome(i: Int, g: Int, cn: Int, cm: Int) = i * 6 * K + (g * 2 + cn) * K + cm
+
     /** La capa (resuelta) de estos padres. */
     fun layer(f: SlotInfo, m: SlotInfo): Layer {
         layers[f to m]?.let { return it }
@@ -147,7 +160,6 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         if (l.mReplaceable && isBabyM) l.afterM = l
         // Ditto sustituido por una hembra cría: F pasa a ser cría; si F es Ditto y M Ditto no puede ser.
         solve(l)
-        evaluate(l)
         layers[f to m] = l
         return l
     }
@@ -272,15 +284,40 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     fun pen(b: Double): Double =
         if (b >= Double.MAX_VALUE / 2) Double.MAX_VALUE else b + maxOf(p.minGainSeconds, p.minGainShare * b)
 
+    /**
+     * Si con la cría en ese sitio la pareja no pierde nada (0.21.5): lo que tienen entre los dos (cada stat bueno y la
+     * naturaleza buena) y lo que tienen los dos, igual o más, y los huevos igual o más a menudo. Así no le hace falta el
+     * listón: es mejor en todo (un Ferroseed en lugar del Sunkern, un padre igual pero Grosero). Lo demás es un
+     * cambio de unas cosas por otras (lo que tiene la madre por lo que no tiene, un IV que trae por dos que pierde) y
+     * tiene que ahorrar el listón para quedarse ([pen]).
+     */
+    private fun dominates(l: Layer, mf: Int, mm: Int, nat: Int, cm: Int, cn: Int, slot: Int): Boolean {
+        val to = (if (slot == 0) l.afterF else l.afterM) ?: return false
+        if (to.eggChance < l.eggChance - 1e-12) return false
+        val nb = 1 shl 30
+        val nf = if (p.trackNature && (nat shr 1) and 1 == 1) nb else 0
+        val nm = if (p.trackNature && nat and 1 == 1) nb else 0
+        val nc = if (p.trackNature && cn == 1) nb else 0
+        val f0 = mf or nf
+        val m0 = mm or nm
+        val f1 = if (slot == 0) cm or nc else f0
+        val m1 = if (slot == 1) cm or nc else m0
+        val u0 = f0 or m0
+        val i0 = f0 and m0
+        return (f1 or m1) and u0 == u0 && (f1 and m1) and i0 == i0
+    }
+
+    /** Lo que decide quedarse la cría en ese sitio: lo que queda con ella y, si no es mejor en todo, el listón. */
+    private fun decisionValue(l: Layer, g: Int, mf: Int, mm: Int, nat: Int, cm: Int, cn: Int, slot: Int): Double {
+        val b = replaceValue(l, g, mf, mm, nat, cm, cn, slot)
+        return if (b >= Double.MAX_VALUE / 2 || dominates(l, mf, mm, nat, cm, cn, slot)) b else pen(b)
+    }
+
     // Buffers de un estado.
     private val ws = DoubleArray(K * 6)
     private val bs = DoubleArray(K * 6)
-    // Lo de subir de nivel las crías (0.21.0): el peso de cada salida que se mira, y si con lo que no se ve aún
-    // (lo bueno de lo que hay que subirla para ver) serviría: su mejor cambio y si sería la buena.
-    private val lw = DoubleArray(K * 6)
-    private val lb = DoubleArray(K * 6)
-    private val lf = BooleanArray(K * 6)
-
+    private val br = DoubleArray(K * 6)
+    private val keys = LongArray(K * 6)
     /** Los stats (bits) que la cría tiene seguro, sin mirarlos: el del recio, si quien lo lleva lo tiene bueno. */
     fun certainMask(items: Items, mf: Int, mm: Int): Int {
         if (items.powerStat < 0) return 0
@@ -299,13 +336,55 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     /** La mejor salida de quedarse una cría [cm] en un estado (MAX si no puede ocupar ningún sitio). */
     private fun bestReplace(l: Layer, g: Int, mf: Int, mm: Int, nat: Int, cm: Int, cn: Int, canF: Boolean, canM: Boolean): Double {
         var b = Double.MAX_VALUE
-        if (canF) b = minOf(b, replaceValue(l, g, mf, mm, nat, cm, if (p.trackNature) cn else 0, 0))
-        if (canM) b = minOf(b, replaceValue(l, g, mf, mm, nat, cm, if (p.trackNature) cn else 0, 1))
+        var real = Double.MAX_VALUE
+        val c = if (p.trackNature) cn else 0
+        var slot = -1
+        if (canF) {
+            val d = decisionValue(l, g, mf, mm, nat, cm, c, 0)
+            if (d < b) {
+                b = d
+                real = replaceValue(l, g, mf, mm, nat, cm, c, 0)
+                slot = 0
+            }
+        }
+        if (canM) {
+            val d = decisionValue(l, g, mf, mm, nat, cm, c, 1)
+            if (d < b) {
+                b = d
+                real = replaceValue(l, g, mf, mm, nat, cm, c, 1)
+                slot = 1
+            }
+        }
+        lastReal = real
+        lastSlot = slot
         return b
     }
 
-    /** El valor de un estado con unas asignaciones; también rellena [ws] y [bs] (devuelve cuántas salidas). */
-    private fun evalState(l: Layer, mf: Int, mm: Int, nat: Int, items: Items, start: Double): Double {
+    /** Lo de verdad y el sitio del último [bestReplace] (sin el listón). */
+    private var lastReal = Double.MAX_VALUE
+    private var lastSlot = -1
+
+    // Lo que decide [greedy] en el estado que mira (una por cría) y lo del mejor reparto de objetos.
+    private val tmpAct = ByteArray(6 * K)
+    private val bestAct = ByteArray(6 * K)
+    private val slots = ByteArray(K * 6)
+    private val outs = IntArray(K * 6)
+
+    /**
+     * Lo que se tarda desde un estado [i] con unos objetos (0.21.5). Con [greedy], eligiendo qué crías se quedan
+     * (y lo deja en [tmpAct]); sin él, con lo que ya dice [Layer.act].
+     *
+     * Las crías que mejoran en todo se quedan si acaban antes; las que cambian unas cosas por otras, solo si ahorran
+     * además el listón ([pen]). Se eligen de la mejor a la peor, cada una comparada con lo que se tarda sin ella y sin
+     * las peores (lo de verdad, sin listón: [lastReal]), y una elegida no se quita: así una clase de crías que salen a
+     * menudo (cualquier macho Ferroseed en lugar del Sunkern) cuenta por lo que ahorra entera, no por lo poco que
+     * ahorra cada una frente a esperar a la siguiente; y un cambio de unas cosas por otras que casi no ahorra, no.
+     * Antes (0.21.4) el listón se sumaba también a lo que queda, y un camino con menos cambios por delante parecía
+     * más corto sin serlo (una hembra que ahorraba 8 min de verdad salía como mejora).
+     *
+     * Lo de subir de nivel una cría: si con lo que aún no se ve bueno se quedaría según [Layer.act] (sin saberlo aún, sí).
+     */
+    private fun evalState(l: Layer, i: Int, mf: Int, mm: Int, nat: Int, items: Items, greedy: Boolean): Double {
         val d = dist(items.power)
         val base = (mf * K + mm) * K
         val pn = natureOk(items.everstone)
@@ -313,71 +392,75 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         val judgeC = if (check[0] != 0) p.checkSeconds else 0.0
         val nU = check[1]
         val levelC = if (nU != 0) p.levelCost(nU) else 0.0
+        val act = l.act
         var n = 0
-        var nl = 0
         var pCand = 0.0
+        var c = p.eggSeconds(l.eggChance)
+        var weight = 0.0
+        var low = 0.0
+        var incl = 0.0
+        if (greedy) tmpAct.fill(-1)
         for (g in 0 until 3) {
             val pg = genders[g]
             if (pg <= 0.0) continue
             for (cn in 0..1) {
-                val pnat = if (cn == 1) pn else 1 - pn
-                if (pnat <= 0.0) continue
+                val pnat = maxOf(0.0, if (cn == 1) pn else 1 - pn)
                 val canF = l.afterF != null && ((g == 0 && l.f.kind != SlotKind.GENDERLESS) || (g == 2 && l.f.kind == SlotKind.GENDERLESS))
                 val canM = l.afterM != null && g == 1
                 val eligible = genderOk(g) && cn == 1
                 val cand = canF || canM || eligible
                 if (cand) pCand += pg * pnat
                 for (cm in 0 until K) {
-                    val pm = d[base + cm]
-                    if (pm <= 0.0) continue
-                    var w = pg * pnat * pm
-                    if (cand && levelC > 0) {
+                    // También las que aquí no pueden salir (peso 0): la política dice qué hacer con todas, por si salen
+                    // con otros objetos o de padres que no se conocen del todo (el juez de las crías la consulta).
+                    var w = pg * pnat * d[base + cm]
+                    if (w <= 0.0 && !greedy) continue
+                    if (w > 0.0 && cand && levelC > 0) {
                         // Solo se sube de nivel la que, con lo que aún no se ve bueno, serviría (lo del juez ya se sabe).
                         val opt = cm or nU
-                        lw[nl] = w
-                        lf[nl] = check[0] == 0 || (eligible && opt == p.full)
-                        lb[nl] = if (lf[nl]) 0.0 else pen(bestReplace(l, g, mf, mm, nat, opt, cn, canF, canM))
-                        nl++
+                        val need = check[0] == 0 || (eligible && opt == p.full) || act[outcome(i, g, cn, opt)] != (-1).toByte()
+                        if (need) c += w * levelC
                     }
                     if (eligible && cm == p.full) w *= (1 - p.abilityChance)
-                    ws[n] = w
-                    bs[n] = pen(bestReplace(l, g, mf, mm, nat, cm, cn, canF, canM))
-                    n++
+                    weight += w
+                    if (greedy) {
+                        val bd = bestReplace(l, g, mf, mm, nat, cm, cn, canF, canM)
+                        if (bd >= Double.MAX_VALUE / 2) continue
+                        ws[n] = w
+                        bs[n] = bd
+                        br[n] = lastReal
+                        slots[n] = lastSlot.toByte()
+                        outs[n] = (g * 2 + cn) * K + cm
+                        // Para ordenarlas por lo que decide sin crear listas: sus bits (positivos, en orden) y el índice.
+                        keys[n] = (java.lang.Double.doubleToRawLongBits(bd) and 0x3FFL.inv()) or n.toLong()
+                        n++
+                    } else {
+                        if (w <= 0.0) continue
+                        val a = act[outcome(i, g, cn, cm)].toInt()
+                        if (a < 0) continue
+                        val b = replaceValue(l, g, mf, mm, nat, cm, if (p.trackNature) cn else 0, a)
+                        if (b >= Double.MAX_VALUE / 2) continue
+                        low += w * b
+                        incl += w
+                    }
                 }
             }
         }
-        val c0 = p.eggSeconds(l.eggChance) + pCand * judgeC
-        // Lo de subirlas de nivel depende de lo que quede por delante (v): las que servirían.
-        fun cost(v: Double): Double {
-            if (nl == 0) return c0
-            var c = c0
-            for (i in 0 until nl) if (lf[i] || lb[i] < v) c += lw[i] * levelC
-            return c
+        c += pCand * judgeC
+        if (!greedy) return if (weight - incl >= 1.0 - 1e-12) Double.MAX_VALUE else (c + low) / (1 - (weight - incl))
+        java.util.Arrays.sort(keys, 0, n)
+        // r = c + Σ (las que se quedan) w·b + Σ (las demás y las que no sirven) w·r.
+        var r = if (weight >= 1.0 - 1e-12) Double.MAX_VALUE else c / (1 - weight)
+        for (t in 0 until n) {
+            val j = (keys[t] and 0x3FFL).toInt()
+            if (bs[j] >= r - SAME) break
+            low += ws[j] * br[j]
+            incl += ws[j]
+            // Sin nada que acabe (una que no cambia nada, de peso 0, con todo lo demás que se queda igual), no se acaba.
+            r = if (weight - incl >= 1.0 - 1e-12) Double.MAX_VALUE else (c + low) / (1 - (weight - incl))
+            tmpAct[outs[j]] = slots[j]
         }
-        // v = c + Σ w·min(v, b), con v desconocido: se itera desde arriba (desde [start] o, sin él, desde
-        // el valor con todos los cambios posibles), y baja hasta el punto fijo en pocos pasos.
-        var v = start
-        if (v == Double.MAX_VALUE) {
-            var never = 0.0
-            var low = 0.0
-            for (i in 0 until n) {
-                if (bs[i] == Double.MAX_VALUE) never += ws[i] else low += ws[i] * bs[i]
-            }
-            if (never >= 1.0 - 1e-15) return Double.MAX_VALUE
-            v = (cost(Double.MAX_VALUE) + low) / (1 - never)
-        }
-        repeat(40) {
-            var low = 0.0
-            var high = 0.0
-            for (i in 0 until n) {
-                if (bs[i] < v) low += ws[i] * bs[i] else high += ws[i]
-            }
-            val nv = if (high >= 1.0) Double.MAX_VALUE else (cost(v) + low) / (1 - high)
-            if (nv == Double.MAX_VALUE) return nv
-            if (kotlin.math.abs(nv - v) <= 1e-9 * v) return nv
-            v = nv
-        }
-        return v
+        return r
     }
 
     /**
@@ -394,13 +477,19 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
         var c = if (check[0] != 0) p.checkSeconds else 0.0
         if (check[1] != 0) {
             val opt = cm or check[1]
-            val v = l.v[idx(mf, mm, n)]
-            val need = check[0] == 0 || (eligible && opt == p.full) || pen(bestReplace(l, g, mf, mm, n, opt, cn, canF, canM)) < v
+            val need = check[0] == 0 || (eligible && opt == p.full) || l.act[outcome(idx(mf, mm, n), g, cn, opt)] != (-1).toByte()
             if (need) c += p.levelCost(check[1])
         }
         return c
     }
 
+    /**
+     * Resuelve una capa (0.21.5). Primero se eligen a la vez qué crías se quedan y los objetos ([evalState] con
+     * greedy), vuelta tras vuelta, hasta que cuadra o hasta [GREEDY_SWEEPS] (con el listón, quedarse o no una cría no
+     * es continuo, y a veces dos estados se van turnando). Luego, con esa política fija, se cuenta lo que se tarda de
+     * verdad, y se quita todo cambio que con eso ya no acabe antes (y se vuelve a contar): así lo que dice cada cifra y
+     * lo que se hace cuadran siempre, también con la simulación.
+     */
     private fun solve(l: Layer) {
         // De mejor a peor: los padres con más stats que valen, primero.
         val order = (0 until size).sortedByDescending { i ->
@@ -408,109 +497,168 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
             val pair = i / NN
             bitsOf(pair / K) + bitsOf(pair % K) + Integer.bitCount(nat) * 0.5
         }
+        val block = 6 * K
         var sweeps = 0
-        while (sweeps++ < 80) {
+        var settled = false
+        while (sweeps++ < GREEDY_SWEEPS) {
             var change = 0.0
+            var policy = false
             for (i in order) {
                 val nat = i % NN
                 val pair = i / NN
                 val mf = pair / K
                 val mm = pair % K
                 var best = Double.MAX_VALUE
+                var bestItems: Items? = null
                 for (items in itemsFor(l, mf, mm, nat)) {
-                    val v = evalState(l, mf, mm, nat, items, minOf(l.v[i], best))
-                    if (v < best) best = v
+                    val v = evalState(l, i, mf, mm, nat, items, true)
+                    if (v < best - 1e-9) {
+                        best = v
+                        bestItems = items
+                        System.arraycopy(tmpAct, 0, bestAct, 0, block)
+                    }
                 }
                 val old = l.v[i]
-                if (old == Double.MAX_VALUE || best < old) {
-                    val rel = if (old == Double.MAX_VALUE) 1.0 else (old - best) / old
+                if (best != old) {
+                    val rel = if (old == Double.MAX_VALUE || best == Double.MAX_VALUE) 1.0 else kotlin.math.abs(old - best) / best
                     if (rel > change) change = rel
-                    l.v[i] = best
                 }
+                l.v[i] = best
+                if (bestItems != null) {
+                    l.items[i] = encodeItems(bestItems)
+                    val o = i * block
+                    for (t in 0 until block) if (l.act[o + t] != bestAct[t]) {
+                        l.act[o + t] = bestAct[t]
+                        policy = true
+                    }
+                } else java.util.Arrays.fill(l.act, i * block, (i + 1) * block, (-1).toByte())
             }
-            if (change < TOLERANCE) break
+            if (change < TOLERANCE && !policy) {
+                settled = true
+                break
+            }
         }
+        // Con la política fija: lo que se tarda; y luego mejorarla paso a paso (los objetos de cada estado, los
+        // cambios que ahorran, fuera los que ya no), contando otra vez cada vez, hasta que no cambie nada.
+        var rounds = 0
+        while (true) {
+            if (rounds > 0 || !settled) evaluate(l, order)
+            if (rounds++ >= 8 || !improve(l)) break
+        }
+        // Lo último: que todo cambio que queda ahorre de verdad con lo que se tarda al final.
+        var clean = 0
+        while (clean++ < 4 && dropHarmful(l)) evaluate(l, order)
         lastSweeps = sweeps
     }
 
     /**
-     * Lo que de verdad se tarda siguiendo la política de [solve] (0.21.4): las mismas decisiones (objetos, qué crías se
-     * quedan, cuáles se suben de nivel), sin el listón. Se parte de lo que decide (que es más) y baja hasta el punto fijo.
+     * Un paso de mejora de la política, con lo que se tarda ahora: en cada estado, el reparto de objetos que menos
+     * tarda; luego cada cría, que se quede si ahorra (si cambia unas cosas por otras, además el listón) y que no se
+     * quede si ya no ahorra. Devuelve si ha cambiado algo.
      */
-    private fun evaluate(l: Layer) {
-        val order = (0 until size).sortedByDescending { i ->
+    private fun improve(l: Layer): Boolean {
+        val block = 6 * K
+        var changed = false
+        for (i in 0 until size) {
+            if (l.v[i] >= Double.MAX_VALUE / 2) continue
             val nat = i % NN
             val pair = i / NN
-            bitsOf(pair / K) + bitsOf(pair % K) + Integer.bitCount(nat) * 0.5
+            val mf = pair / K
+            val mm = pair % K
+            var cur = decodeItems(l.items[i])
+            var r = evalState(l, i, mf, mm, nat, cur, false)
+            for (items in itemsFor(l, mf, mm, nat)) {
+                val v = evalState(l, i, mf, mm, nat, items, false)
+                if (v < r - SAME) {
+                    r = v
+                    cur = items
+                    l.items[i] = encodeItems(items)
+                    changed = true
+                }
+            }
+            val o = i * block
+            for (t in 0 until block) {
+                val cm = t % K
+                val g = (t / K) / 2
+                val cn = (t / K) % 2
+                if (genders[g] <= 0.0) continue
+                val canF = l.afterF != null && ((g == 0 && l.f.kind != SlotKind.GENDERLESS) || (g == 2 && l.f.kind == SlotKind.GENDERLESS))
+                val canM = l.afterM != null && g == 1
+                if (!canF && !canM) continue
+                val a = l.act[o + t].toInt()
+                val c = if (p.trackNature) cn else 0
+                if (a >= 0) {
+                    if (replaceValue(l, g, mf, mm, nat, cm, c, a) >= r - SAME) {
+                        l.act[o + t] = -1
+                        changed = true
+                    }
+                } else {
+                    val bd = bestReplace(l, g, mf, mm, nat, cm, cn, canF, canM)
+                    if (bd < r - SAME) {
+                        l.act[o + t] = lastSlot.toByte()
+                        changed = true
+                    }
+                }
+            }
         }
-        for (i in 0 until size) l.r[i] = l.v[i]
+        return changed
+    }
+
+    /** Fuera los cambios que, con lo que se tarda ahora, ya no acaban antes. Devuelve si ha quitado alguno. */
+    private fun dropHarmful(l: Layer): Boolean {
+        val block = 6 * K
+        var dropped = false
+        for (i in 0 until size) {
+            val v = l.v[i]
+            if (v >= Double.MAX_VALUE / 2) continue
+            val nat = i % NN
+            val pair = i / NN
+            val mf = pair / K
+            val mm = pair % K
+            val o = i * block
+            for (t in 0 until block) {
+                val a = l.act[o + t].toInt()
+                if (a < 0) continue
+                val cm = t % K
+                val g = (t / K) / 2
+                val cn = (t / K) % 2
+                val b = replaceValue(l, g, mf, mm, nat, cm, if (p.trackNature) cn else 0, a)
+                if (b >= v - SAME) {
+                    l.act[o + t] = -1
+                    dropped = true
+                }
+            }
+        }
+        return dropped
+    }
+
+    /** Lo que se tarda en cada estado siguiendo [Layer.act] y [Layer.items] (fijos). */
+    private fun evaluate(l: Layer, order: List<Int>) {
         var sweeps = 0
-        while (sweeps++ < 80) {
+        while (sweeps++ < 2000) {
             var change = 0.0
             for (i in order) {
-                if (l.v[i] == Double.MAX_VALUE) continue
                 val nat = i % NN
                 val pair = i / NN
                 val mf = pair / K
                 val mm = pair % K
-                val r = evalReal(l, mf, mm, nat, bestItems(l, mf, mm, nat))
-                val old = l.r[i]
-                if (r < old) {
-                    val rel = (old - r) / old
+                val code = l.items[i]
+                if (code < 0) continue
+                val v = evalState(l, i, mf, mm, nat, decodeItems(code), false)
+                val old = l.v[i]
+                if (v != old) {
+                    val rel = if (old >= Double.MAX_VALUE / 2 || v >= Double.MAX_VALUE / 2) 1.0 else kotlin.math.abs(old - v) / v
                     if (rel > change) change = rel
-                    l.r[i] = r
                 }
+                l.v[i] = v
             }
-            if (change < TOLERANCE) break
+            if (change < TOLERANCE * 0.1) break
         }
     }
 
-    /** Lo de [evaluate] en un estado: v = c + Σ (cambios) w·(lo de verdad del cambio) + Σ (sin cambio) w·v. */
-    private fun evalReal(l: Layer, mf: Int, mm: Int, nat: Int, items: Items): Double {
-        val vPen = l.v[idx(mf, mm, nat)]
-        val d = dist(items.power)
-        val base = (mf * K + mm) * K
-        val pn = natureOk(items.everstone)
-        val check = toCheck(items, mf, mm)
-        val judgeC = if (check[0] != 0) p.checkSeconds else 0.0
-        val nU = check[1]
-        val levelC = if (nU != 0) p.levelCost(nU) else 0.0
-        var c = p.eggSeconds(l.eggChance)
-        var swaps = 0.0
-        var stay = 0.0
-        for (g in 0 until 3) {
-            val pg = genders[g]
-            if (pg <= 0.0) continue
-            for (cn in 0..1) {
-                val pnat = if (cn == 1) pn else 1 - pn
-                if (pnat <= 0.0) continue
-                val canF = l.afterF != null && ((g == 0 && l.f.kind != SlotKind.GENDERLESS) || (g == 2 && l.f.kind == SlotKind.GENDERLESS))
-                val canM = l.afterM != null && g == 1
-                val eligible = genderOk(g) && cn == 1
-                val cand = canF || canM || eligible
-                if (cand) c += pg * pnat * judgeC
-                val c2 = if (p.trackNature) cn else 0
-                for (cm in 0 until K) {
-                    val pm = d[base + cm]
-                    if (pm <= 0.0) continue
-                    var w = pg * pnat * pm
-                    if (cand && levelC > 0) {
-                        val opt = cm or nU
-                        val need = check[0] == 0 || (eligible && opt == p.full) || pen(bestReplace(l, g, mf, mm, nat, opt, cn, canF, canM)) < vPen
-                        if (need) c += w * levelC
-                    }
-                    if (eligible && cm == p.full) w *= (1 - p.abilityChance)
-                    if (w <= 0.0) continue
-                    val f = if (canF) replaceValue(l, g, mf, mm, nat, cm, c2, 0) else Double.MAX_VALUE
-                    val m = if (canM) replaceValue(l, g, mf, mm, nat, cm, c2, 1) else Double.MAX_VALUE
-                    val slot = if (f <= m) 0 else 1
-                    if (pen(minOf(f, m)) < vPen) swaps += w * replaceValue(l, g, mf, mm, nat, cm, c2, slot, real = true)
-                    else stay += w
-                }
-            }
-        }
-        return if (stay >= 1.0 - 1e-15) Double.MAX_VALUE else (c + swaps) / (1 - stay)
-    }
+    /** Los objetos de un estado en un número (para [Layer.items]; lo lee [bestItems]). */
+    private fun encodeItems(it: Items): Int =
+        (it.everstone + 1) * 1000 + (it.powerStat + 1) * 2 + (if (it.powerStat < 0) 0 else it.powerSlot)
 
     /** Las vueltas de la última capa (para las pruebas). */
     var lastSweeps = 0
@@ -522,31 +670,20 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     /** La mejor asignación de objetos en un estado. */
     fun bestItems(l: Layer, mf: Int, mm: Int, nat: Int): Items {
         val n = if (p.trackNature) nat else 0
-        val i = idx(mf, mm, n)
-        val cached = l.items[i]
-        if (cached >= 0) return Items(cached / 1000 - 1, (cached % 1000) / 2 - 1, (cached % 1000) % 2)
-        val target = l.v[i]
-        var best: Items? = null
-        var bestV = Double.MAX_VALUE
-        for (items in itemsFor(l, mf, mm, n)) {
-            val v = evalState(l, mf, mm, n, items, target)
-            if (v < bestV - 1e-9) {
-                bestV = v
-                best = items
-            }
-        }
-        val out = best ?: Items(-1, -1, -1)
-        l.items[i] = (out.everstone + 1) * 1000 + (out.powerStat + 1) * 2 + maxOf(out.powerSlot, 0)
-        return out
+        val cached = l.items[idx(mf, mm, n)]
+        return if (cached >= 0) decodeItems(cached) else Items(-1, -1, -1)
+    }
+
+    private fun decodeItems(code: Int): Items {
+        val stat = (code % 1000) / 2 - 1
+        return Items(code / 1000 - 1, stat, if (stat < 0) -1 else (code % 1000) % 2)
     }
 
     /**
-     * Si cambiar a un padre por una cría compensa de verdad (0.21.1, suyo: "¿no me quedo exactamente igual?"): con ella
-     * se acaba al menos el 0,5 % antes de lo que queda y no menos de 1 min; menos, casi da igual (lo mismo repartido
-     * de otra forma, una naturaleza que casi no cuenta) y no vale el lío del cambio. Con lo que decide ([Layer.v]):
-     * [stay] y [v], de [actionValue] con real = false.
+     * Si cambiar a un padre por una cría compensa (0.21.1): lo que decide de ella ([decisionValue]: con el listón si
+     * cambia unas cosas por otras) no pasa de [stay].
      */
-    fun worth(stay: Double, v: Double): Boolean = v < Double.MAX_VALUE / 2 && pen(v) < stay
+    fun worth(stay: Double, v: Double): Boolean = v < Double.MAX_VALUE / 2 && v <= stay
 
     /**
      * Qué hacer con una cría (máscara [cm], sexo [g], naturaleza buena [cn]): 0 cambiar F, 1 cambiar M, -1 nada. Con
@@ -555,12 +692,16 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
     fun decide(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int, strict: Boolean = true): Int {
         val n = if (p.trackNature) nat else 0
         val c = if (p.trackNature) cn else 0
-        val real = !strict
-        val stay = (if (real) l.r else l.v)[idx(mf, mm, n)]
-        val f = replaceValue(l, g, mf, mm, n, cm, c, 0, real)
-        val m = replaceValue(l, g, mf, mm, n, cm, c, 1, real)
+        // Con [strict], la política ([Layer.act]); sin él, el mejor cambio que acabe antes, aunque sea de poco.
+        if (strict) {
+            val a = l.act[outcome(idx(mf, mm, n), g, cn, cm)].toInt()
+            return if (a < 0) -1 else a
+        }
+        val stay = l.v[idx(mf, mm, n)]
+        val f = replaceValue(l, g, mf, mm, n, cm, c, 0, true)
+        val m = replaceValue(l, g, mf, mm, n, cm, c, 1, true)
         val b = minOf(f, m)
-        if (b >= Double.MAX_VALUE / 2 || (if (strict) pen(b) >= stay else b >= stay)) return -1
+        if (b >= Double.MAX_VALUE / 2 || b >= stay) return -1
         return if (f <= m) 0 else 1
     }
 
@@ -571,7 +712,7 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
      */
     fun valueWith(l: Layer, mf: Int, mm: Int, nat: Int, items: Items): Double {
         val n = if (p.trackNature) nat else 0
-        return evalState(l, mf, mm, n, items, Double.MAX_VALUE)
+        return evalState(l, idx(mf, mm, n), mf, mm, n, items, true)
     }
 
     /**
@@ -592,15 +733,15 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int) {
 
     /**
      * Lo de [actionValues] sin crear listas: [which] 0 quedarse, 1 en lugar de F, 2 en lugar de M. Con [real], lo que de
-     * verdad se tarda; sin él, lo que decide (para [worth]).
+     * verdad se tarda; sin él, lo que decide (con el listón si cambia unas cosas por otras).
      */
     fun actionValue(l: Layer, mf: Int, mm: Int, nat: Int, g: Int, cm: Int, cn: Int, which: Int, real: Boolean = true): Double {
         val n = if (p.trackNature) nat else 0
         val c = if (p.trackNature) cn else 0
         return when (which) {
             0 -> (if (real) l.r else l.v)[idx(mf, mm, n)]
-            1 -> replaceValue(l, g, mf, mm, n, cm, c, 0, real)
-            else -> replaceValue(l, g, mf, mm, n, cm, c, 1, real)
+            1 -> if (real) replaceValue(l, g, mf, mm, n, cm, c, 0, true) else decisionValue(l, g, mf, mm, n, cm, c, 0)
+            else -> if (real) replaceValue(l, g, mf, mm, n, cm, c, 1, true) else decisionValue(l, g, mf, mm, n, cm, c, 1)
         }
     }
 

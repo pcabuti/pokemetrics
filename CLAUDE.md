@@ -469,7 +469,9 @@ banco de ideas.
   lo tiene y el Brazal Recio lo puede asegurar; el Df no tiene recio). De
   Claude: "Con dos Ferroseed los huevos salen al 50 % (ahora, al 20 %)"
   (`Judge.eggRateNote`) en la fila y al quedárselo; "(≈ N menos)"; "al padre"
-  (no "a el": `toWho`). Lo prueba `theSunkernIsABridge`.
+  (no "a el": `toWho`). Lo prueba `theSunkernIsABridge`. (Cambiado en la
+  0.21.5: el listón ya no se suma a lo que queda; ver "LO QUE DE VERDAD AHORRA
+  CADA CRÍA".)
   PEDIR MENOS NUNCA TARDA MÁS (suyo, 0.21.4: "si le bajo los requisitos de
   31 de defensa especial a 30-31, me dice que tardo como 3 veces más...
   como muchísimo puedo quedarme igual"): en Blanco tras los créditos, por cada
@@ -498,6 +500,48 @@ banco de ideas.
   punto más. Por eso un 31 o un 0 exactos no se ven allí, y "≥ 30" sí. Con
   su Ferrothorn: DfE ≥ 30 ≈ 89 h (DfE 31, ≈ 136 h); Vel 0-1 ≈ 88 h; todo ≥ 30
   y Vel 0-1, ≈ 48 h.
+  LO QUE DE VERDAD AHORRA CADA CRÍA (suyo, 0.21.5, con su guardería: madre
+  "speed 2" Grosera Df 31 · DfE 30 · Vel 2 con la Piedra Eterna, padre Alocado
+  At/Df/DfE 31 con el Brazal Recio: "¿cómo es que una hembra con ataque,
+  defensa y velocidad sería una mejora?... ¿al padre le basta con ataque y
+  PS?... uno igual que el actual pero Grosero no me lo cuenta como mejor... ¿tan
+  difícil es hacer este sistema bien? son deterministas"; y "muéstrame
+  también el IV que se saca con objeto recio, aunque esté siempre"). Tenía
+  razón en lo de fondo: el listón de la 0.21.4 (sumado a lo que queda en cada
+  paso) se acumulaba y hacía parecer más corto un camino con menos cambios por
+  delante; la hembra At/Df/Vel ahorraba de verdad ≈ 10 min y salía como
+  mejora. Ahora (`IvSolver.solve`): la política se guarda por cría
+  (`Layer.act`: sexo × naturaleza × máscara → dejar / en lugar de F / de M;
+  también las que en ese estado no pueden salir, porque el juez de las crías
+  la consulta con otros objetos o padres a medias), y `Layer.v` es SIEMPRE lo
+  que de verdad se tarda siguiéndola (ya no hay `pen` acumulado ni `Layer.r`
+  aparte). Tres partes: (1) `evalState` con greedy: de la cría que menos deja a
+  la que más, se queda si deja menos que lo de ahora con las ya elegidas (las
+  que son MEJORES EN TODO, `dominates`: lo que tienen entre los dos y lo que
+  tienen los dos, igual o más, naturaleza incluida, y huevos igual o más a
+  menudo, sin listón; las que cambian unas cosas por otras, con el listón,
+  `decisionValue`), [GREEDY_SWEEPS] vueltas; (2) con la política fija, lo que
+  se tarda (`evaluate`) y mejorarla paso a paso (`improve`: los objetos de
+  cada estado, añadir lo que ahorra, quitar lo que ya no) hasta que no cambia;
+  (3) `dropHarmful`: fuera todo cambio que, con lo de verdad, no acaba antes.
+  Lo de subir de nivel una cría, también de la política (si con lo que no se
+  ve se quedaría). Así cuadran la cifra, lo que se hace, la receta y la
+  simulación (antes la receta repetía la misma fase). Ojo con el redondeo: con
+  nada que acabe (peso 1 + 1e-15), "sin acabar" (MAX), no dividir. Con lo
+  suyo (≈ 50 h): la hembra At/Df/Vel, descártala (≈ 10 min: "solo repartido
+  de otra forma"); con también la DfE, ≈ 1 h; un macho con PS (y el At del
+  recio), ≈ 25 min con cualquier naturaleza (trae el PS que no tiene nadie; Df
+  y DfE los sigue teniendo la madre); uno igual que el padre pero Grosero, sí
+  (mejor en todo), aunque solo ahorra ≈ 3 min (la piedra ya está en la madre).
+  Y el Sunkern: un macho Ferroseed con solo At y la Vel del recio ya vale (como
+  él decía). En la tabla (`UsefulTable`): la columna del stat del recio, con
+  "✓31" recuadrado en todas las filas (`UsefulColumn.sure`; "Con ✓, lo tienen
+  todas") y bajo cada fila por qué (`UsefulBlock.whys`, `rowWhy`: "Trae PS 31,
+  que no tiene ninguno · Df 31 y DfE ≥ 30, los sigue teniendo la madre · ≈ 25
+  min menos"). De Claude: lo que ahorra, de 5 en 5 min desde 10 min
+  (`fmtSaving`: 23 y 24 min eran lo mismo) y lo que queda en horas con un
+  decimal (`fmtHours`: "de ≈ 50,3 h a ≈ 49,9 h", no "2 días a 2 días"). Lo
+  prueba `whatReallyServesInHisDaycare`.
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1494,7 +1538,12 @@ banco de ideas.
   minGainShare`; `BreedPlanner.plan` con `narrowable`/`narrowed`/`hours`;
   `Judge.eggRateNote`, `toWho`, `Planner.levelFor`; el Metro Batalla:
   `subwayNow`, `subwayTells`, `subwayCheck`, `LevelRead.subway`,
-  `BreedTimes.subwaySeconds`, `SUBWAY_LEVEL`/`SUBWAY_BADGES`.
+  `BreedTimes.subwaySeconds`, `SUBWAY_LEVEL`/`SUBWAY_BADGES`. 0.21.5:
+  `Layer.act`, `outcome`, `dominates`, `decisionValue`, `evalState(greedy)`,
+  `improve`, `evaluate`, `dropHarmful`, `GREEDY_SWEEPS`, `SAME` (sin
+  `Layer.r` ni `evalReal`); `Judge.best` vota por la política en cada estado
+  posible de los padres; `rowWhy`, `UsefulColumn.sure`, `UsefulBlock.whys`,
+  `fmtSaving`, `fmtHours`.
   0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
   `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
   `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
@@ -1520,6 +1569,16 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.21.5** (`versionCode` 66; ARREGLO). Sus preguntas (en
+  castellano, con capturas de su guardería): por qué una hembra At/Df/Vel
+  era mejora, por qué un macho con At y PS bastaba, por qué uno igual que su
+  padre pero Grosero no; "¿tan difícil es hacer este sistema bien?"; y la
+  columna del recio aunque esté siempre (ver "LO QUE DE VERDAD AHORRA CADA
+  CRÍA"). Se le reconoce: el listón estaba mal pensado (se acumulaba); ahora
+  la política se guarda y se cuenta de verdad. De Claude: el porqué bajo cada
+  fila, lo que ahorra de 5 en 5 min, lo que queda en horas. El repo sigue
+  PÚBLICO (vuelve a privado él cuando se reinicien los minutos, el 1 de
+  diciembre). Espera que la pruebe.
 - Versión **0.21.4** (`versionCode` 65; se publicó antes como 64 y se rehízo
   tras mirar las capturas: el juez y el Metro Batalla, cada uno lo suyo y
   seguidos; la receta dice qué se ve en el Metro Batalla y qué solo
@@ -1962,6 +2021,10 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
 - Cadenas de cría enteras en la explicación (ahora: el padre y cómo lo sabe
   él; si lo hereda, de quién, pero no la cadena completa).
+- CRÍA, de la 0.21.5: el cálculo tarda ≈ 30-50 s en el ordenador con 5 stats
+  y naturaleza (en el móvil, más): guardar el plan resuelto o reaprovechar las
+  capas entre variantes; en la receta, el porqué de cada fase como en la
+  tabla; avisar cuando lo que pide casi no cambia nada en lo que tarda.
 - CRÍA, de la 0.21.4: en «Lo que quieres», avisar de que a nivel 50 un 30 y
   un 31 dan lo mismo (con los EVs que vaya a tener) y proponer el rango;
   juntar varias crías en un viaje al Metro Batalla; contar en el cálculo el 30 aparte del 31 (padres con
@@ -2144,6 +2207,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
 - 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
+- 0.21.5 — la cría decide con lo que de verdad ahorra cada cría (mejor en
+  todo, sí; cambiar unas cosas por otras, solo si compensa); la tabla enseña
+  el IV del recio en cada fila y por qué sirve cada una.
 - 0.21.4 — la política de la cría se calcula ya con el listón (el padre de
   otra especie se cambia con poco: los huevos salen más a menudo); pedir un
   stat "30-31" nunca tarda más que "31" (si compensa, va a por el 31 y lo dice);

@@ -1648,7 +1648,7 @@ private fun UsefulTable(u: UsefulChild, fg: androidx.compose.ui.graphics.Color, 
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    block.rows.forEach { row ->
+                    block.rows.forEachIndexed { ri, row ->
                         Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (row.isEmpty() || u.columns.isEmpty()) {
                                 Text(
@@ -1661,7 +1661,23 @@ private fun UsefulTable(u: UsefulChild, fg: androidx.compose.ui.graphics.Color, 
                             } else {
                                 u.columns.forEachIndexed { ci, col ->
                                     Box(Modifier.weight(1f).height(24.dp), contentAlignment = Alignment.Center) {
-                                        if (ci in row) {
+                                        if (col.sure) {
+                                            // El del recio (0.21.5): en todas, como seguro.
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = androidx.compose.ui.graphics.Color.Transparent,
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = 0.55f)),
+                                            ) {
+                                                Text(
+                                                    "✓" + col.want,
+                                                    Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = fg.copy(alpha = 0.85f),
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        } else if (ci in row) {
                                             Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
                                                 Text(
                                                     col.want,
@@ -1679,12 +1695,22 @@ private fun UsefulTable(u: UsefulChild, fg: androidx.compose.ui.graphics.Color, 
                                 }
                             }
                         }
+                        // Por qué esa fila (0.21.5): cómo queda la pareja con ella.
+                        block.whys.getOrNull(ri)?.let { why ->
+                            Text(
+                                why,
+                                Modifier.padding(start = 2.dp, top = 1.dp, bottom = 3.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = fg.copy(alpha = 0.85f),
+                            )
+                        }
                     }
                 }
             }
         }
         Text(
-            "Basta con una fila; si tiene más de lo de arriba, también vale.",
+            "Basta con una fila; si tiene más de lo de arriba, también vale." +
+                (if (u.columns.any { it.sure }) " Con ✓, lo tienen todas (por el recio)." else ""),
             Modifier.padding(top = 6.dp),
             style = MaterialTheme.typography.labelSmall,
             color = fg.copy(alpha = 0.8f),

@@ -1251,46 +1251,39 @@ object BreedPlanner {
 
             /**
              * Lo mejor con una cría: -1 dejarla, 0 en lugar de F, 1 en lugar de M; y lo que queda antes y después. Con
-             * [strict], solo si compensa ([IvSolver.worth]); sin él, el mejor cambio aunque sea de poco.
+             * [strict], lo que hace la política ([IvSolver.decide]); sin él, el mejor cambio aunque sea de poco.
              */
             fun best(g: Int, cm: Int, cn: Int, strict: Boolean = true): Triple<Int, Double, Double> {
-                // Lo de verdad (para decirlo) y lo que decide (0.21.4: con el listón, [IvSolver.worth]).
+                // Lo de verdad (para decirlo) y, con [strict], lo que hace la política en cada estado posible de los
+                // padres (0.21.5: [IvSolver.decide]), lo que más pesa.
                 var stay = 0.0
                 var f = 0.0
                 var m = 0.0
-                var stayP = 0.0
-                var fP = 0.0
-                var mP = 0.0
                 var fOk = true
                 var mOk = true
+                val votes = DoubleArray(3)
                 for ((a, b, w) in pairs) {
                     val mf = a shr 1
                     val mm = b shr 1
                     val nat = natIdx(a, b)
                     stay += w * minOf(solver.actionValue(l, mf, mm, nat, g, cm, cn, 0), 1e15)
-                    stayP += w * minOf(solver.actionValue(l, mf, mm, nat, g, cm, cn, 0, real = false), 1e15)
                     if (fOk) {
                         val v = solver.actionValue(l, mf, mm, nat, g, cm, cn, 1)
-                        if (v >= Double.MAX_VALUE / 2) fOk = false else {
-                            f += w * v
-                            fP += w * solver.actionValue(l, mf, mm, nat, g, cm, cn, 1, real = false)
-                        }
+                        if (v >= Double.MAX_VALUE / 2) fOk = false else f += w * v
                     }
                     if (mOk) {
                         val v = solver.actionValue(l, mf, mm, nat, g, cm, cn, 2)
-                        if (v >= Double.MAX_VALUE / 2) mOk = false else {
-                            m += w * v
-                            mP += w * solver.actionValue(l, mf, mm, nat, g, cm, cn, 2, real = false)
-                        }
+                        if (v >= Double.MAX_VALUE / 2) mOk = false else m += w * v
                     }
+                    if (strict) votes[solver.decide(l, mf, mm, nat, g, cm, cn) + 1] += w
                 }
                 if (strict) {
                     val slot = when {
-                        fOk && (!mOk || fP <= mP) -> 0
-                        mOk -> 1
+                        votes[1] > votes[0] && votes[1] >= votes[2] && fOk -> 0
+                        votes[2] > votes[0] && mOk -> 1
                         else -> -1
                     }
-                    if (slot < 0 || !solver.worth(stayP, if (slot == 0) fP else mP)) return Triple(-1, stay, stay)
+                    if (slot < 0) return Triple(-1, stay, stay)
                     return Triple(slot, stay, if (slot == 0) f else m)
                 }
                 return when {
@@ -1403,7 +1396,7 @@ object BreedPlanner {
 
             private fun nearlyWhy(slot: Int, cm: Int, cn: Int, nature: Nature?, stay: Double, after: Double): String =
                 (swapText(slot, cm, cn, nature) ?: "Mejora ${toWho(slot)}, pero de muy poco.") +
-                    " Casi da igual: acabarías ≈ ${fmtSeconds(stay - after)} antes, de ≈ ${fmtSeconds(stay)}. Para tan poco, no compensa el cambio."
+                    " Casi da igual: acabarías ≈ ${fmtSaving(stay - after)} antes, de ≈ ${fmtHours(stay)}. Para tan poco, no compensa el cambio."
 
             /**
              * Lo que cambiaría en el padre de su sitio si se queda la cría, cuando entre los dos seguirían teniendo lo
@@ -1507,10 +1500,52 @@ object BreedPlanner {
                 // Las que casi no cambian nada, dichas (0.21.1): no salen arriba, pero que se sepa que se han mirado.
                 val nearly = if (pNearly < 1e-4) null else {
                     val min = maxOf(IvSolver.MIN_GAIN_SECONDS, IvSolver.MIN_GAIN_SHARE * stayAll)
-                    "Incluye las que casi no cambian nada (${pctText(pNearly * 100)} de los huevos): te ahorrarían menos de ≈ ${fmtSeconds(min)} " +
-                        "de ≈ ${fmtSeconds(stayAll)}, y no compensa el cambio."
+                    "Incluye las que casi no cambian nada (${pctText(pNearly * 100)} de los huevos): te ahorrarían menos de ≈ ${fmtSaving(min)} " +
+                        "de ≈ ${fmtHours(stayAll)}, y no compensa el cambio."
                 }
-                return groups(pFinal, keepP, keepPn, keepSets, keepG, pDiscard, titles, sureMask, nearly)
+                // El porqué de cada fila, con lo más probable de los padres.
+                val (a0, b0, _) = pairs.maxBy { it.third }
+                val why = { slot: Int, g: Int, cm: Int, cn: Int -> rowWhy(l, a0 shr 1, b0 shr 1, natIdx(a0, b0), slot, g, cm, cn) }
+                return groups(pFinal, keepP, keepPn, keepSets, keepG, pDiscard, titles, sureMask, nearly, why)
+            }
+
+            /**
+             * Por qué una cría mejora la pareja (0.21.5, suyo: "me dice que tan solo con ataque y PS bastaría para ser mejor
+             * con cualquier naturaleza??? ¿No tendría 1 IV perfecto menos?"): lo que cuenta es lo que tienen los dos
+             * juntos. Lo que trae que no tiene ninguno, lo que pasa a estar en los dos, la naturaleza, lo que se pierde
+             * del todo y, si pierde algo que el otro tiene, que lo sigue teniendo; y lo que se ahorra.
+             */
+            private fun rowWhy(layer: IvSolver.Layer, mf: Int, mm: Int, nat: Int, slot: Int, g: Int, cm: Int, cn: Int): String? {
+                val mine = if (slot == 0) mf else mm
+                val other = if (slot == 0) mm else mf
+                val gained = cm and (mf or mm).inv()
+                val shared = cm and other and mine.inv()
+                val lost = mine and cm.inv()
+                val lostAll = lost and other.inv()
+                val lostKept = lost and other
+                fun chips(mask: Int) = joinAnd((0 until p.k).filter { (mask shr it) and 1 == 1 }.map { statChip(it) })
+                fun lo(mask: Int) = if (Integer.bitCount(mask) == 1) "lo" else "los"
+                val kind = if (slot == 0) layer.f.kind else layer.m.kind
+                val otherKind = if (slot == 0) layer.m.kind else layer.f.kind
+                fun word(k: SlotKind, s: Int) = when (k) {
+                    SlotKind.DITTO -> "el Ditto"
+                    SlotKind.GENDERLESS -> if (s == 0) "uno" else "el otro"
+                    else -> if (s == 0) "la madre" else "el padre"
+                }
+                val parts = ArrayList<String>()
+                if (gained != 0) parts += "trae ${chips(gained)}, que no tiene ninguno"
+                if (shared != 0) parts += "${chips(shared)} en los dos"
+                if (target.natures.isNotEmpty() && p.trackNature) {
+                    val had = if (slot == 0) (nat shr 1) and 1 else nat and 1
+                    if (had == 0 && cn == 1) parts += "gana la naturaleza"
+                    if (had == 1 && cn == 0) parts += "pierde la naturaleza"
+                }
+                if (lostAll != 0) parts += "pierde ${chips(lostAll)} (solo ${lo(lostAll)} tenía ${word(kind, slot)})"
+                if (lostKept != 0 && (gained != 0 || lostAll != 0)) parts += "${chips(lostKept)}, ${lo(lostKept)} sigue teniendo ${word(otherKind, 1 - slot)}"
+                val stay = solver.actionValue(layer, mf, mm, nat, g, cm, cn, 0)
+                val after = solver.actionValue(layer, mf, mm, nat, g, cm, cn, slot + 1)
+                if (after < stay && stay < Double.MAX_VALUE / 2) parts += "≈ ${fmtSaving(stay - after)} menos"
+                return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")?.replaceFirstChar { it.uppercase() }
             }
 
             /**
@@ -1597,7 +1632,8 @@ object BreedPlanner {
                         }
                     }
                     val sure = solver.certainMask(items, mf, mm)
-                    val wants = groups(pFinal, keepP, keepPn, keepSets, keepG, pDiscard, titles, sure).filter { it.kind != VerdictKind.DISCARD }
+                    val why = { slot: Int, g: Int, cm: Int, cn: Int -> rowWhy(layer, mf, mm, nat, slot, g, cm, cn) }
+                    val wants = groups(pFinal, keepP, keepPn, keepSets, keepG, pDiscard, titles, sure, null, why).filter { it.kind != VerdictKind.DISCARD }
                     val top = moves.maxByOrNull { it.value }
                     val final = top == null || pFinal >= top.value
                     val mother = RecipeParent(roleOf(layer.f.kind, true), fWho, parentChips(a))
@@ -1714,12 +1750,14 @@ object BreedPlanner {
             private fun groups(
                 pFinal: Double, keepP: DoubleArray, keepPn: Array<DoubleArray>, keepSets: Array<HashSet<Int>>, keepG: IntArray,
                 pDiscard: Double, titles: List<String>, sure: Int, nearly: String? = null,
+                why: ((slot: Int, g: Int, cm: Int, cn: Int) -> String?)? = null,
             ): List<UsefulChild> {
                 val K = p.masks
                 val ab = abilityChance()
                 val natureMatters = target.natures.isNotEmpty() && p.trackNature
-                val cols = (0 until p.k).filter { (sure shr it) and 1 == 0 }
-                val columns = cols.map { UsefulColumn(STAT_NAMES[statIdx[it]], target.ivs[statIdx[it]].label) }
+                // Todas las columnas, también la del recio (0.21.5): sale en cada fila como segura.
+                val cols = (0 until p.k).toList()
+                val columns = cols.map { UsefulColumn(STAT_NAMES[statIdx[it]], target.ivs[statIdx[it]].label, sure = (sure shr it) and 1 == 1) }
                 val out = ArrayList<UsefulChild>()
                 if (pFinal > 0) {
                     val final = buildList {
@@ -1749,16 +1787,20 @@ object BreedPlanner {
                         1 -> "Macho"
                         else -> null
                     }
-                    val blocks = if (!natureMatters) listOf(UsefulBlock(null, false, keepP[slot], rows(set, -1))) else {
+                    // El porqué de cada fila, con lo mínimo de ella (y lo seguro); "cualquier naturaleza", sin la buena.
+                    fun whys(rows: List<List<Int>>, cn: Int) = if (why == null) emptyList() else rows.map { r ->
+                        why(slot, maxOf(keepG[slot], 0), r.fold(sure) { m, j -> m or (1 shl cols[j]) }, cn)
+                    }
+                    val blocks = if (!natureMatters) rows(set, -1).let { listOf(UsefulBlock(null, false, keepP[slot], it, whys(it, 0))) } else {
                         val good = rows(set, 1)
                         val other = rows(set, 0)
                         when {
                             // Si con otra naturaleza sirven las mismas, da igual la naturaleza.
                             other.isNotEmpty() && other.toSet() == good.toSet() ->
-                                listOf(UsefulBlock("Cualquier naturaleza", false, keepP[slot], good))
+                                listOf(UsefulBlock("Cualquier naturaleza", false, keepP[slot], other, whys(other, 0)))
                             else -> buildList {
-                                if (good.isNotEmpty()) add(UsefulBlock(shortNatures(), true, keepPn[slot][1], good))
-                                if (other.isNotEmpty()) add(UsefulBlock("Otra naturaleza", false, keepPn[slot][0], other))
+                                if (good.isNotEmpty()) add(UsefulBlock(shortNatures(), true, keepPn[slot][1], good, whys(good, 1)))
+                                if (other.isNotEmpty()) add(UsefulBlock("Otra naturaleza", false, keepPn[slot][0], other, whys(other, 0)))
                             }
                         }
                     }
@@ -2081,7 +2123,7 @@ object BreedPlanner {
                         2 -> ChildVerdict(VerdictKind.FINAL, "¡Es la buena!", listOf("Cumple todo lo que pides: apúnta$la y el plan acaba aquí."))
                         -1 -> ChildVerdict(VerdictKind.DISCARD, "Descárta$la", listOf(discardWhy(g, good, cn, unknown.isEmpty(), child.nature)))
                         else -> ChildVerdict(VerdictKind.KEEP, actionText(a).replaceFirstChar { it.uppercase() },
-                            listOfNotNull("Lo que queda, de ≈ ${fmtSeconds(before)} a ≈ ${fmtSeconds(after)} (≈ ${fmtSeconds(before - after)} menos).",
+                            listOfNotNull("Lo que queda, de ≈ ${fmtHours(before)} a ≈ ${fmtHours(after)} (≈ ${fmtSaving(before - after)} menos).",
                                 eggRateNote(a)), replaces = id, replacedName = name)
                     }
                 }
@@ -3167,6 +3209,20 @@ object BreedPlanner {
     }
 
     fun String.cap(): String = replaceFirstChar { it.uppercase() }
+
+    /**
+     * Lo que ahorra una cría (0.21.5): de 5 en 5 min a partir de 10 min ("≈ 25 min", "≈ 1 h 5 min"), porque es una
+     * media y un minuto arriba o abajo no dice nada (si no, dos que ahorran lo mismo salían con 23 y 24 min).
+     */
+    fun fmtSaving(s: Double): String {
+        if (s < 600) return fmtSeconds(s)
+        val m = (Math.round(s / 300.0) * 5).toInt()
+        return if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60} min"
+    }
+
+    /** Lo que queda de una cría (0.21.5): en horas con un decimal a partir de 10 h ("≈ 50,3 h"; antes, "2 días"). */
+    fun fmtHours(s: Double): String =
+        if (s < 10 * 3600 || s >= 1000 * 3600) fmtSeconds(s) else String.format(java.util.Locale("es", "ES"), "%.1f h", s / 3600)
 
     /** "35 min", "4 h 20 min", "3 días"... */
     fun fmtSeconds(s: Double): String = when {

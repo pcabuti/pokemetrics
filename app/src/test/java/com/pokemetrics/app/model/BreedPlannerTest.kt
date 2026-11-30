@@ -540,13 +540,17 @@ class BreedPlannerTest {
         assertEquals("At 31", b.usefulSure!!.chip)
         assertTrue(b.usefulSure!!.text, "Brazal Recio de la madre (tu Ferroseed)" in b.usefulSure!!.text)
         val male = b.useful.single { it.kind == VerdictKind.KEEP && it.lead == "Macho" }
-        assertTrue(male.columns.none { it.name == "At" })
+        // El At del recio sale como columna segura (0.21.5), no como algo que pedir.
+        assertTrue(male.columns.single { it.name == "At" }.sure)
         fun rows(block: UsefulBlock) = block.rows.map { r -> r.map { male.columns[it].name } }.toSet()
         // Un macho Grosero o Plácido con PS o con Df; con otra naturaleza, dos de los tres (0.21.4: contando con lo que
-        // de verdad se hará después, perder la naturaleza del padre pesa). Lo que mejora de poco (DfE y Vel con la
-        // naturaleza buena, una naturaleza que casi no cuenta) no sale: se dice abajo, en las que se descartan.
-        assertEquals(setOf(listOf("PS"), listOf("Df")), rows(male.blocks.single { it.natureGood }))
-        assertEquals(setOf(listOf("PS", "Df"), listOf("PS", "DfE"), listOf("Df", "DfE")), rows(male.blocks.single { it.nature == "Otra naturaleza" }))
+        // de verdad se hará después, perder la naturaleza del padre pesa). Desde la 0.21.5, lo que es mejor en todo
+        // también sale aunque ahorre poco (DfE y Vel con la naturaleza buena: el padre de ahora y además la Vel); lo
+        // que cambia unas cosas por otras y ahorra poco no sale: se dice abajo, en las que se descartan.
+        assertEquals(setOf(listOf("PS"), listOf("Df"), listOf("DfE", "Vel")), rows(male.blocks.single { it.natureGood }))
+        // Con otra naturaleza, dos de PS, Df y DfE, o PS o Df con la Vel (dos IV que el padre no tiene, por su naturaleza).
+        assertEquals(setOf(listOf("PS", "Df"), listOf("PS", "DfE"), listOf("Df", "DfE"), listOf("PS", "Vel"), listOf("Df", "Vel")),
+            rows(male.blocks.single { it.nature == "Otra naturaleza" }))
         assertEquals(male.chance, male.blocks.sumOf { it.chance }, 1e-9)
         assertTrue(b.useful.last().note.toString(), b.useful.last().note!!.startsWith("Incluye las que casi no cambian nada"))
         // Todas las que sirven salen: ninguna fila se corta, y cualquiera con más de una fila también vale.
@@ -554,10 +558,11 @@ class BreedPlannerTest {
         for (g in listOf('F', 'M')) for (nature in listOf(Nature.SASSY, Nature.HARDY)) {
             val u = b.useful.single { it.kind == VerdictKind.KEEP && it.lead == (if (g == 'F') "Hembra" else "Macho") }
             val block = u.blocks.singleOrNull { it.nature == "Cualquier naturaleza" } ?: u.blocks.single { it.natureGood == (nature == Nature.SASSY) }
-            val stats = u.columns.map { c -> listOf("PS", "At", "Df", "AtE", "DfE", "Vel").indexOf(c.name) }
-            for (mask in 0 until (1 shl stats.size)) {
-                val has = stats.indices.filter { (mask shr it) and 1 == 1 }
-                val v = j.verdict(NewChild(g, nature, null, stats.indices.associate { stats[it] to (it in has) }))
+            val idx = u.columns.indices.filter { !u.columns[it].sure }
+            val stats = idx.map { c -> listOf("PS", "At", "Df", "AtE", "DfE", "Vel").indexOf(u.columns[c].name) }
+            for (mask in 0 until (1 shl idx.size)) {
+                val has = idx.indices.filter { (mask shr it) and 1 == 1 }.map { idx[it] }
+                val v = j.verdict(NewChild(g, nature, null, idx.indices.associate { stats[it] to ((mask shr it) and 1 == 1) }))
                 val serves = block.rows.any { r -> has.containsAll(r) }
                 assertEquals("$g $nature $has", serves, v.kind == VerdictKind.KEEP || v.kind == VerdictKind.FINAL)
             }
@@ -690,10 +695,11 @@ class BreedPlannerTest {
         assertEquals(VerdictKind.KEEP, df.kind)
         assertTrue(df.title, df.title.endsWith("en lugar del padre (tu Sunkern)"))
         assertTrue(df.lines.toString(), df.lines.any { "salen al 50\u00A0%" in it })
-        // Uno con solo At (la madre ya lo tiene, y el Brazal Recio lo puede asegurar): casi da igual, y bien dicho.
+        // Uno con solo At (0.21.5, como él decía: "con que tan solo salga con un IV a 31 heredado de la madre"): es
+        // mejor en todo que el Sunkern (lo de los dos, más la naturaleza y los huevos al 50 %), así que también.
         val at = p.judge!!.verdict(NewChild('M', Nature.SASSY, null, mapOf(0 to false, 1 to true, 2 to false, 4 to false)))
-        assertEquals(VerdictKind.DISCARD, at.kind)
-        assertTrue(at.lines.toString(), at.lines.single().startsWith("Le sumaría al padre (tu Sunkern) At 31"))
+        assertEquals(VerdictKind.KEEP, at.kind)
+        assertTrue(at.lines.toString(), at.lines.any { "salen al 50\u00A0%" in it })
     }
 
     @Test
@@ -738,5 +744,49 @@ class BreedPlannerTest {
         assertTrue(early.best!!.steps.none { it.alert?.startsWith("El plan va solo a por") == true })
         // El tiempo del Metro Batalla se guarda.
         assertEquals(77, StateCodec.decodeBreedTimes(StateCodec.encodeBreedTimes(BreedTimes(subwaySeconds = 77))).subwaySeconds)
+    }
+
+    // ---- 0.21.5: lo que de verdad ahorra cada cría (su guardería: "speed 2" y su Ferroseed).
+
+    @Test
+    fun whatReallyServesInHisDaycare() {
+        // Suyo, 0.21.5: "¿cómo es que me dice que una hembra con ataque, defensa y velocidad correctas sería una mejora
+        // a la hembra que tengo?... para el padre, ¿tan solo con ataque y PS bastaría?... y no me dice que uno de
+        // ataque, def y special def (igual que el actual) pero con Grosero me lo cuente como mejor". Su madre: Grosera
+        // con Df 31, DfE 30 y Vel 2 (la Piedra Eterna); su padre: Alocado con At, Df y DfE 31 (el Brazal Recio).
+        val f = OwnedMon(1, tw("Ferroseed"), "speed 2", 'F', Nature.SASSY, null, null, setOf(leechSeed), false,
+            listOf(19..19, 22..22, 31..31, 0..31, 30..30, 2..2))
+        val m = OwnedMon(2, tw("Ferroseed"), "Ferroseed", 'M', Nature.RASH, null, null, setOf(leechSeed), false,
+            listOf(9..9, 31..31, 31..31, 0..31, 31..31, 27..27))
+        val t = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED, Nature.SASSY), moves = listOf(leechSeed),
+            ivs = ivs(0 to IvRange.PERFECT, 1 to IvRange.PERFECT, 2 to IvRange.PERFECT, 4 to IvRange(30, 31), 5 to IvRange(0, 2)),
+            daycare = listOf(1L, 2L))
+        val p = BreedPlanner.plan(PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, t, listOf(f, m),
+            setOf(BreedItems.EVERSTONE) + BreedItems.POWER, Progress.FINISHED, BreedTimes(), 11, true, 40))
+        val j = p.judge!!
+        // La hembra con At, Df y Vel: lo mismo que ya tienen entre los dos, repartido de otra forma; casi no ahorra.
+        val reshuffle = j.verdict(NewChild('F', Nature.SASSY, null, mapOf(0 to false, 2 to true, 4 to false, 5 to true)))
+        assertEquals(VerdictKind.DISCARD, reshuffle.kind)
+        assertTrue(reshuffle.lines.toString(), "solo repartido de otra forma" in reshuffle.lines.single())
+        // Con la DfE también, sí (de verdad ahorra).
+        assertEquals(VerdictKind.KEEP, j.verdict(NewChild('F', Nature.SASSY, null, mapOf(0 to false, 2 to true, 4 to true, 5 to true))).kind)
+        // Un macho con PS y At (el At, del recio): trae el PS que no tiene ninguno; lo demás lo sigue teniendo la madre.
+        val ps = j.verdict(NewChild('M', Nature.RASH, null, mapOf(0 to true, 2 to false, 4 to false, 5 to false)))
+        assertEquals(VerdictKind.KEEP, ps.kind)
+        // Uno igual que su padre pero Grosero: mejor en todo, así que sí, aunque ahorre poco.
+        val grosero = j.verdict(NewChild('M', Nature.SASSY, null, mapOf(0 to false, 2 to true, 4 to true, 5 to false)))
+        assertEquals(VerdictKind.KEEP, grosero.kind)
+        // La tabla: el At del recio sale como columna (seguro) y cada fila dice por qué.
+        val b = p.best!!.breed!!
+        val male = b.useful.single { it.kind == VerdictKind.KEEP && it.lead == "Macho" }
+        assertTrue(male.columns.single { it.name == "At" }.sure)
+        for (block in male.blocks) assertEquals(block.rows.size, block.whys.size)
+        val good = male.blocks.single { it.natureGood }
+        val psRow = good.rows.indexOfFirst { r -> r.map { male.columns[it].name } == listOf("PS") }
+        assertTrue(good.rows.toString(), psRow >= 0)
+        assertTrue(good.whys[psRow]!!, good.whys[psRow]!!.startsWith("Trae PS 31, que no tiene ninguno"))
+        // La receta llega a la buena sin dar vueltas (antes, con la política a medias, repetía la misma fase).
+        assertTrue(b.recipe.size in 2..9)
+        assertTrue(b.recipe.last().final)
     }
 }

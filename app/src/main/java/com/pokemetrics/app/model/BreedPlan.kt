@@ -284,14 +284,32 @@ data class UsefulChild(
 )
 
 /** Una columna de "qué crías te sirven": el stat ("Vel") y lo que pides de él ("≤ 4"). */
-data class UsefulColumn(val name: String, val want: String)
+data class UsefulColumn(
+    val name: String,
+    val want: String,
+    /**
+     * El del recio (0.21.5, suyo: "muéstrame también el IV que se saca con objeto recio, aunque esté siempre, si no
+     * visualmente me lía"): lo tienen todas las crías; sale en cada fila, como seguro, y no cuenta para elegir.
+     */
+    val sure: Boolean = false,
+)
 
 /**
  * Las que sirven con una naturaleza: [nature] "Plácida o Grosera", "Otra naturaleza", "Cualquier naturaleza" (null si
  * la naturaleza no cuenta); cada fila, las columnas que tiene que tener como mínimo (con más, también vale; vacía:
  * con la naturaleza basta).
  */
-data class UsefulBlock(val nature: String?, val natureGood: Boolean, val chance: Double, val rows: List<List<Int>>)
+data class UsefulBlock(
+    val nature: String?,
+    val natureGood: Boolean,
+    val chance: Double,
+    val rows: List<List<Int>>,
+    /**
+     * Por qué cada fila (0.21.5, suyo: "muchas veces no entiendo qué pasa"): cómo queda la pareja con ella ("Trae PS 31,
+     * que no tiene ninguno · Df 31 y DfE ≥ 30, los sigue teniendo la madre · ≈ 24 min menos"); null si no hay qué decir.
+     */
+    val whys: List<String?> = emptyList(),
+)
 
 /**
  * Lo que tienen todas las crías sin mirarlo (0.21.1): el stat del recio, si quien lo lleva lo tiene bueno. [chip]
