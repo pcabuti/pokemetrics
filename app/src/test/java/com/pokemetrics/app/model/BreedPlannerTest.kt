@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /** El ayudante de cría (0.17.0), con los datos de la app: Blanco y Perla. */
@@ -788,5 +789,30 @@ class BreedPlannerTest {
         // La receta llega a la buena sin dar vueltas (antes, con la política a medias, repetía la misma fase).
         assertTrue(b.recipe.size in 2..9)
         assertTrue(b.recipe.last().final)
+    }
+
+    // ---- 0.21.6: lo que tarda el cálculo.
+
+    @Test
+    fun aPlanNoLongerNeededStops() {
+        // Suyo, 0.21.6: "lleva 10 minutos calculando". Al cambiar algo mientras calcula, el cálculo viejo se para en
+        // cuanto se pregunta (antes acababa, y luego empezaba el nuevo).
+        val f = OwnedMon(1, tw("Ferroseed"), "speed 2", 'F', Nature.SASSY, null, null, setOf(leechSeed), false,
+            listOf(19..19, 22..22, 31..31, 0..31, 30..30, 2..2))
+        val m = OwnedMon(2, tw("Ferroseed"), "Ferroseed", 'M', Nature.RASH, null, null, setOf(leechSeed), false,
+            listOf(9..9, 31..31, 31..31, 0..31, 31..31, 27..27))
+        val t = BreedTarget(tw("Ferrothorn").id, natures = setOf(Nature.RELAXED, Nature.SASSY), moves = listOf(leechSeed),
+            ivs = listOf(IvRange.PERFECT, IvRange(29, 31), IvRange(29, 31), IvRange.ANY, IvRange(29, 31), IvRange(0, 2)),
+            daycare = listOf(1L, 2L))
+        val input = PlanInput(dex, GameContext.WHITE, whiteGame, tepig, ls, tepigMoves, t, listOf(f, m),
+            setOf(BreedItems.EVERSTONE) + BreedItems.POWER, Progress.FINISHED, BreedTimes(), 11, false, 40)
+        var asked = 0
+        val t0 = System.nanoTime()
+        try {
+            BreedPlanner.plan(input.copyWith { ++asked > 20 })
+            fail("Tenía que pararse")
+        } catch (_: java.util.concurrent.CancellationException) {
+        }
+        assertTrue("Se ha parado en ${(System.nanoTime() - t0) / 1_000_000} ms", System.nanoTime() - t0 < 3_000_000_000L)
     }
 }

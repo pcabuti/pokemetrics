@@ -1788,6 +1788,15 @@ class CapturasTest {
                 l[4] = IvRange.PERFECT
             })
         }
+        // Mientras recalcula (0.21.6, suyo: "a veces sale primero un número de horas, pero sigue calculando, y luego
+        // reactualiza"): lo de antes, en gris, y lo que lleva.
+        val busyBy = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < busyBy && !vm.planBusy.value) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        scrollToItem(2)
+        shot("209-plan-recalculando")
         val end = System.currentTimeMillis() + 180_000
         while (System.currentTimeMillis() < end && (vm.planResult.value === before || vm.planBusy.value)) {
             shadowOf(Looper.getMainLooper()).idle()

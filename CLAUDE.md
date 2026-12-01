@@ -543,6 +543,39 @@ banco de ideas.
   decimal (`fmtHours`: "de ≈ 50,3 h a ≈ 49,9 h", no "2 días a 2 días"), y
   todo lo que tarda, en horas hasta 100 h (`fmtSeconds`). Lo prueba
   `whatReallyServesInHisDaycare`.
+  LO QUE TARDA EL CÁLCULO (suyo, 0.21.6, con su Ferrothorn: PS 31, At/Df/DfE
+  29-31, Vel 0-2, Plácida/Grosera: "lleva 10 minutos calculando... a veces
+  sale primero un número de horas, pero sigue calculando, y luego reactualiza...
+  no hace falta que recalcule cada vez que entro en la sección. Si todo sigue
+  igual, que mantenga los cálculos"). Lo que pasaba: (1) con tres stats
+  "29-31" son cinco planes (el suyo y cuatro yendo a por el 31: "PEDIR MENOS
+  NUNCA TARDA MÁS") más el que gana, entero: 54 capas, 84 s en el ordenador;
+  (2) cada número que escribía ("2" antes de "29") lanzaba otro cálculo y el
+  viejo no se paraba (`mapLatest` esperaba a que acabara); (3) al entrar se
+  calculaba antes de tener lo que aprende cada uno (`gameMoves`) y luego otra
+  vez: el primer número no era el bueno; (4) al salir más de 5 s, se perdía.
+  Ahora: en el cálculo (`IvSolver`), lo de cada cría que no depende de los
+  objetos se hace una vez por estado (`prepare`, `prepareFixed`), 6 vueltas
+  de elegir (`GREEDY_SWEEPS`, antes 15: la mejora de después llega a lo mismo
+  o mejor), las que están en el límite no entran y salen en cada vuelta
+  (entrar pide `SAME`; salir, no ahorrar nada), entre vuelta y vuelta menos
+  precisión (la última, precisa), sin crear objetos en cada cuenta
+  (`levelCosts`, `distFast`, `Layer.eggCost`, `optionsOf`); el plan y sus
+  variantes, cada uno en su hilo (`runAll`, los núcleos menos uno), y la que
+  gana reaprovecha sus cálculos (`Planner.solvers`). Con su plan: 84 s → 17 s
+  en un hilo (≈ 5 s con cinco); el resultado, el mismo (≈ 30,3 h). En la app
+  (`DexViewModel.planResult`): espera a tener los datos (`PlanReq.Loading`),
+  lo que no cambia nada del plan no lo rehace (`PlanKey`, `distinctUntilChanged`:
+  tocar los EVs de un build, otro plan), un cambio tuyo espera 700 ms a que
+  acabes de escribir, el cálculo viejo se para en cuanto cambias algo
+  (`PlanInput.cancelled`, `copyWith`: `IvSolver` lanza
+  `CancellationException`; lo prueba `aPlanNoLongerNeededStops`) y los últimos
+  3 planes se guardan (`planCache`: volver a uno sin cambiar nada, al momento;
+  pocos, porque cada uno guarda su cálculo para «Cría nueva»). Mientras
+  recalcula (`PlanHeader`): "Recalculando con lo que has cambiado… 12 s", el
+  número de antes en gris ("de media, antes del cambio") y lo de debajo
+  también (captura 209). No se guarda entre arranques de la app (si Android la
+  cierra, se calcula otra vez).
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1544,7 +1577,10 @@ banco de ideas.
   `improve`, `evaluate`, `dropHarmful`, `GREEDY_SWEEPS`, `SAME` (sin
   `Layer.r` ni `evalReal`); `Judge.best` vota por la política en cada estado
   posible de los padres; `rowWhy`, `UsefulColumn.sure`, `UsefulBlock.whys`,
-  `fmtSaving`, `fmtHours`.
+  `fmtSaving`, `fmtHours`. 0.21.6: `IvSolver.prepare/prepareFixed/optionsOf/
+  checkCancel`, `levelCosts`, `distFast`, `Layer.eggCost`; `BreedPlanner.runAll`,
+  `Planner.solvers`, `PlanInput.cancelled/copyWith`; en el ViewModel, `PlanKey`,
+  `PlanReq`, `planRequest`, `planInput`, `planCache`, `planShown`.
   0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
   `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
   `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
@@ -1570,6 +1606,13 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.21.6** (`versionCode` 68; ARREGLO). Su queja (en castellano,
+  con captura de lo que pide de su Ferrothorn): el plan tardaba 10 min, el
+  número cambiaba al rato y se recalculaba al volver a entrar (ver "LO QUE
+  TARDA EL CÁLCULO"). De Claude: cuánto lleva calculando, lo de antes del
+  cambio en gris, esperar a que acabe de escribir, lo que no cambia el plan
+  no lo rehace. El repo: él lo vuelve a privado cuando se reinicien los
+  minutos de GitHub (el 1 de diciembre). Espera que la pruebe.
 - Versión **0.21.5** (`versionCode` 67; se publicó antes como 66 y se rehízo
   tras mirar las capturas: lo que tarda, en horas hasta 100 h, "≈ 50 h" y no
   "2 días de juego", igual que lo de cada cría; ARREGLO). Sus preguntas (en
@@ -2024,10 +2067,13 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
 - Cadenas de cría enteras en la explicación (ahora: el padre y cómo lo sabe
   él; si lo hereda, de quién, pero no la cadena completa).
-- CRÍA, de la 0.21.5: el cálculo tarda ≈ 30-50 s en el ordenador con 5 stats
-  y naturaleza (en el móvil, más): guardar el plan resuelto o reaprovechar las
-  capas entre variantes; en la receta, el porqué de cada fase como en la
-  tabla; avisar cuando lo que pide casi no cambia nada en lo que tarda.
+- CRÍA, de la 0.21.5-0.21.6: guardar los planes calculados en el móvil (para
+  que sobrevivan a que Android cierre la app; ahora solo mientras está
+  abierta); sin la pareja "sin Piedra Eterna" cuando la tienes (siempre es
+  más lenta: ≈ 15 % menos de cálculo, pero sale en «Otras formas»); lo que
+  cuesta cada cosa en paralelo; una barra de progreso de verdad; en la
+  receta, el porqué de cada fase como en la tabla; avisar cuando lo que pide
+  casi no cambia nada en lo que tarda.
 - CRÍA, de la 0.21.4: en «Lo que quieres», avisar de que a nivel 50 un 30 y
   un 31 dan lo mismo (con los EVs que vaya a tener) y proponer el rango;
   juntar varias crías en un viaje al Metro Batalla; contar en el cálculo el 30 aparte del 31 (padres con
@@ -2210,6 +2256,9 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
 - 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
+- 0.21.6 — el plan de cría, mucho más rápido (≈ 5 veces en un hilo, y en
+  varios a la vez); se para si cambias algo, espera a que acabes de escribir,
+  no recalcula al volver si nada ha cambiado y dice qué es de antes del cambio.
 - 0.21.5 — la cría decide con lo que de verdad ahorra cada cría (mejor en
   todo, sí; cambiar unas cosas por otras, solo si compensa); la tabla enseña
   el IV del recio en cada fila y por qué sirve cada una.

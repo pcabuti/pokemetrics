@@ -27,7 +27,13 @@ class PlanInput(
     val quick: Boolean = false,
     /** Los Caramelos Raros que tienes (null: no lo has dicho; se cuenta con los que hagan falta). */
     val candies: Int? = null,
-)
+    /** Si ya no hace falta (has vuelto a cambiar algo): el cálculo se para (0.21.6). */
+    val cancelled: () -> Boolean = { false },
+) {
+    /** Lo mismo, con una forma de saber si ya no hace falta ([cancelled]). */
+    fun copyWith(cancelled: () -> Boolean): PlanInput =
+        PlanInput(dex, gameKey, game, mons, learnsets, gameMoves, target, owned, items, badges, times, month, quick, candies, cancelled)
+}
 
 /**
  * El plan más rápido para conseguir un Pokémon exacto (0.17.0). Junta:
@@ -87,29 +93,33 @@ object BreedPlanner {
     fun plan(input: PlanInput): BreedPlan {
         val narrow = narrowable(input)
         if (narrow.isEmpty()) return Planner(input).run()
-        val basePlanner = Planner(input)
-        val base = basePlanner.run()
-        val baseS = base.best?.takeIf { it.now }?.seconds ?: Double.MAX_VALUE
         // Todos a la vez y, si son varios, cada uno solo.
         val variants = buildList {
             add(narrow)
             if (narrow.size >= 2) narrow.forEach { add(listOf(it)) }
         }
-        var win: List<Int>? = null
+        // La base y las variantes, cada una en su hilo (0.21.6): no comparten nada que cambie, y así un plan con tres
+        // stats "29-31" (cinco cálculos) tarda lo que el más largo y no lo que todos seguidos.
+        val basePlanner = Planner(input)
+        val varPlanners = variants.map { Planner(input.with(narrowed(input.target, it), quick = true)) }
+        val results = runAll(listOf<() -> BreedPlan>({ basePlanner.run() }) + varPlanners.map { pl -> { pl.run() } })
+        val base = results[0]
+        val baseS = base.best?.takeIf { it.now }?.seconds ?: Double.MAX_VALUE
+        var win = -1
         var winS = baseS
-        for (v in variants) {
-            val r = Planner(input.with(narrowed(input.target, v), quick = true)).run()
-            val sec = r.best?.takeIf { it.now }?.seconds ?: continue
+        for (k in variants.indices) {
+            val sec = results[k + 1].best?.takeIf { it.now }?.seconds ?: continue
             if (sec < winS) {
                 winS = sec
-                win = v
+                win = k
             }
         }
-        val chosen = win
+        val chosen = variants.getOrNull(win)
         if (chosen == null || baseS == Double.MAX_VALUE || baseS - winS < maxOf(IvSolver.MIN_GAIN_SECONDS, IvSolver.MIN_GAIN_SHARE * baseS)) {
             return base
         }
-        val planner = Planner(input.with(narrowed(input.target, chosen), quick = input.quick))
+        // La que gana, entera (con la simulación y lo que cuesta cada cosa), con lo que ya tiene calculado.
+        val planner = Planner(input.with(narrowed(input.target, chosen), quick = input.quick), varPlanners[win].solvers)
         val out = planner.run()
         val best = out.best ?: return out
         val names = chosen.map { STAT_NAMES[it] }
@@ -138,6 +148,30 @@ object BreedPlanner {
         return out.copy(target = input.target, best = best.copy(steps = steps))
     }
 
+    /**
+     * Hace [tasks] a la vez, en hilos aparte (0.21.6), y devuelve lo de cada una en orden; si una falla (o se para porque
+     * ya no hace falta), lo mismo aquí. Con un solo núcleo, una tras otra.
+     */
+    private fun <T> runAll(tasks: List<() -> T>): List<T> {
+        val threads = minOf(tasks.size, maxOf(1, Runtime.getRuntime().availableProcessors() - 1))
+        if (threads <= 1) return tasks.map { it() }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threads) { r ->
+            Thread(r, "plan-de-cria").apply { isDaemon = true }
+        }
+        try {
+            val futures = tasks.map { t -> pool.submit(java.util.concurrent.Callable { t() }) }
+            return futures.map { f ->
+                try {
+                    f.get()
+                } catch (e: java.util.concurrent.ExecutionException) {
+                    throw e.cause ?: e
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
     /** Para comparar dos tiempos largos: en horas ("136 h"), no en días (que redondean los dos a lo mismo). */
     private fun hours(s: Double): String = if (s < 48 * 3600) fmtSeconds(s) else "${(s / 3600).toInt()} h"
 
@@ -154,9 +188,13 @@ object BreedPlanner {
         t.copy(ivs = t.ivs.mapIndexed { s, r -> if (s in stats) IvRange.PERFECT else r })
 
     private fun PlanInput.with(target: BreedTarget, quick: Boolean): PlanInput =
-        PlanInput(dex, gameKey, game, mons, learnsets, gameMoves, target, owned, items, badges, times, month, quick, candies)
+        PlanInput(dex, gameKey, game, mons, learnsets, gameMoves, target, owned, items, badges, times, month, quick, candies, cancelled)
 
-    private class Planner(val input: PlanInput) {
+    /**
+     * [solvers]: los cálculos de la cría (por Piedra Eterna y Cuerpo Llama). Otro Planner con lo mismo que pides puede
+     * pasarle los suyos (0.21.6: la variante que gana se rehace entera sin volver a calcularlos).
+     */
+    private class Planner(val input: PlanInput, val solvers: HashMap<Pair<Boolean, Boolean>, IvSolver> = HashMap()) {
         val dex = input.dex
         val t = input.times
         val target = input.target
@@ -2503,8 +2541,7 @@ object BreedPlanner {
 
             // Cuerpo Llama: ¿lo tienes? Si no, se mira al final si compensa atraparlo.
             val fbOwned = hatchHelper != null
-            val solvers = HashMap<Pair<Boolean, Boolean>, IvSolver>()
-            fun solver(ever: Boolean, fb: Boolean) = solvers.getOrPut(ever to fb) { IvSolver(problem(ever, fb), egg.number) }
+            fun solver(ever: Boolean, fb: Boolean) = solvers.getOrPut(ever to fb) { IvSolver(problem(ever, fb), egg.number, input.cancelled) }
 
             val combos = ArrayList<Pair<Combo, Double>>()
             for (f in fSides) for (mm in mSides) {
@@ -3146,7 +3183,7 @@ object BreedPlanner {
             val base = best.steps.filter { it.kind != StepKind.BREED }.sumOf { it.seconds }
             val out = ArrayList<CostLine>()
             fun with(problem: IvProblem): Double {
-                val s = IvSolver(problem, egg.number)
+                val s = IvSolver(problem, egg.number, input.cancelled)
                 // Los padres, con sus stats en la nueva lista.
                 val keep = problem.stats.map { statIdx.indexOf(it) }
                 fun newMask(mask: Int) = keep.withIndex().fold(0) { acc, (j, old) -> if ((mask shr old) and 1 == 1) acc or (1 shl j) else acc }

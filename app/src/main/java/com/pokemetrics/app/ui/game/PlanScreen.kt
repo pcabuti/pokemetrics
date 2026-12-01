@@ -51,6 +51,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -59,6 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -117,6 +120,7 @@ import com.pokemetrics.app.ui.components.TitleAction
 import com.pokemetrics.app.ui.components.Segmented
 import com.pokemetrics.app.ui.theme.tabular
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val STATS = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
@@ -276,9 +280,12 @@ fun PlanScreen(
                 item(key = "preguntas") { AsksCard(plan.asks, answerAsk) }
             }
             item(key = "plan") { PlanHeader(plan, busy) }
+            // Mientras se recalcula, lo de antes del cambio, en gris (0.21.6).
+            val fade = Modifier.alpha(if (busy && plan != null) 0.4f else 1f)
             val best = plan?.best
             if (best != null) {
                 itemsIndexed(best.steps, key = { i, s -> "paso$i-${s.title}" }) { i, s ->
+                    Box(fade) {
                     StepCard(
                         n = i + 1,
                         step = s,
@@ -297,27 +304,28 @@ fun PlanScreen(
                         },
                         onAnswer = answerAsk,
                     )
+                    }
                 }
             }
             // La receta, fase a fase (0.21.0).
             val recipe = best?.breed
             if (recipe != null && recipe.recipe.isNotEmpty()) {
-                item(key = "receta") { RecipeCard(recipe) }
+                item(key = "receta") { Box(fade) { RecipeCard(recipe) } }
             }
             if (plan != null && plan.unused.isNotEmpty()) {
-                item(key = "no-usado") { UnusedCard(plan.unused) }
+                item(key = "no-usado") { Box(fade) { UnusedCard(plan.unused) } }
             }
             if (plan != null && plan.later.isNotEmpty()) {
-                item(key = "despues") { LaterCard(plan.later, (best?.steps?.size ?: 0) + 1) }
+                item(key = "despues") { Box(fade) { LaterCard(plan.later, (best?.steps?.size ?: 0) + 1) } }
             }
             if (plan != null && plan.others.isNotEmpty()) {
-                item(key = "otras") { OthersCard(best, plan.others) }
+                item(key = "otras") { Box(fade) { OthersCard(best, plan.others) } }
             }
             if (plan != null && plan.costs.isNotEmpty() && best != null) {
-                item(key = "cuesta") { CostsCard(best.seconds, plan) }
+                item(key = "cuesta") { Box(fade) { CostsCard(best.seconds, plan) } }
             }
             if (plan != null && plan.notes.isNotEmpty()) {
-                item(key = "notas") { NotesCard(plan.notes) }
+                item(key = "notas") { Box(fade) { NotesCard(plan.notes) } }
             }
             item(key = "tardas") { TimesCard(times, vm::setBreedTimes) }
             item(key = "como") { HowCard(gen) }
@@ -1085,12 +1093,37 @@ private fun PlanHeader(plan: BreedPlan?, busy: Boolean) {
     ) {
         Column(Modifier.padding(16.dp).animateContentSize()) {
             Text("El plan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            // Mientras calcula (0.21.6): cuánto lleva, y que lo de debajo es de antes del cambio (antes salía el número
+            // viejo como si fuera el bueno, y al rato cambiaba).
+            var secs by remember { mutableIntStateOf(0) }
+            LaunchedEffect(busy) {
+                secs = 0
+                while (busy) {
+                    delay(1000)
+                    secs++
+                }
+            }
             if (busy) {
                 Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(
+                    (if (plan == null) "Calculando la forma más rápida…" else "Recalculando con lo que has cambiado…") +
+                        if (secs > 0) " $secs s" else "",
+                    Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                if (plan != null) {
+                    Text(
+                        "Lo de abajo, en gris, es de antes del cambio.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
             }
             when {
-                plan == null -> Text(
+                plan == null -> if (!busy) Text(
                     "Calculando la forma más rápida…",
                     Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1111,7 +1144,7 @@ private fun PlanHeader(plan: BreedPlan?, busy: Boolean) {
                         )
                         return@Column
                     }
-                    Row(verticalAlignment = Alignment.Bottom) {
+                    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.alpha(if (busy) 0.45f else 1f)) {
                         Text(
                             "≈ " + BreedPlanner.fmtSeconds(best.seconds),
                             style = MaterialTheme.typography.headlineMedium,
@@ -1120,7 +1153,7 @@ private fun PlanHeader(plan: BreedPlan?, busy: Boolean) {
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "de media",
+                            if (busy) "de media, antes del cambio" else "de media",
                             Modifier.padding(bottom = 4.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,

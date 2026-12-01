@@ -64,7 +64,10 @@ import com.pokemetrics.app.model.StatFormula
 import com.pokemetrics.app.model.TypedAttack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -839,6 +842,60 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         val candies: Map<String, Int>,
     )
 
+    /**
+     * Lo que decide un plan (0.21.6): con todo esto igual, lo ya calculado vale. Lo de los datos (Pokémon, lo que
+     * aprenden, la cría) cuenta por ser los mismos objetos; lo tuyo, por lo que el plan usa de cada uno.
+     */
+    private data class PlanKey(
+        val dex: Dex,
+        val game: String,
+        val mons: List<Mon>,
+        val ls: Learnsets,
+        val gm: GameMoves,
+        val target: BreedTarget,
+        val owned: List<OwnedMon>,
+        val items: Set<String>,
+        val badges: Int?,
+        val times: BreedTimes,
+        val candies: Int?,
+        val month: Int,
+    )
+
+    /**
+     * Los últimos planes calculados (0.21.6, suyo: "no hace falta que recalcule cada vez que entro en la sección. Si
+     * todo sigue igual, que mantenga los cálculos"): al volver a uno sin cambiar nada, sale al momento. Pocos, porque
+     * cada uno guarda su cálculo de la cría (para «Cría nueva»), que ocupa.
+     */
+    private val planCache = object : LinkedHashMap<PlanKey, BreedPlan>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PlanKey, BreedPlan>?): Boolean = size > 3
+    }
+
+    /** El plan que se está enseñando (para saber si un cambio es tuyo, en esta pantalla, o de entrar en ella). */
+    @Volatile private var planShown: Long? = null
+
+    /** Qué hay que hacer con el plan abierto: nada, avisar de que no hay juego, esperar a los datos o calcularlo. */
+    private sealed interface PlanReq {
+        object None : PlanReq
+        data class NoGame(val spec: BreedPlanSpec) : PlanReq
+        data class Loading(val id: Long) : PlanReq
+        class Ready(val id: Long, val key: PlanKey, val input: PlanInput) : PlanReq {
+            // Dos iguales (lo mismo de todo lo que cuenta) no vuelven a empezar el cálculo.
+            override fun equals(other: Any?) = other is Ready && other.id == id && other.key == key
+            override fun hashCode() = 31 * id.hashCode() + key.hashCode()
+        }
+    }
+
+    private fun planRequest(a: PlanArgs): PlanReq {
+        val spec = a.spec ?: return PlanReq.None
+        if (a.ctx.game?.let { a.dex.games[it] } == null) return PlanReq.NoGame(spec)
+        // Aún cargando lo que aprende cada uno y cómo se cría en el juego: se espera (antes se calculaba con lo que
+        // hubiera y luego otra vez, y el número del plan cambiaba al rato).
+        val input = planInput(a, spec) ?: return PlanReq.Loading(spec.id)
+        val key = PlanKey(a.dex, input.gameKey, a.mons, a.ls!!, a.gm!!, spec.target, input.owned,
+            input.items, input.badges, input.times, input.candies, input.month)
+        return PlanReq.Ready(spec.id, key, input)
+    }
+
     /** El plan abierto, calculado (con su id); se recalcula al cambiar algo (lo que quieres, lo que tienes...). */
     @OptIn(ExperimentalCoroutinesApi::class)
     val planResult: StateFlow<Pair<Long, BreedPlan>?> = combine(
@@ -847,25 +904,59 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         combine(_plans, _openPlan) { ps, id -> id?.let { i -> ps.firstOrNull { it.id == i } } },
         combine(_breedItems, _badges, _breedTimes, _rareCandies) { it, b, t, rc -> Pair(Triple(it, b, t), rc) },
     ) { a, b, spec, c -> PlanArgs(a.first, a.second, a.third, b.first, b.second, b.third, spec, c.first.first, c.first.second, c.first.third, c.second) }
-        .mapLatest { args ->
-            val spec = args.spec ?: return@mapLatest null
-            _planBusy.value = true
-            try {
-                spec.id to computePlan(args, spec)
-            } finally {
-                _planBusy.value = false
+        .map { planRequest(it) }
+        // Lo que no cambia nada del plan (tocar los EVs de un build, otro plan guardado...) no lo rehace.
+        .distinctUntilChanged()
+        .transformLatest { req ->
+            when (req) {
+                PlanReq.None -> {
+                    planShown = null
+                    _planBusy.value = false
+                    emit(null)
+                }
+                is PlanReq.NoGame -> {
+                    planShown = req.spec.id
+                    _planBusy.value = false
+                    emit(req.spec.id to noGamePlan(req.spec))
+                }
+                is PlanReq.Loading -> {
+                    _planBusy.value = true
+                }
+                is PlanReq.Ready -> {
+                    val cached = synchronized(planCache) { planCache[req.key] }
+                    if (cached != null) {
+                        _planBusy.value = false
+                        planShown = req.id
+                        emit(req.id to cached)
+                        return@transformLatest
+                    }
+                    _planBusy.value = true
+                    try {
+                        // Un cambio tuyo en esta pantalla (escribir un IV, tocar una naturaleza): se espera a que
+                        // acabes, para no calcular cada número a medias ("2" antes de "29").
+                        if (planShown == req.id) delay(700)
+                        val job = currentCoroutineContext()[Job]
+                        val plan = BreedPlanner.plan(req.input.copyWith { job?.isActive == false })
+                        synchronized(planCache) { planCache[req.key] = plan }
+                        planShown = req.id
+                        emit(req.id to plan)
+                    } finally {
+                        _planBusy.value = false
+                    }
+                }
             }
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private fun computePlan(a: PlanArgs, spec: BreedPlanSpec): BreedPlan {
-        val gameKey = a.ctx.game
-        val game = gameKey?.let { a.dex.games[it] }
-        if (gameKey == null || game == null || a.mons.isEmpty()) {
-            return BreedPlan(spec.target, null, emptyList(), emptyList(), emptyList(),
-                listOf("El plan es de un juego: elige Pokémon Blanco o Pokémon Perla en Ajustes."), emptyList())
-        }
+    private fun noGamePlan(spec: BreedPlanSpec) = BreedPlan(spec.target, null, emptyList(), emptyList(), emptyList(),
+        listOf("El plan es de un juego: elige Pokémon Blanco o Pokémon Perla en Ajustes."), emptyList())
+
+    /** Lo que el plan necesita; null si aún falta algo por cargar (o no hay juego). */
+    private fun planInput(a: PlanArgs, spec: BreedPlanSpec): PlanInput? {
+        val gameKey = a.ctx.game ?: return null
+        val game = a.dex.games[gameKey] ?: return null
+        if (a.mons.isEmpty() || a.ls == null || a.gm == null) return null
         val byId = a.mons.associateBy { it.id }
         val owned = a.builds.filter { it.mine }.mapNotNull { b ->
             val m = byId[b.mon] ?: return@mapNotNull null
@@ -888,22 +979,20 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
                 ivRanges = if (!b.ivsKnown && b.ivLow != null && b.ivHigh != null) (0 until 6).map { b.ivLow[it]..b.ivHigh[it] } else null,
             )
         }
-        return BreedPlanner.plan(
-            PlanInput(
-                dex = a.dex,
-                gameKey = gameKey,
-                game = game,
-                mons = a.mons,
-                learnsets = a.ls,
-                gameMoves = a.gm,
-                target = spec.target,
-                owned = owned,
-                items = a.items[gameKey].orEmpty(),
-                badges = a.badges[gameKey],
-                times = a.times,
-                month = java.time.LocalDate.now().monthValue,
-                candies = a.candies[gameKey],
-            ),
+        return PlanInput(
+            dex = a.dex,
+            gameKey = gameKey,
+            game = game,
+            mons = a.mons,
+            learnsets = a.ls,
+            gameMoves = a.gm,
+            target = spec.target,
+            owned = owned,
+            items = a.items[gameKey].orEmpty(),
+            badges = a.badges[gameKey],
+            times = a.times,
+            month = java.time.LocalDate.now().monthValue,
+            candies = a.candies[gameKey],
         )
     }
 
