@@ -1788,15 +1788,6 @@ class CapturasTest {
                 l[4] = IvRange.PERFECT
             })
         }
-        // Mientras recalcula (0.21.6, suyo: "a veces sale primero un número de horas, pero sigue calculando, y luego
-        // reactualiza"): lo de antes, en gris, y lo que lleva.
-        val busyBy = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < busyBy && !vm.planBusy.value) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-        scrollToItem(2)
-        shot("209-plan-recalculando")
         val end = System.currentTimeMillis() + 180_000
         while (System.currentTimeMillis() < end && (vm.planResult.value === before || vm.planBusy.value)) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -1805,6 +1796,22 @@ class CapturasTest {
         waitPlan(vm, id)
         scrollToItem(2)
         shot("186-plan-ferrothorn-vale-cualquiera")
+        // Mientras recalcula (0.21.6, suyo: "a veces sale primero un número de horas, pero sigue calculando, y luego
+        // reactualiza"): lo de antes, en gris, y lo que lleva. Con lo que pedía él (tres stats "29-31": cinco planes),
+        // que tarda lo bastante para verlo.
+        vm.updatePlan(id) {
+            it.copy(natures = setOf(Nature.RELAXED, Nature.SASSY), ivs = listOf(IvRange.PERFECT, IvRange(29, 31), IvRange(29, 31),
+                IvRange.ANY, IvRange(29, 31), IvRange(0, 2)))
+        }
+        val busyBy = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < busyBy && !vm.planBusy.value) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        scrollToItem(2)
+        shot("209-plan-recalculando")
+        // Al salir, el cálculo se para (si no, seguiría gastando en las pruebas de después).
+        vm.openPlan(null)
     }
 
     @Test
