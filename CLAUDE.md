@@ -1606,9 +1606,10 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.21.6** (`versionCode` 69; se publicó antes como 68 y se rehízo
-  tras mirar las capturas: la de "Recalculando…" salía ya calculada, ahora
-  con lo que pedía él, que tarda lo bastante; ARREGLO). Su queja (en castellano,
+- Versión **0.21.6** (`versionCode` 70; se publicó antes como 68 y 69 y se
+  rehízo tras mirar las capturas: la de "Recalculando…" salía ya calculada,
+  ahora con lo que pedía él, que tarda lo bastante; y en gris todo lo de antes
+  del cambio en la cabecera, no solo el número; ARREGLO). Su queja (en castellano,
   con captura de lo que pide de su Ferrothorn): el plan tardaba 10 min, el
   número cambiaba al rato y se recalculaba al volver a entrar (ver "LO QUE
   TARDA EL CÁLCULO"). De Claude: cuánto lleva calculando, lo de antes del

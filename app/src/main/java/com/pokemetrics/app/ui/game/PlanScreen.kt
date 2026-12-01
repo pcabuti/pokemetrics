@@ -1132,7 +1132,8 @@ private fun PlanHeader(plan: BreedPlan?, busy: Boolean) {
                 plan.problems.isNotEmpty() && plan.best == null -> plan.problems.forEach {
                     Text(it, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
-                else -> {
+                // Mientras recalcula, todo lo de antes del cambio, en gris (no solo el número).
+                else -> Column(Modifier.alpha(if (busy) 0.45f else 1f)) {
                     val best = plan.best ?: return@Column
                     if (best.seconds <= 0.0) {
                         Text(
@@ -1144,7 +1145,7 @@ private fun PlanHeader(plan: BreedPlan?, busy: Boolean) {
                         )
                         return@Column
                     }
-                    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.alpha(if (busy) 0.45f else 1f)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             "≈ " + BreedPlanner.fmtSeconds(best.seconds),
                             style = MaterialTheme.typography.headlineMedium,
