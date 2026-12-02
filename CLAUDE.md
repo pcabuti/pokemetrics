@@ -576,6 +576,41 @@ banco de ideas.
   número de antes en gris ("de media, antes del cambio") y lo de debajo
   también (captura 209). No se guarda entre arranques de la app (si Android la
   cierra, se calcula otra vez).
+  LO QUE SOLO SE CONSIGUE UNA VEZ (suyo, 0.21.7: "quiero criar a Volcarona, y
+  la app me dice que no encuentra cómo conseguir los padres... ¿no te dan un
+  Volcarona a nivel alto, y su larva en un huevo? ¿No puedo criar con eso? ¿O
+  con un Ditto?"): los padres salían solo de las zonas (lo que se repite) y de
+  Tus Pokémon; Larvesta (huevo de regalo, Ruta 18) y Volcarona (Castillo
+  Ancestral, Nv. 70, tras la historia) no están en ninguna zona. Ahora, si de
+  la familia no se atrapa ninguno, `oneOffParents` (`OneOffWay`: huevo de
+  regalo, regalo, encuentro único, intercambio del juego, fósil; de
+  `av.<juego>.how`, sin la ranura GBA): con su sitio, la nota de los datos,
+  cuándo se llega, ≈ 3 min de ir (`ONE_OFF_TRIP`) y, el huevo, lo que tarda en
+  nacer. El sexo: fijo (intercambio de sexo fijo, especies de un sexo), o del
+  encuentro único escogido reiniciando (`RESET_SECONDS` por intento: "si no
+  sale hembra, reinicia sin guardar... unas 2 veces"), o al azar (el huevo, el
+  regalo, el fósil): con un Ditto vale lo que salga (`Parent.anySex`; el
+  encuentro único también, sin reiniciar); con otra pareja, solo si sale del
+  que hace falta (`Parent.onlyIf`, va detrás: `Combo.conditional`), con un
+  aviso arriba del paso ("Solo si sale hembra (50 % de las veces). Si sale
+  macho, apúntalo...: el plan buscará otra pareja"). Lo mismo no hace de madre
+  y de padre a la vez (`Parent.source`). Si ya tienes uno de esa especie, no se
+  vuelve a pedir. Con lo suyo: "el Volcarona (Castillo Ancestral) + un Ditto"
+  (≈ 6 h con Cuerpo Llama), luego el huevo de Larvesta + un Ditto (≈ 20 min
+  más: nacer). De Claude: (1) EN PERLA, EL POKÉRADAR: tras la Nacional, las
+  tablas que cambian con él cuentan para atrapar (`ZoneView.radar`, ", con el
+  Pokéradar" en el paso); sin él no había ningún Ditto en Perla (nada sin sexo
+  se podía criar: Bronzor...); (2) POR QUÉ NO HAY PADRES (`noParentsWhy`), en
+  vez de "No encuentro...": la familia no está en el juego; solo en el Bosque
+  Blanco (según quién viva), apariciones masivas, árboles de miel, la Zona
+  Safari, el Jardín Trofeo (uno al día), las casillas de Feebas, la ranura GBA
+  (y que el plan aún no cuenta con eso); solo en otra estación (Blanco: "solo
+  sale en invierno (abril, agosto y diciembre), y este mes es otoño");
+  o un bebé que solo se consigue una vez y no cría hasta evolucionar (Riolu,
+  Munchlax). Siempre: "si tienes uno de su familia, apúntalo". Comprobado con
+  todas las especies de Blanco y Perla: ya ningún "No encuentro". Lo prueban
+  `aVolcaronaFromTheGiftEgg` y `dittoInPearlAndWhyThereAreNoParents`;
+  capturas 210 y 211.
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
   buscador (Pokémon, Movimientos, Habilidades, Partida) se ve SIEMPRE (suyo,
   0.18.5: "la barra de arriba siempre es visible en los menús que esa barra
@@ -1580,7 +1615,9 @@ banco de ideas.
   `fmtSaving`, `fmtHours`. 0.21.6: `IvSolver.prepare/prepareFixed/optionsOf/
   checkCancel`, `levelCosts`, `distFast`, `Layer.eggCost`; `BreedPlanner.runAll`,
   `Planner.solvers`, `PlanInput.cancelled/copyWith`; en el ViewModel, `PlanKey`,
-  `PlanReq`, `planRequest`, `planInput`, `planCache`, `planShown`.
+  `PlanReq`, `planRequest`, `planInput`, `planCache`, `planShown`. 0.21.7:
+  `OneOffWay`, `oneOffParents`, `Parent.anySex/onlyIf/source`,
+  `Combo.conditional`, `noParentsWhy`, `outOfSeason`; `ZoneView.radar`.
   0.20.0: `model/IvDeduce.kt` (`Characteristic`, `JudgeSaid`, `ChildSeen`,
   `LevelCheck`, `IvDeduce`); en el planner, `Judge.useful`, `read`, `checks`,
   `levelCheck`, `usefulNote`, `atBirth`; en `PlanScreen.kt`, `UsefulRow`,
@@ -1606,6 +1643,13 @@ banco de ideas.
 
 ## Ahora mismo
 
+- Versión **0.21.7** (`versionCode` 71; ARREGLO). Su pregunta (en catalán y
+  castellano): el plan de Volcarona decía "No encuentro cómo conseguir los
+  padres"; si podía criar con el Volcarona de nivel alto, el huevo de Larvesta
+  o un Ditto (ver "LO QUE SOLO SE CONSIGUE UNA VEZ"). Sí: los tres; el plan no
+  contaba con lo que se consigue una vez. De Claude: el sexo (escogerlo
+  reiniciando, o con Ditto da igual), el Pokéradar en Perla (Ditto), y por qué
+  no hay padres cuando no los hay. Espera que la pruebe.
 - Versión **0.21.6** (`versionCode` 70; se publicó antes como 68 y 69 y se
   rehízo tras mirar las capturas: la de "Recalculando…" salía ya calculada,
   ahora con lo que pedía él, que tarda lo bastante; y en gris todo lo de antes
@@ -2070,6 +2114,13 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
 - Movimientos de evento (PokeAPI no los tiene; Showdown sí, "S").
 - Cadenas de cría enteras en la explicación (ahora: el padre y cómo lo sabe
   él; si lo hereda, de quién, pero no la cadena completa).
+- CRÍA, de la 0.21.7: reiniciar el encuentro único también por la naturaleza
+  y los IV (no solo el sexo; con Sincronía delante); "atraparlo tal cual" de un
+  encuentro único (ahora, solo de las zonas); contar con las apariciones
+  masivas de hoy, los árboles de miel, la Zona Safari (Gran Pantano), el Jardín
+  Trofeo y la ranura GBA; evolucionar el bebé que solo se consigue una vez
+  (Riolu, Munchlax) dentro del plan; avisar de que la primera Larvesta que nace
+  ya tiene Cuerpo Llama (la madre o el padre, en la guardería, no la ayudan).
 - CRÍA, de la 0.21.5-0.21.6: guardar los planes calculados en el móvil (para
   que sobrevivan a que Android cierre la app; ahora solo mientras está
   abierta); sin la pareja "sin Piedra Eterna" cuando la tienes (siempre es
@@ -2259,6 +2310,10 @@ Toda idea que salga, suya o tuya, va aquí; se quita si la rechaza o se hace.
   criándolo); si el salvaje ya sabe el movimiento a su nivel, o el Recordador.
 - 0.19.3 — el paso del padre dice arriba por qué tu Ferroseed que sabe
   Drenadoras no vale (hembra: solo pasa el padre) o pregunta si es macho.
+- 0.21.7 — el plan de cría cuenta con lo que se consigue una vez (el huevo de
+  Larvesta, el Volcarona del Castillo Ancestral, regalos, intercambios,
+  fósiles) y, en Perla, con el Pokéradar (Ditto); si no hay padres, dice por
+  qué.
 - 0.21.6 — el plan de cría, mucho más rápido (≈ 5 veces en un hilo, y en
   varios a la vez); se para si cambias algo, espera a que acabes de escribir,
   no recalcula al volver si nada ha cambiado y dice qué es de antes del cambio.

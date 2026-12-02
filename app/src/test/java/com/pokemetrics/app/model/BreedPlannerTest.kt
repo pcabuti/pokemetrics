@@ -48,6 +48,47 @@ class BreedPlannerTest {
     }
 
     @Test
+    fun aVolcaronaFromTheGiftEgg() {
+        // 0.21.7, suyo: "la app me dice que no encuentra cómo conseguir los padres... ¿no puedo criar con el Volcarona
+        // que te dan a nivel alto y su larva en un huevo? ¿O con un Ditto?". Larvesta solo sale del huevo de regalo de
+        // la Ruta 18 y Volcarona, del Castillo Ancestral tras la historia: ninguno de los dos se atrapa en una zona.
+        val target = BreedTarget(w("Volcarona").id, natures = setOf(Nature.TIMID), ivs = ivs(3 to IvRange.PERFECT, 5 to IvRange.PERFECT))
+        val p = plan(target, quick = false)
+        assertTrue(p.problems.toString(), p.problems.isEmpty())
+        val best = p.best!!
+        val steps = best.steps.joinToString(" | ") { it.title }
+        assertTrue(steps, best.steps.any { it.kind == StepKind.BREED })
+        // Con lo que se consigue una vez, y el sexo dicho: con un Ditto vale lo que salga; con otro, solo si sale bien.
+        val oneOff = best.steps.filter { "huevo de Larvesta" in it.title || "Volcarona" in it.title && "Castillo Ancestral" in it.title }
+        assertTrue(steps, oneOff.isNotEmpty())
+        for (o in listOf(best) + p.others) {
+            val t = o.steps.joinToString(" | ") { it.title + " " + it.lines.joinToString() + " " + it.alert }
+            if ("huevo de Larvesta" in t && "Ditto" !in t) assertTrue(t, "Solo si sale" in t)
+        }
+        // Y, si ya tienes uno (con su sexo), cuenta con él y no vuelve a pedirlo.
+        val mine = OwnedMon(1, w("Larvesta"), "Larvesta", 'F', Nature.TIMID, null, null, emptySet(), false)
+        val p2 = plan(target, listOf(mine))
+        assertTrue(p2.best!!.steps.any { it.kind == StepKind.HAVE })
+        assertTrue(p2.best!!.steps.none { "huevo de Larvesta" in it.title })
+    }
+
+    @Test
+    fun dittoInPearlAndWhyThereAreNoParents() {
+        // En Perla, Ditto solo sale con el Pokéradar (tras la Nacional): sin él, nada sin sexo se podía criar (0.21.7).
+        val pearl = TestDex.pearl()
+        val game = dex.games.getValue(GameContext.PEARL)
+        val gm = MoveAccessCalc.computeAll(ls, game, pearl)
+        val bronzor = pearl.first { it.name == "Bronzor" }
+        val p = BreedPlanner.plan(PlanInput(dex, GameContext.PEARL, game, pearl, ls, gm, BreedTarget(bronzor.id, ivs = goodIvs),
+            emptyList(), emptySet(), Progress.FINISHED, BreedTimes(), 11, true))
+        assertTrue(p.problems.toString(), p.problems.isEmpty())
+        assertTrue(p.best!!.steps.any { it.kind == StepKind.CATCH && "Ditto" in it.title && it.lines.any { l -> "Pokéradar" in l } })
+        // Y, si no hay padres, por qué: en Blanco, lo que solo sale en el Bosque Blanco.
+        val q = plan(BreedTarget(w("Abra").id, ivs = goodIvs))
+        assertTrue(q.problems.toString(), q.problems.single().contains("Bosque Blanco"))
+    }
+
+    @Test
     fun yourOwnParentsAndWhatToKeep() {
         // Una Scraggy y un Scraggy tuyos, Firmes, con sus IV sabidos: el plan los usa y dice qué crías quedarse.
         val f = OwnedMon(1, w("Scraggy"), "Scraggy", 'F', Nature.ADAMANT, null, listOf(31, 20, 5, 5, 5, 28), emptySet(), false)
@@ -816,3 +857,4 @@ class BreedPlannerTest {
         assertTrue("Se ha parado en ${(System.nanoTime() - t0) / 1_000_000} ms", System.nanoTime() - t0 < 3_000_000_000L)
     }
 }
+

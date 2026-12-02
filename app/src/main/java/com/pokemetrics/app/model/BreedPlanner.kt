@@ -1,6 +1,7 @@
 package com.pokemetrics.app.model
 
 import com.pokemetrics.app.data.GameJson
+import com.pokemetrics.app.data.HowJson as GameHow
 import com.pokemetrics.app.data.Learnsets
 import kotlin.math.ln
 import kotlin.random.Random
@@ -75,6 +76,28 @@ object BreedPlanner {
     private val SUBWAY_BADGES = Progress.badgesFor(Phase.PRE, 135) ?: 3
 
     private const val HALF_STEPS = "Con él en el equipo, los huevos nacen en la mitad de pasos."
+    /** Ir a por algo que se consigue una vez (un regalo, un huevo, un intercambio, el encuentro único): supuesto. */
+    private const val WHITE_FOREST = "Bosque Blanco"
+    private const val ONE_OFF_TRIP = 180.0
+    /** Reiniciar sin guardar y volver a hablarle al encuentro único (para que salga del sexo que hace falta). */
+    private const val RESET_SECONDS = 60.0
+
+    /**
+     * Lo que solo se consigue una vez (0.21.7, suyo: "quiero criar a Volcarona y la app me dice que no encuentra cómo
+     * conseguir los padres... ¿no te dan un Volcarona a nivel alto, y su larva en un huevo? ¿No puedo criar con eso? ¿O
+     * con un Ditto?"): las zonas no lo tienen (no se repite), así que antes ningún padre salía de ahí.
+     */
+    private enum class OneOffWay { EGG, GIFT, STATIC, TRADE, FOSSIL }
+
+    private fun oneOffWay(h: GameHow): OneOffWay? = when {
+        h.gba != null -> null
+        h.how.startsWith("Huevo de regalo") -> OneOffWay.EGG
+        h.how.startsWith("Regalo") -> OneOffWay.GIFT
+        h.how.startsWith("Encuentro único") -> OneOffWay.STATIC
+        h.how.startsWith("Intercambio en el juego") -> OneOffWay.TRADE
+        h.how.startsWith("Revivir fósil") -> OneOffWay.FOSSIL
+        else -> null
+    }
 
     private val STAT_NAMES = listOf("PS", "At", "Df", "AtE", "DfE", "Vel")
 
@@ -218,8 +241,16 @@ object BreedPlanner {
         val views: List<ZoneView> = run {
             val moments = if (isWhite) listOf(Season.ofMonth(input.month).key) else Zones.moments(false)
             val national = input.badges == null || input.badges >= Progress.FINISHED
-            Zones.views(dex.zones(input.gameKey), isWhite, moments, ZoneScenario(national = national)) { byId[it]?.evs }
-                .filter { it.method != ZoneMethod.HONEY_TREE && !it.zone.safari }
+            val plain = Zones.views(dex.zones(input.gameKey), isWhite, moments, ZoneScenario(national = national)) { byId[it]?.evs }
+            // En Perla, con el Pokéradar (tras la Nacional) salen otros (Ditto, por ejemplo: sin él no hay ninguno). Solo
+            // las tablas que cambian, y desde que se tiene (0.21.7).
+            val radar = if (isWhite) emptyList() else {
+                val seen = plain.map { Triple(it.index, it.method, it.table) }.toHashSet()
+                Zones.views(dex.zones(input.gameKey), false, moments, ZoneScenario(national = true, radar = true)) { byId[it]?.evs }
+                    .filter { Triple(it.index, it.method, it.table) !in seen }
+                    .map { it.copy(radar = true, order = maxOf(it.order, Zones.POST)) }
+            }
+            (plain + radar).filter { it.method != ZoneMethod.HONEY_TREE && !it.zone.safari }
         }
 
         fun reachable(order: Int): Boolean = Zones.reachable(order, input.badges)
@@ -253,6 +284,7 @@ object BreedPlanner {
                 get() = buildString {
                     append(view.zone.title)
                     if (view.method != ZoneMethod.WALK) append(" (").append(view.method.label.lowercase()).append(")")
+                    if (view.radar) append(", con el Pokéradar")
                     view.momentLabel?.let { append(", ").append(it) }
                 }
         }
@@ -431,6 +463,14 @@ object BreedPlanner {
             val wild: Wild? = null,
             /** Se escoge al atraparlo (no vale el primero). */
             val picky: Boolean = false,
+            /**
+             * 0.21.7: uno que se consigue una vez y sale macho o hembra al azar (el huevo de regalo): con un Ditto vale lo
+             * que salga ([anySex]); con otra pareja, solo si sale de [onlyIf] (y el plan lo dice).
+             */
+            val anySex: Boolean = false,
+            val onlyIf: Char? = null,
+            /** De dónde sale, si solo hay uno (no puede ser a la vez madre y padre). */
+            val source: String? = null,
         ) {
             fun copy(
                 label: String = this.label,
@@ -442,7 +482,7 @@ object BreedPlanner {
                 probs: DoubleArray? = this.probs,
                 dist: DoubleArray? = this.dist,
                 picky: Boolean = this.picky,
-            ) = Parent(label, slot, steps, seconds, order, mask, natOk, needsCheck, owned, mover, probs, dist, wild, picky)
+            ) = Parent(label, slot, steps, seconds, order, mask, natOk, needsCheck, owned, mover, probs, dist, wild, picky, anySex, onlyIf, source)
         }
 
         /**
@@ -643,6 +683,124 @@ object BreedPlanner {
             val teach = PlanStep(StepKind.TEACH, "Enséñale $names a tu ${o.label}", lines, mon = o.mon.id,
                 access = if (reachable(order)) null else Zones.accessLabel(order), buildId = o.buildId, moves = missing)
             return Parent(base.label, base.slot, base.steps + teach, base.seconds, order, base.mask, base.natOk, base.needsCheck, o, mover = true, probs = base.probs)
+        }
+
+        /**
+         * Los de la familia que solo se consiguen una vez (0.21.7): el huevo de regalo (Larvesta, en la Ruta 18), el
+         * regalo, el encuentro único (el Volcarona del Castillo Ancestral), el intercambio del juego o el fósil.
+         * Del encuentro único se escoge el sexo (se guarda delante y, si no, se reinicia); de lo demás, el sexo sale al
+         * azar: con un Ditto vale cualquiera ([Parent.anySex]) y, con otra pareja, solo si sale del que hace falta
+         * ([Parent.onlyIf]). Lo que ya tienes de esa especie no se vuelve a pedir (no se repite).
+         */
+        fun oneOffParents(ids: Set<Int>, motherIds: Set<Int>, maleIds: Set<Int>, needMoves: Boolean): Pair<List<Parent>, List<Parent>> {
+            val fs = ArrayList<Parent>()
+            val ms = ArrayList<Parent>()
+            val natPrior = if (target.natures.isEmpty()) 1.0 else natureRate
+            val check = if (statIdx.isNotEmpty()) t.checkSeconds.toDouble() else 0.0
+            for (id in ids) {
+                val m = byId[id] ?: continue
+                if (!breeding.breedable(m)) continue
+                val av = m.availability ?: continue
+                if (!av.obtainable) continue
+                if (input.owned.any { it.mon.number == m.number }) continue
+                val (h, way) = av.how.firstNotNullOfOrNull { h -> oneOffWay(h)?.let { h to it } } ?: continue
+                val order = if (h.post) maxOf(av.order ?: 0, Zones.POST) else av.order ?: 0
+                val access = if (reachable(order)) null else Zones.accessLabel(order)
+                val source = "${m.number}:${h.where}"
+                val fixed = breeding.onlySex(m) ?: when (m.genderRate) {
+                    -1 -> 'N'
+                    0 -> 'M'
+                    8 -> 'F'
+                    else -> null
+                }
+                val pf = rules.femaleChance(m.genderRate)
+                val hatch = if (way == OneOffWay.EGG) rules.hatchSteps(m.speciesEntry.hc, hatchHelper != null) / t.bikeStepsPerSecond else 0.0
+                val balls = 1 / rules.catchChance(m.speciesEntry.cr)
+                val catchCost = if (way == OneOffWay.STATIC) t.catchSeconds + balls * t.ballSeconds else 0.0
+                val have = "Si ya lo tienes, apúntalo en Tus Pokémon con su sexo («Ya lo tengo»): el plan cuenta con él."
+
+                fun parent(kind: SlotKind, sex: Char?, any: Boolean, onlyIf: Char?, resets: Double): Parent {
+                    val symbol = when (sex) {
+                        'F' -> " ♀"
+                        'M' -> " ♂"
+                        else -> ""
+                    }
+                    val what = when (way) {
+                        OneOffWay.EGG -> "el ${m.name}$symbol del huevo de regalo (${h.where})"
+                        OneOffWay.GIFT -> "el ${m.name}$symbol de regalo (${h.where})"
+                        OneOffWay.STATIC -> "el ${m.name}$symbol (${h.where})"
+                        OneOffWay.TRADE -> "el ${m.name}$symbol del intercambio (${h.where})"
+                        OneOffWay.FOSSIL -> "un ${m.name}$symbol de fósil (${h.where})"
+                    }
+                    val title = when (way) {
+                        OneOffWay.EGG -> "Consigue el huevo de ${m.name}"
+                        OneOffWay.GIFT -> "Consigue el ${m.name} de regalo"
+                        OneOffWay.STATIC -> "Atrapa el ${m.name}$symbol (${h.where})"
+                        OneOffWay.TRADE -> "Consigue el ${m.name}$symbol del intercambio"
+                        OneOffWay.FOSSIL -> "Revive un fósil de ${m.name}"
+                    }
+                    val sexText = if (sex == 'F') "hembra" else "macho"
+                    val lines = buildList {
+                        add(
+                            when (way) {
+                                OneOffWay.EGG -> "${h.where}: te lo regalan (solo hay uno; con un hueco libre en el equipo)."
+                                OneOffWay.GIFT -> "${h.where}: te lo regalan (solo hay uno)."
+                                OneOffWay.STATIC -> "${h.where}, ${h.lv}: solo hay uno. Guarda antes de hablarle."
+                                OneOffWay.TRADE -> "${h.where}: te lo dan a cambio de otro (solo una vez)."
+                                OneOffWay.FOSSIL -> "${h.where}."
+                            },
+                        )
+                        h.note?.let { add(it.trimEnd('.') + ".") }
+                        if (way == OneOffWay.EGG) add("Nace tras ${rules.hatchSteps(m.speciesEntry.hc, hatchHelper != null)} pasos (≈ ${fmtSeconds(hatch)} en bici).")
+                        if (way == OneOffWay.STATIC && resets > 0) {
+                            add("Si no sale $sexText (lo ves al empezar el combate), reinicia sin guardar y vuelve a hablarle: unas ${String.format(java.util.Locale("es", "ES"), "%.0f", resets + 1)} veces.")
+                        }
+                        if (way == OneOffWay.STATIC) add("Atrápalo ${ballsText(balls)}" + (if (balls > 1.5) " (de media)" else "") + ".")
+                        if (any) add("Macho o hembra, da igual: con un Ditto vale lo que salga.")
+                        if (sex != null && way == OneOffWay.TRADE && fixed == sex) add("Siempre es $sexText.")
+                        add(have)
+                    }
+                    val stepSecs = ONE_OFF_TRIP + hatch + catchCost + resets * RESET_SECONDS
+                    val alert = if (onlyIf != null) {
+                        "Solo si sale $sexText (${pctText((if (onlyIf == 'F') pf else 1 - pf) * 100)} de las veces). Si sale " +
+                            (if (onlyIf == 'F') "macho" else "hembra") + ", apúntalo en Tus Pokémon con su sexo: el plan buscará otra pareja (un Ditto, por ejemplo)."
+                    } else null
+                    val step = PlanStep(StepKind.CATCH, title, lines, stepSecs, mon = m.id, access = access, alert = alert)
+                    return Parent(
+                        label = what + if (onlyIf != null) ", si sale $sexText" else "",
+                        slot = SlotInfo(kind, m.number, false),
+                        steps = listOf(step),
+                        seconds = stepSecs + check,
+                        order = order,
+                        mask = null,
+                        natOk = natPrior,
+                        needsCheck = statIdx.isNotEmpty(),
+                        owned = null,
+                        mover = false,
+                        anySex = any,
+                        onlyIf = onlyIf,
+                        source = source,
+                    )
+                }
+
+                when {
+                    fixed == 'N' -> fs += parent(SlotKind.GENDERLESS, null, false, null, 0.0)
+                    fixed == 'F' -> if (id in motherIds) fs += parent(SlotKind.FEMALE, 'F', false, null, 0.0)
+                    fixed == 'M' -> if (id in maleIds && !needMoves) ms += parent(SlotKind.MALE, 'M', false, null, 0.0)
+                    // Del encuentro único se escoge el sexo, reiniciando (con un Ditto, da igual: vale el primero).
+                    way == OneOffWay.STATIC -> {
+                        if (!needMoves && id in motherIds) fs += parent(SlotKind.FEMALE, null, true, null, 0.0)
+                        if (id in motherIds && pf > 0) fs += parent(SlotKind.FEMALE, 'F', false, null, 1 / pf - 1)
+                        if (id in maleIds && !needMoves && pf < 1) ms += parent(SlotKind.MALE, 'M', false, null, 1 / (1 - pf) - 1)
+                    }
+                    else -> {
+                        if (!needMoves && id in motherIds) fs += parent(SlotKind.FEMALE, null, true, null, 0.0)
+                        if (id in motherIds) fs += parent(SlotKind.FEMALE, 'F', false, 'F', 0.0)
+                        if (id in maleIds && !needMoves) ms += parent(SlotKind.MALE, 'M', false, 'M', 0.0)
+                    }
+                }
+            }
+            return fs to ms
         }
 
         /** El padre de otra especie (o de la familia) que sabe todos los movimientos huevo. */
@@ -2321,7 +2479,7 @@ object BreedPlanner {
             val sorted = options.filter { it.seconds < Double.MAX_VALUE / 2 }.sortedWith(compareBy({ !it.now }, { it.seconds }))
             if (sorted.isEmpty()) {
                 if (!breedable) problems += "${m.name} no se puede criar y no sale para atraparlo así en ${input.game.n}."
-                else problems += "No encuentro cómo conseguir los padres en ${input.game.n}."
+                else problems += noParentsWhy(m)
             }
             // Lo que ya se puede, salvo que esperar (medallas, historia) lo deje en menos de la mitad.
             val bestNow = sorted.filter { it.now }.minByOrNull { it.seconds }
@@ -2482,7 +2640,72 @@ object BreedPlanner {
         inner class Combo(
             val f: Parent, val m: Parent, val everstone: Boolean, val everSteps: List<PlanStep>, val everSecs: Double, val everOrder: Int,
             val f0: Parent = f, val m0: Parent = m,
-        )
+        ) {
+            /** Vale solo si lo que se consigue una vez sale del sexo que hace falta (0.21.7): va detrás. */
+            val conditional: Boolean get() = f0.onlyIf != null || m0.onlyIf != null
+        }
+
+        /**
+         * Por qué no hay padres (0.21.7): antes siempre "No encuentro cómo conseguir los padres", también cuando la
+         * familia no está en el juego o solo sale en el Bosque Blanco (que depende de quién viva allí).
+         */
+        fun noParentsWhy(m: Mon): String {
+            val g = input.game.n
+            val have = "Si tienes uno de su familia, apúntalo en Tus Pokémon con su sexo y el plan cuenta con él."
+            val got = family.filter { it.availability?.obtainable == true }
+            if (got.isEmpty()) return "Ni ${m.name} ni su familia se consiguen en $g: solo trayéndolos de otro juego. $have"
+            // Uno que solo se consigue una vez y aún no cría (un bebé: Riolu del huevo de la Isla Hierro).
+            if (got.filter { breeding.breedable(it) }.all { it.availability!!.how.isEmpty() }) {
+                val baby = got.firstNotNullOfOrNull { b -> b.availability!!.how.firstOrNull { oneOffWay(it) != null }?.let { b to it } }
+                if (baby != null) {
+                    val (b, h) = baby
+                    return "${b.name} (${h.where}: ${h.how.replaceFirstChar { it.lowercase() }}) no puede criar hasta que evolucione: " +
+                        "cuando lo tengas evolucionado, apúntalo en Tus Pokémon con su sexo y el plan cuenta con él."
+                }
+            }
+            // Lo que el plan aún no sabe usar, dicho (si es todo lo que hay).
+            val safari = dex.zones(input.gameKey).filter { it.safari }.map { it.name }.toSet()
+            val kinds = LinkedHashSet<String>()
+            var other = false
+            val seasonal = HashSet<String>()
+            for (f in got) for (h in f.availability!!.how) {
+                val k = when {
+                    h.where == WHITE_FOREST -> "en el $WHITE_FOREST (depende de quién viva allí)"
+                    h.gba != null -> "con un juego de GBA en la ranura"
+                    h.how.startsWith("Aparición masiva") -> "en apariciones masivas (cada día una, al azar)"
+                    h.how.startsWith("Árbol de miel") -> "en los árboles de miel"
+                    h.where in safari -> "en la Zona Safari (${h.where})"
+                    h.how.startsWith("Pescando") -> "pescando en unas pocas casillas que cambian cada día (${h.where})"
+                    h.how.startsWith("Errante") -> "errante"
+                    h.note?.startsWith("Uno distinto cada día") == true -> "en el ${h.where} (uno distinto cada día)"
+                    else -> outOfSeason(h)
+                }
+                if (k == null) other = true else kinds += k
+                if (k != null && outOfSeason(h) == k) seasonal += k
+            }
+            if (kinds.isNotEmpty() && !other) {
+                val list = kinds.toList()
+                val text = if (list.size == 1) list[0] else list.dropLast(1).joinToString(", ") + " o " + list.last()
+                if (seasonal.size == kinds.size) {
+                    return "En $g, su familia solo sale $text, y este mes es ${Season.ofMonth(input.month).label.lowercase()}: " +
+                        "el plan cuenta con lo que sale en la estación de este mes. $have"
+                }
+                return "En $g, su familia solo sale $text, y el plan aún no cuenta con eso. $have"
+            }
+            return "No encuentro cómo conseguir los padres en $g. $have"
+        }
+
+        /** En Blanco, lo que solo sale en otras estaciones: "en invierno (abril, agosto y diciembre; este mes, otoño)". */
+        fun outOfSeason(h: GameHow): String? {
+            if (!isWhite) return null
+            val inside = Regex("\\(([^)]*)\\)").findAll(h.how).joinToString(" ") { it.groupValues[1] }
+            val seasons = Season.entries.filter { it.label.lowercase() in inside }
+            val now = Season.ofMonth(input.month)
+            if (seasons.isEmpty() || now in seasons) return null
+            val names = seasons.joinToString(" o ") { it.label.lowercase() }
+            val months = seasons.joinToString("; ") { it.months }
+            return "en $names ($months)"
+        }
 
         fun breedOptions(egg: Mon): List<PlanOption> {
             val famIds = family.map { it.id }.toSet()
@@ -2526,6 +2749,14 @@ object BreedPlanner {
                 }
                 if (!needMoves && !genderless && !femaleOnly) wildParent(maleIds, SlotKind.MALE, sync)?.let { mSides += it }
             }
+            // Si de la familia no sale ninguno para atraparlo: lo que se consigue una vez (0.21.7).
+            val familyCatchable = fSides.any { it.wild != null && it.slot.kind != SlotKind.DITTO } ||
+                mSides.any { it.wild != null && it.slot.kind == SlotKind.MALE }
+            if (!familyCatchable) {
+                val (fs, ms) = oneOffParents(famIds, motherIds, maleIds, needMoves)
+                fSides += fs
+                mSides += ms
+            }
             mSides += moverParents()
 
             // La Piedra Eterna.
@@ -2555,6 +2786,14 @@ object BreedPlanner {
                 // Con Ditto, el huevo es de la especie del otro: el macho tiene que ser de la familia (0.19.2: salía
                 // "un Ditto + un Sunkern" para criar un Ferroseed).
                 if (f.slot.kind == SlotKind.DITTO && mm.slot.kind == SlotKind.MALE && family.none { it.number == mm.slot.species }) continue
+                // Lo que sale de cualquier sexo, con Ditto; lo que vale solo si sale de uno, con otra pareja (0.21.7).
+                if (f.anySex && mm.slot.kind != SlotKind.DITTO) continue
+                if (f.onlyIf != null && mm.slot.kind == SlotKind.DITTO) continue
+                if (mm.onlyIf != null && f.slot.kind == SlotKind.DITTO) continue
+                if (f.source != null && f.source == mm.source) continue
+                // Con un Ditto, el de sexo escogido sobra si el mismo vale de cualquier sexo (sin reiniciar).
+                if (mm.slot.kind == SlotKind.DITTO && f.source != null && !f.anySex && fSides.any { it.anySex && it.source == f.source }) continue
+                if (f.slot.kind == SlotKind.DITTO && mm.source != null && fSides.any { it.anySex && it.source == mm.source }) continue
                 for (ever in everVariants) {
                     // Sincronía solo sirve si la naturaleza cuenta (con la piedra).
                     if (!ever && (f.label.endsWith("(con Sincronía)") || mm.label.endsWith("(con Sincronía)"))) continue
@@ -2570,7 +2809,7 @@ object BreedPlanner {
             if (combos.isEmpty()) return emptyList()
             val dayOrder = input.game.dayCare?.order ?: 0
             fun orderOf(c: Combo) = maxOf(c.f.order, c.m.order, c.everOrder, dayOrder)
-            val sorted = combos.sortedWith(compareBy({ !reachable(orderOf(it.first)) }, { it.second }))
+            val sorted = combos.sortedWith(compareBy({ !reachable(orderOf(it.first)) }, { it.first.conditional }, { it.second }))
             // Lo que ya tienes, si cuesta casi lo mismo (menos de 5 minutos o del 3 % más): no compensa atrapar otro
             // para ganar un par de minutos (0.19.2).
             val top = sorted.first()
@@ -2578,7 +2817,8 @@ object BreedPlanner {
             // Los dos que tienes en la guardería (0.21.0): se cría con ellos; si otra pareja es más rápida, se dice.
             val inDaycare = daycarePair(sorted)
             val keep = inDaycare ?: sorted.filter { (c, secs) ->
-                reachable(orderOf(c)) == reachable(orderOf(top.first)) && secs <= top.second + maxOf(300.0, 0.03 * top.second)
+                reachable(orderOf(c)) == reachable(orderOf(top.first)) && c.conditional == top.first.conditional &&
+                    secs <= top.second + maxOf(300.0, 0.03 * top.second)
             }.maxWithOrNull(compareBy<Pair<Combo, Double>>({ ownedCount(it.first) }, { -it.second })) ?: top
             if (inDaycare != null && top !== inDaycare && top.second < inDaycare.second - maxOf(300.0, 0.03 * inDaycare.second) &&
                 reachable(orderOf(top.first))
@@ -2768,7 +3008,7 @@ object BreedPlanner {
             }
             if (extra.isEmpty() && alert == null) return p.steps
             val last = p.steps.last()
-            return p.steps.dropLast(1) + last.copy(lines = last.lines + extra, alert = alert, ask = ask)
+            return p.steps.dropLast(1) + last.copy(lines = last.lines + extra, alert = alert ?: last.alert, ask = ask ?: last.ask)
         }
 
         /**

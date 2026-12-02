@@ -1816,6 +1816,30 @@ class CapturasTest {
 
     @Test
     @Config(qualifiers = TALL)
+    fun planVolcarona() {
+        // Suyo, 0.21.7: "la app me dice que no encuentra cómo conseguir los padres... ¿no puedo criar con el Volcarona
+        // que te dan a nivel alto, y su larva en un huevo? ¿O con un Ditto?".
+        val vm = vm()
+        vm.setContext(GameContext(game = GameContext.WHITE).withPick(GameContext.STARTER, "tepig"))
+        waitRoutes(vm, 637)
+        val id = vm.newPlan(637)
+        vm.updatePlan(id) {
+            it.copy(natures = setOf(Nature.TIMID), ivs = List(6) { IvRange.ANY }.toMutableList().also { l ->
+                l[3] = IvRange.PERFECT
+                l[5] = IvRange.PERFECT
+            })
+        }
+        screen { PlanScreen(vm, id, {}, {}, {}) }
+        waitPlan(vm, id)
+        scrollToItem(2)
+        shot("210-plan-volcarona")
+        scrollToItem(6)
+        shot("211-plan-volcarona-otras")
+        vm.openPlan(null)
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
     fun planFerrothornConTuFerroseed() {
         // Suyo, 0.19.3: "le tengo puesto que tengo un Ferroseed con Drenadoras, y me sigue diciendo que capture un
         // Sunkern". Hembra: el paso del padre dice por qué, arriba. Sin sexo: la pregunta, en el mismo paso.

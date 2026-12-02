@@ -223,10 +223,12 @@ data class ZoneView(
     val momentLabel: String?,
     val table: ZoneTable,
     val evs: ZoneEvs,
+    /** La tabla con el Pokéradar puesto (Perla, tras la Nacional): solo la usa el plan de cría (0.21.7). */
+    val radar: Boolean = false,
 ) {
     /** Medallas para llegar (0-8), o null si es tras la historia. */
     val badges: Int? get() = Zones.badges(order)
-    val key: String get() = "$index/${method.key}/${moments.joinToString(",")}"
+    val key: String get() = "$index/${method.key}/${moments.joinToString(",")}" + if (radar) "/r" else ""
 }
 
 object Zones {
