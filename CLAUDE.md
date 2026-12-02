@@ -589,8 +589,10 @@ banco de ideas.
   nacer. El sexo: fijo (intercambio de sexo fijo, especies de un sexo), o del
   encuentro único escogido reiniciando (`RESET_SECONDS` por intento: "si no
   sale hembra, reinicia sin guardar... unas 2 veces"), o al azar (el huevo, el
-  regalo, el fósil): con un Ditto vale lo que salga (`Parent.anySex`; el
-  encuentro único también, sin reiniciar); con otra pareja, solo si sale del
+  regalo, el fósil): con un Ditto vale lo que salga (`Parent.anySex`, del lado
+  del sexo más probable: "el plan cuenta con que es macho (lo más probable);
+  si sale hembra, apúntalo y se ajusta"; el encuentro único también, sin
+  reiniciar); con otra pareja, solo si sale del
   que hace falta (`Parent.onlyIf`, va detrás: `Combo.conditional`), con un
   aviso arriba del paso ("Solo si sale hembra (50 % de las veces). Si sale
   macho, apúntalo...: el plan buscará otra pareja"). Lo mismo no hace de madre
@@ -608,7 +610,15 @@ banco de ideas.
   sale en invierno (abril, agosto y diciembre), y este mes es otoño");
   o un bebé que solo se consigue una vez y no cría hasta evolucionar (Riolu,
   Munchlax). Siempre: "si tienes uno de su familia, apúntalo". Comprobado con
-  todas las especies de Blanco y Perla: ya ningún "No encuentro". Lo prueban
+  todas las especies de Blanco y Perla: ya ningún "No encuentro". Y (3) EN EL
+  CÁLCULO, al mirar las capturas: una cría IGUAL en todo al padre al que
+  sustituye ya no cuenta como "mejor en todo" (`dominates` pide algo de
+  verdad mejor; salía "Hembra, en lugar de la madre: nada más... ≈ 1 s menos"
+  y la receta iba por ahí), y un cambio que cambia unas cosas por otras sale de
+  la política si ya no pasa el listón (`improve` mira `decisionValue`: antes
+  entraba cuando lo de ahora aún era más alto y se quedaba). En su guardería
+  de `whatServesWithThePowerItem`, con otra naturaleza ya no sirve un macho con
+  PS o Df y la Vel (≈ 8 min de ≈ 48,7 h, menos del listón). Lo prueban
   `aVolcaronaFromTheGiftEgg` y `dittoInPearlAndWhyThereAreNoParents`;
   capturas 210 y 211.
 - MOVERSE (de Claude, 0.3.1): la barra de arriba de las secciones con
@@ -1643,7 +1653,10 @@ banco de ideas.
 
 ## Ahora mismo
 
-- Versión **0.21.7** (`versionCode` 71; ARREGLO). Su pregunta (en catalán y
+- Versión **0.21.7** (`versionCode` 72; se publicó antes como 71 y se rehízo
+  tras mirar las capturas: el de cualquier sexo, del lado del más probable; una
+  cría igual al padre ya no es "mejor en todo"; el listón también al salir;
+  "del Castillo Ancestral", "de la Ruta 18"; ARREGLO). Su pregunta (en catalán y
   castellano): el plan de Volcarona decía "No encuentro cómo conseguir los
   padres"; si podía criar con el Volcarona de nivel alto, el huevo de Larvesta
   o un Ditto (ver "LO QUE SOLO SE CONSIGUE UNA VEZ"). Sí: los tres; el plan no

@@ -590,8 +590,9 @@ class BreedPlannerTest {
         // también sale aunque ahorre poco (DfE y Vel con la naturaleza buena: el padre de ahora y además la Vel); lo
         // que cambia unas cosas por otras y ahorra poco no sale: se dice abajo, en las que se descartan.
         assertEquals(setOf(listOf("PS"), listOf("Df"), listOf("DfE", "Vel")), rows(male.blocks.single { it.natureGood }))
-        // Con otra naturaleza, dos de PS, Df y DfE, o PS o Df con la Vel (dos IV que el padre no tiene, por su naturaleza).
-        assertEquals(setOf(listOf("PS", "Df"), listOf("PS", "DfE"), listOf("Df", "DfE"), listOf("PS", "Vel"), listOf("Df", "Vel")),
+        // Con otra naturaleza, dos de PS, Df y DfE. (Hasta la 0.21.6 también PS o Df con la Vel: ≈ 8 min de ≈ 48,7 h,
+        // menos del listón; entraban cuando lo de ahora aún era más alto y no salían.)
+        assertEquals(setOf(listOf("PS", "Df"), listOf("PS", "DfE"), listOf("Df", "DfE")),
             rows(male.blocks.single { it.nature == "Otra naturaleza" }))
         assertEquals(male.chance, male.blocks.sumOf { it.chance }, 1e-9)
         assertTrue(b.useful.last().note.toString(), b.useful.last().note!!.startsWith("Incluye las que casi no cambian nada"))

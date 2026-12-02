@@ -324,7 +324,12 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int, private val cancel
         val m1 = if (slot == 1) cm or nc else m0
         val u0 = f0 or m0
         val i0 = f0 and m0
-        return (f1 or m1) and u0 == u0 && (f1 and m1) and i0 == i0
+        val u1 = f1 or m1
+        val i1 = f1 and m1
+        if (u1 and u0 != u0 || i1 and i0 != i0) return false
+        // Mejor en algo de verdad (0.21.7): una igual en todo no es "mejor en todo" (salía "Hembra, en lugar de la
+        // madre: nada más... ≈ 1 s menos", lo que se queda por redondeo).
+        return u1 != u0 || i1 != i0 || to.eggChance > l.eggChance + 1e-12
     }
 
     /** Lo que decide quedarse la cría en ese sitio: lo que queda con ella y, si no es mejor en todo, el listón. */
@@ -668,9 +673,10 @@ class IvSolver(val p: IvProblem, private val eggSpecies: Int, private val cancel
                 val a = l.act[o + t].toInt()
                 val c = if (p.trackNature) cn else 0
                 if (a >= 0) {
-                    // Fuera si ya no acaba antes; para entrar tiene que ahorrar al menos [SAME]: así las que están en el
-                    // límite no entran y salen en cada vuelta.
-                    if (replaceValue(l, g, mf, mm, nat, cm, c, a) >= r) {
+                    // Fuera si ya no acaba antes (con el listón, si cambia unas cosas por otras: 0.21.7; si no, una que
+                    // entró cuando lo de ahora aún era más alto se quedaba aunque ya no compensara); para entrar tiene
+                    // que ahorrar al menos [SAME]: así las que están en el límite no entran y salen en cada vuelta.
+                    if (decisionValue(l, g, mf, mm, nat, cm, c, a) >= r) {
                         l.act[o + t] = -1
                         changed = true
                     }

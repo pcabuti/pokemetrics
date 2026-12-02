@@ -725,17 +725,18 @@ object BreedPlanner {
                         'M' -> " ♂"
                         else -> ""
                     }
+                    val place = dePlace(h.where)
                     val what = when (way) {
-                        OneOffWay.EGG -> "el ${m.name}$symbol del huevo de regalo (${h.where})"
-                        OneOffWay.GIFT -> "el ${m.name}$symbol de regalo (${h.where})"
-                        OneOffWay.STATIC -> "el ${m.name}$symbol (${h.where})"
-                        OneOffWay.TRADE -> "el ${m.name}$symbol del intercambio (${h.where})"
-                        OneOffWay.FOSSIL -> "un ${m.name}$symbol de fósil (${h.where})"
+                        OneOffWay.EGG -> "el ${m.name}$symbol del huevo $place"
+                        OneOffWay.GIFT -> "el ${m.name}$symbol de regalo $place"
+                        OneOffWay.STATIC -> "el ${m.name}$symbol $place"
+                        OneOffWay.TRADE -> "el ${m.name}$symbol del intercambio $place"
+                        OneOffWay.FOSSIL -> "un ${m.name}$symbol de fósil"
                     }
                     val title = when (way) {
                         OneOffWay.EGG -> "Consigue el huevo de ${m.name}"
                         OneOffWay.GIFT -> "Consigue el ${m.name} de regalo"
-                        OneOffWay.STATIC -> "Atrapa el ${m.name}$symbol (${h.where})"
+                        OneOffWay.STATIC -> "Atrapa el ${m.name}$symbol $place"
                         OneOffWay.TRADE -> "Consigue el ${m.name}$symbol del intercambio"
                         OneOffWay.FOSSIL -> "Revive un fósil de ${m.name}"
                     }
@@ -756,7 +757,14 @@ object BreedPlanner {
                             add("Si no sale $sexText (lo ves al empezar el combate), reinicia sin guardar y vuelve a hablarle: unas ${String.format(java.util.Locale("es", "ES"), "%.0f", resets + 1)} veces.")
                         }
                         if (way == OneOffWay.STATIC) add("Atrápalo ${ballsText(balls)}" + (if (balls > 1.5) " (de media)" else "") + ".")
-                        if (any) add("Macho o hembra, da igual: con un Ditto vale lo que salga.")
+                        if (any) {
+                            val likely = if (kind == SlotKind.MALE) "macho" else "hembra"
+                            val other = if (kind == SlotKind.MALE) "hembra" else "macho"
+                            add(
+                                "Macho o hembra, da igual: con un Ditto vale lo que salga. El plan cuenta con que es $likely" +
+                                    (if (kotlin.math.abs(pf - 0.5) < 0.05) "" else " (lo más probable)") + "; si sale $other, apúntalo con su sexo y el plan se ajusta.",
+                            )
+                        }
                         if (sex != null && way == OneOffWay.TRADE && fixed == sex) add("Siempre es $sexText.")
                         add(have)
                     }
@@ -783,18 +791,26 @@ object BreedPlanner {
                     )
                 }
 
+                /** El de cualquier sexo (con Ditto), en el sitio del sexo más probable: (¿del lado de la madre?, él). */
+                fun anyParent(): Pair<Boolean, Parent>? = when {
+                    pf >= 0.5 && id in motherIds -> true to parent(SlotKind.FEMALE, null, true, null, 0.0)
+                    id in maleIds -> false to parent(SlotKind.MALE, null, true, null, 0.0)
+                    id in motherIds -> true to parent(SlotKind.FEMALE, null, true, null, 0.0)
+                    else -> null
+                }
+
                 when {
                     fixed == 'N' -> fs += parent(SlotKind.GENDERLESS, null, false, null, 0.0)
                     fixed == 'F' -> if (id in motherIds) fs += parent(SlotKind.FEMALE, 'F', false, null, 0.0)
                     fixed == 'M' -> if (id in maleIds && !needMoves) ms += parent(SlotKind.MALE, 'M', false, null, 0.0)
                     // Del encuentro único se escoge el sexo, reiniciando (con un Ditto, da igual: vale el primero).
                     way == OneOffWay.STATIC -> {
-                        if (!needMoves && id in motherIds) fs += parent(SlotKind.FEMALE, null, true, null, 0.0)
+                        if (!needMoves) anyParent()?.let { (k, par) -> if (k) fs += par else ms += par }
                         if (id in motherIds && pf > 0) fs += parent(SlotKind.FEMALE, 'F', false, null, 1 / pf - 1)
                         if (id in maleIds && !needMoves && pf < 1) ms += parent(SlotKind.MALE, 'M', false, null, 1 / (1 - pf) - 1)
                     }
                     else -> {
-                        if (!needMoves && id in motherIds) fs += parent(SlotKind.FEMALE, null, true, null, 0.0)
+                        if (!needMoves) anyParent()?.let { (k, par) -> if (k) fs += par else ms += par }
                         if (id in motherIds) fs += parent(SlotKind.FEMALE, 'F', false, 'F', 0.0)
                         if (id in maleIds && !needMoves) ms += parent(SlotKind.MALE, 'M', false, 'M', 0.0)
                     }
@@ -2695,6 +2711,17 @@ object BreedPlanner {
             return "No encuentro cómo conseguir los padres en $g. $have"
         }
 
+        /** "del Castillo Ancestral", "de la Ruta 18", "de Ciudad Esmalte", "de las Columnas Lanza". */
+        fun dePlace(where: String): String {
+            val first = where.substringBefore(' ')
+            return when (first) {
+                "Ciudad", "Pueblo" -> "de $where"
+                "Columnas" -> "de las $where"
+                "Ruta", "Cueva", "Caverna", "Isla", "Montaña", "Calle", "Vieja", "Torre", "Zona", "Forja", "Bahía", "Senda" -> "de la $where"
+                else -> "del $where"
+            }
+        }
+
         /** En Blanco, lo que solo sale en otras estaciones: "en invierno (abril, agosto y diciembre; este mes, otoño)". */
         fun outOfSeason(h: GameHow): String? {
             if (!isWhite) return null
@@ -2774,6 +2801,7 @@ object BreedPlanner {
             val fbOwned = hatchHelper != null
             fun solver(ever: Boolean, fb: Boolean) = solvers.getOrPut(ever to fb) { IvSolver(problem(ever, fb), egg.number, input.cancelled) }
 
+            val anySources = (fSides + mSides).filter { it.anySex }.mapNotNull { it.source }.toSet()
             val combos = ArrayList<Pair<Combo, Double>>()
             for (f in fSides) for (mm in mSides) {
                 if (f.slot.kind == SlotKind.DITTO && mm.slot.kind == SlotKind.DITTO) continue
@@ -2788,12 +2816,13 @@ object BreedPlanner {
                 if (f.slot.kind == SlotKind.DITTO && mm.slot.kind == SlotKind.MALE && family.none { it.number == mm.slot.species }) continue
                 // Lo que sale de cualquier sexo, con Ditto; lo que vale solo si sale de uno, con otra pareja (0.21.7).
                 if (f.anySex && mm.slot.kind != SlotKind.DITTO) continue
+                if (mm.anySex && f.slot.kind != SlotKind.DITTO) continue
                 if (f.onlyIf != null && mm.slot.kind == SlotKind.DITTO) continue
                 if (mm.onlyIf != null && f.slot.kind == SlotKind.DITTO) continue
                 if (f.source != null && f.source == mm.source) continue
                 // Con un Ditto, el de sexo escogido sobra si el mismo vale de cualquier sexo (sin reiniciar).
-                if (mm.slot.kind == SlotKind.DITTO && f.source != null && !f.anySex && fSides.any { it.anySex && it.source == f.source }) continue
-                if (f.slot.kind == SlotKind.DITTO && mm.source != null && fSides.any { it.anySex && it.source == mm.source }) continue
+                if (mm.slot.kind == SlotKind.DITTO && f.source != null && !f.anySex && anySources.contains(f.source)) continue
+                if (f.slot.kind == SlotKind.DITTO && mm.source != null && !mm.anySex && anySources.contains(mm.source)) continue
                 for (ever in everVariants) {
                     // Sincronía solo sirve si la naturaleza cuenta (con la piedra).
                     if (!ever && (f.label.endsWith("(con Sincronía)") || mm.label.endsWith("(con Sincronía)"))) continue
